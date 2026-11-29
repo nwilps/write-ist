@@ -18,11 +18,14 @@
   min-width: 0;
 }
 
-/* Past the dialog's room the map scrolls, either way, with no bar (app.css). */
+/* Past the dialog's room the map scrolls, either way, with no bar (app.css). A
+   shade darker than the dialog, with room round the tree, so the map stands
+   out from the chrome about it. */
 .draft-tree__scroll {
   max-height: var(--size-draft-tree);
   overflow: auto;
-  padding: var(--space-tight);
+  padding: var(--space-draft-tree);
+  background: var(--colour-draft-tree);
   border: var(--rule-thin) solid var(--colour-border);
   border-radius: var(--radius-slight);
 }
@@ -55,7 +58,7 @@
   border-bottom-left-radius: var(--radius-slight);
 }
 
-/* A node: its mark and its name, centred in its cell, on the dialog's own grey so
+/* A node: its mark and its name, centred in its cell, on the map's own grey so
    the lines stop at its edge. The border is there but clear, so the golden
    outline moves nothing when it comes. */
 .draft-tree__node {
@@ -70,7 +73,7 @@
   padding: 0 var(--space-tight);
   border: var(--rule-thin) solid transparent;
   border-radius: var(--radius-slight);
-  background: var(--colour-raised);
+  background: var(--colour-draft-tree);
   font: inherit;
   font-size: var(--size-label);
   line-height: var(--leading-label);
@@ -131,7 +134,6 @@
   box-shadow: var(--shadow-float);
   font-size: var(--size-caption);
   line-height: var(--leading-label);
-  color: var(--colour-muted);
   pointer-events: none;
 }
 
@@ -144,17 +146,29 @@
   transform: translateY(-100%);
 }
 
-.draft-tree__card-title {
+/* Three steps of lightness, all easily read: the name brightest, the note, then the day. */
+.draft-tree__card-title,
+.draft-tree__card-note,
+.draft-tree__card-day {
   margin: 0;
-  color: var(--colour-text);
-}
-
-.draft-tree__card-line {
-  margin: 0;
+  /* An empty line keeps its height, so every card has the same rhythm. */
+  min-height: var(--leading-label);
   overflow-wrap: anywhere;
 }
 
-/* An open draft's mark: a ring in the icon's room, filled for the one written in. */
+.draft-tree__card-title {
+  color: var(--colour-text);
+}
+
+.draft-tree__card-note {
+  color: var(--colour-muted);
+}
+
+.draft-tree__card-day {
+  color: var(--colour-faint);
+}
+
+/* An open draft's mark: a gold ring in the icon's room, filled for the one written in. */
 .draft-tree__dot {
   display: grid;
   place-items: center;
@@ -168,13 +182,34 @@
   width: var(--size-draft-dot);
   height: var(--size-draft-dot);
   box-sizing: border-box;
-  border: var(--rule-thin) solid var(--colour-muted);
+  border: var(--rule-thin) solid var(--colour-accent);
   border-radius: 50%;
 }
 
 .draft-tree__dot--live::before {
-  border-color: var(--colour-accent);
   background: var(--colour-accent);
+}
+
+/* You are here: beside the node written in, the chevron pointing at it. Out of
+   the node's own box, so the node stays centred on its cell. */
+.draft-tree__here {
+  position: absolute;
+  left: 100%;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  gap: var(--space-hair);
+  margin-left: var(--space-hair);
+  font-size: var(--size-caption);
+  color: var(--colour-accent);
+  pointer-events: none;
+}
+
+.draft-tree__here-icon {
+  width: var(--size-icon);
+  height: var(--size-icon);
+  flex: none;
 }
 
 /* --- The locked card, at the head of the right-hand column ------------------ */

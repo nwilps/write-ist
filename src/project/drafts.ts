@@ -11,7 +11,8 @@
  * drafts/1.fountain         a locked draft, under its own name, never written again
  * drafts/1.1.fountain
  * drafts.md                 which open draft the writer is in; each lock's date, whether its
- *                           comments were carried forward, and its note
+ *                           comments were carried forward, and its note; and the draft each
+ *                           branch was made from
  * ```
  *
  * **Everything that says which draft is which is a file name**, so losing
@@ -22,12 +23,17 @@
  * ## Names
  *
  * A name is read from the right. `.R` is a revision; a plain number is the
- * trunk; otherwise the name ends in a branch — a locked draft's name and one
- * letter, `2a`, `2b`, `2aa` (a departure from 2a) — optionally followed by
- * `-K`, the branch's K-th new draft. So the trunk runs 1, 2, 3; a branch from 2
- * runs 2a, 2a-2, 2a-3; and each of those has revisions, 2a.1, 2a-2.1. The
- * hyphen is what keeps the branch's second draft, `2a-2`, apart from a second
- * departure from 2, which is `2b`.
+ * trunk; otherwise the name ends in a branch — a name on the trunk and one
+ * letter, `2a`, `2b`, `1.1a` — optionally followed by `-K`, the branch's K-th
+ * new draft. So the trunk runs 1, 2, 3; a branch from 2 runs 2a, 2a-2, 2a-3;
+ * and each of those has revisions, 2a.1, 2a-2.1. The hyphen is what keeps the
+ * branch's second draft, `2a-2`, apart from a second branch, which is `2b`.
+ *
+ * **A branch takes the next free letter on the base its draft sits on**
+ * (amended 2026-11-29): from 2, 2a or 2a.1 alike the next branch is 2b, then
+ * 2c — never 2aa. So a name no longer says which draft a branch came from;
+ * `drafts.md` does, as `Branched from:`. A project named under the old rule
+ * still has its 2aa, read as it always was: a branch from 2a.
  *
  * ## Writing
  *
@@ -94,9 +100,23 @@ export function draftNameText({ line, number, revision }: DraftName): string {
   return revision === 0 ? draft : `${draft}.${revision}`;
 }
 
-/** The locked draft a branch departs from: `2` for `2a`. */
+/**
+ * The draft a branch departs from as its name alone says it: `2` for `2a`, `2a`
+ * for an old `2aa`. What a branch made since 2026-11-29 has recorded in
+ * `drafts.md` wins over this (`branchedFrom`).
+ */
 export function departsFrom(line: string): string {
   return line.slice(0, -1);
+}
+
+/**
+ * The name on the trunk a draft's branches are lettered on: `2` for 2, 2a, 2a.1
+ * and 2a-2; `1.1` for 1.1 and 1.1a. A draft on the trunk is its own base.
+ */
+export function branchBase(name: string): string | undefined {
+  const parsed = parseDraftName(name);
+  if (parsed === undefined) return undefined;
+  return parsed.line === "" ? name : departsFrom(parsed.line);
 }
 
 /** Whether a name is a branch's own, `2a`: what an open draft on a branch is named for. */
@@ -150,6 +170,12 @@ export interface DraftRecord {
   readonly carried?: boolean;
   /** The writer's note, one line. */
   readonly note?: string;
+  /**
+   * For a branch's section (`## 2b`), the locked draft it was made from:
+   * `Branched from: 2a`. Absent for a branch made before it was kept
+   * (amended 2026-11-29), whose name says it (`departsFrom`).
+   */
+  readonly from?: string;
 }
 
 /** `drafts.md`, read. */
@@ -176,7 +202,7 @@ export function parseDraftIndex(text: string): DraftIndex {
   const records = new Map<string, DraftRecord>();
   const others: string[] = [];
   // The section being read: a draft's, or one kept as found.
-  let draft: { name: string; locked?: string; carried?: boolean; note: string[] } | undefined;
+  let draft: { name: string; locked?: string; carried?: boolean; from?: string; note: string[] } | undefined;
   let other: string[] | undefined;
 
   const finish = (): void => {
@@ -186,6 +212,7 @@ export function parseDraftIndex(text: string): DraftIndex {
         ...(draft.locked === undefined ? {} : { locked: draft.locked }),
         ...(draft.carried === undefined ? {} : { carried: draft.carried }),
         ...(note === "" ? {} : { note }),
+        ...(draft.from === undefined ? {} : { from: draft.from }),
       });
     }
     if (other !== undefined) others.push(other.join("\n").trimEnd());
@@ -213,8 +240,11 @@ export function parseDraftIndex(text: string): DraftIndex {
     // The labelled lines come before the note; once the note has begun, a line is the note's.
     const locked = /^Locked:[ \t]*(\d{4}-\d{2}-\d{2})[ \t]*$/.exec(line);
     const comments = /^Comments:[ \t]*(carried|not carried)[ \t]*$/.exec(line);
+    // Only a draft's name: anything else on the line is the note's, kept as it was.
+    const from = /^Branched from:[ \t]*(\S+)[ \t]*$/.exec(line);
     if (locked !== null && draft.note.length === 0) draft.locked = locked[1]!;
     else if (comments !== null && draft.note.length === 0) draft.carried = comments[1] === CARRIED;
+    else if (from !== null && draft.note.length === 0 && parseDraftName(from[1]!) !== undefined) draft.from = from[1]!;
     else if (line.trim() !== "") draft.note.push(line.trim());
   }
   finish();
@@ -226,10 +256,11 @@ export function serialiseDraftIndex(index: DraftIndex): string {
   const out = [HEADING, ""];
   if (index.writingIn !== undefined) out.push(`Writing in: ${index.writingIn}`, "");
   for (const name of [...index.records.keys()].sort(byName)) {
-    const { locked, carried, note } = index.records.get(name)!;
+    const { locked, carried, note, from } = index.records.get(name)!;
     out.push(`## ${name}`, "");
-    // A record from before `Comments:` was kept is written as it was found: without one.
+    // A record from before `Comments:` or `Branched from:` was kept is written as it was found: without them.
     const labels = [
+      ...(from === undefined ? [] : [`Branched from: ${from}`]),
       ...(locked === undefined ? [] : [`Locked: ${locked}`]),
       ...(carried === undefined ? [] : [`Comments: ${carried ? CARRIED : NOT_CARRIED}`]),
     ];
@@ -362,19 +393,32 @@ export function continues(drafts: Drafts, open: OpenDraft): LockedDraft | undefi
 }
 
 /**
- * The name the next branch from a locked draft takes: its name and the first
- * letter no branch from it has, locked or open — 2a, then 2b. `undefined`
- * after z: twenty-six departures from one draft are enough.
+ * The name the next branch from a locked draft takes: the base it sits on
+ * (`branchBase`) and the first letter no branch on that base has, locked or
+ * open (amended 2026-11-29). From 2, 2a then 2b; from 2a or 2a.1, the next of
+ * those, never 2aa; from 1.1a, 1.1b. `undefined` after z: twenty-six branches
+ * on one base are enough.
  */
 export function nextBranch(drafts: Drafts, from: string): string | undefined {
+  const base = branchBase(from);
+  if (base === undefined) return undefined;
   const taken = new Set([
     ...drafts.locked.map((draft) => draft.parsed.line),
     ...drafts.open.map((open) => open.line),
   ]);
   for (const letter of BRANCH_LETTERS) {
-    if (!taken.has(`${from}${letter}`)) return `${from}${letter}`;
+    if (!taken.has(`${base}${letter}`)) return `${base}${letter}`;
   }
   return undefined;
+}
+
+/**
+ * The locked draft a branch was made from: what `drafts.md` recorded, else what
+ * its name says, for a branch made before that was kept. Never written back
+ * for an older one: it is read, not invented.
+ */
+export function branchedFrom(drafts: Drafts, line: string): string {
+  return drafts.index?.records.get(line)?.from ?? departsFrom(line);
 }
 
 // --- Changing them -------------------------------------------------------------------
@@ -423,7 +467,14 @@ export async function lockDraft(filesystem: Filesystem, project: Project, reques
 
   const note = cleanNote(request.note);
   const records = new Map(index.records);
-  records.set(request.name, { locked: request.today, carried: request.carried, ...(note === "" ? {} : { note }) });
+  // A branch's first lock keeps the `Branched from:` its branching wrote.
+  const from = index.records.get(request.name)?.from;
+  records.set(request.name, {
+    locked: request.today,
+    carried: request.carried,
+    ...(note === "" ? {} : { note }),
+    ...(from === undefined ? {} : { from }),
+  });
   const updated: DraftIndex = { ...index, writingIn: request.open.file, records };
   try {
     await writeIndex(filesystem, project, updated);
@@ -451,7 +502,8 @@ export async function lockDraft(filesystem: Filesystem, project: Project, reques
 /**
  * Branch from a locked draft: a new open draft on a branch of its own (2a),
  * starting as a copy of it, and the one the writer is in from now on. Every
- * other open draft stays as it is, unlocked. Answers the new open draft.
+ * other open draft stays as it is, unlocked. `drafts.md` records which draft
+ * it came from, under the branch's own heading. Answers the new open draft.
  */
 export async function branchFrom(filesystem: Filesystem, project: Project, from: string): Promise<OpenDraft> {
   const drafts = await readDrafts(filesystem, project);
@@ -468,9 +520,11 @@ export async function branchFrom(filesystem: Filesystem, project: Project, from:
   }
   const bytes = await filesystem.readFile(join(project.path, lockedDraftFile(from)));
   await filesystem.writeFile(path, bytes);
-  // If this fails the branch is still there, in the tree, and the project opens
-  // in the draft it opened in before.
-  await writeIndex(filesystem, project, { ...index, writingIn: open.file });
+  // If this fails the branch is still there, in the tree, drawn from what its
+  // name says, and the project opens in the draft it opened in before.
+  const records = new Map(index.records);
+  records.set(line, { ...records.get(line), from });
+  await writeIndex(filesystem, project, { ...index, writingIn: open.file, records });
   return open;
 }
 
@@ -560,7 +614,8 @@ export interface DraftMap {
  * open draft is the last node. A line is in the order it was locked, so a
  * revision sits between its draft and the next one.
  *
- * **A branch forks below the draft it leaves**, starting one column to its
+ * **A branch forks below the draft it leaves** — the one `drafts.md` says it
+ * was made from, else the one its name says (`branchedFrom`) — starting one column to its
  * right, and runs on left to right with its own drafts, revisions and open
  * draft. Branches from the rightmost drafts are nearest the line they leave and
  * a branch's own branches come straight under it, so the line dropping from a
@@ -574,7 +629,8 @@ export function draftMap(drafts: Drafts): DraftMap {
   const drawn = new Set<string>();
   /** Each row's taken columns, as `[first, last]` spans, with the node a branch's span drops from. */
   const taken: [number, number, number | undefined][][] = [];
-  const branchesFrom = (name: string): string[] => [...lines].filter((line) => line !== "" && departsFrom(line) === name).sort(byName);
+  const branchesFrom = (name: string): string[] =>
+    [...lines].filter((line) => line !== "" && branchedFrom(drafts, line) === name).sort(byName);
   const free = (row: number, first: number, last: number): boolean =>
     (taken[row] ?? []).every(([a, b]) => b < first || a > last);
   /** Whether the drop from `origin`, down its column, may pass a row: nothing there but another drop from it. */

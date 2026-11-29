@@ -21,9 +21,9 @@ locked. Several may be open at once: the trunk's, and one on each branch; the wr
 one of them at a time and moves between them from the Draft Tree. Work continues into an open
 draft rather than reopening a locked one, so a locked draft is only ever read — never restored
 over live work. A draft's name records its lineage: plain numbers run along the trunk (1, 2, 3),
-a letter marks a branch departing from a locked draft (2a and 2b are two departures from draft
-2), a branch's later drafts carry a hyphen (2a-2), and a revision a point (1.1, 2a.1)
-(ADR-0002, amended 2026-11-26).
+a letter marks a branch (2a and 2b are two branches on draft 2, whether from 2 itself or from
+2a), a branch's later drafts carry a hyphen (2a-2), and a revision a point (1.1, 2a.1)
+(ADR-0002, amended 2026-11-26 and 2026-11-29).
 _Avoid_: snapshot, version, pass, copy, Draft as the name of a workspace (that is the Editor)
 
 **Open draft**:
@@ -39,9 +39,11 @@ Writer-facing words say "Draft 3", never "trunk".
 _Avoid_: main, mainline, master
 
 **Branch**:
-A line of drafts departing from a locked draft, named for it and a letter — 2a from 2, 1.1a from
-1.1 — with its own open draft, revisions (2a.1) and later drafts (2a-2). Made by *Branch from
-here* on a locked draft; making one never locks or disturbs any other open draft. Writer-facing
+A line of drafts departing from a locked draft, named for the base that draft sits on and the
+next free letter — 2a from 2, then 2b from 2 or from 2a (never 2aa), 1.1a from 1.1 and 1.1b from
+1.1a — with its own open draft, revisions (2a.1) and later drafts (2a-2). Which draft it came
+from is kept in `drafts.md` (*Branched from:*); an older branch with none is read from its name.
+Made by *Branch from here* on a locked draft; making one never locks or disturbs any other open draft. Writer-facing
 words say "Draft 2a", never "branch".
 _Avoid_: fork, copy, alternate
 

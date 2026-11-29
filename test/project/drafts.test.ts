@@ -13,6 +13,7 @@ import { MANUSCRIPT_FILE, type Project } from "../../src/project/bundle.ts";
 import { createProject } from "../../src/project/create.ts";
 import {
   branchFrom,
+  branchedFrom,
   CannotChangeDrafts,
   chooseOpenDraft,
   cleanNote,
@@ -381,6 +382,89 @@ describe("branching, and several open drafts", () => {
     expect(fromRevision.line).toBe("1a");
   });
 
+  it("takes the next free letter on the base the draft sits on: from 2a it is 2b, never 2aa", async () => {
+    await threeDrafts();
+    const branch = await branchFrom(nodeFilesystem, project, "2");
+    await lock("2a", branch);
+    await lock("2a.1", branch);
+    await lock("2a-2", branch);
+    let drafts = await readDrafts(nodeFilesystem, project);
+    expect(["2", "2a", "2a.1", "2a-2"].map((from) => nextBranch(drafts, from))).toEqual(["2b", "2b", "2b", "2b"]);
+    expect((await branchFrom(nodeFilesystem, project, "2a")).line).toBe("2b");
+    // 2b is taken now, so the next from 2a is 2c: it never lands on a draft already there.
+    drafts = await readDrafts(nodeFilesystem, project);
+    expect(nextBranch(drafts, "2a")).toBe("2c");
+    expect((await branchFrom(nodeFilesystem, project, "2a.1")).line).toBe("2c");
+    expect(existsSync(at("manuscript 2aa.fountain"))).toBe(false);
+  });
+
+  it("letters a branch from a revision on the revision: 1.1a, then 1.1b from 1.1a", async () => {
+    await lock("1");
+    await lock("1.1");
+    const branch = await branchFrom(nodeFilesystem, project, "1.1");
+    expect(branch.line).toBe("1.1a");
+    await lock("1.1a", branch);
+    expect((await branchFrom(nodeFilesystem, project, "1.1a")).line).toBe("1.1b");
+    // Draft 1 is a base of its own.
+    expect(nextBranch(await readDrafts(nodeFilesystem, project), "1")).toBe("1a");
+  });
+
+  it("counts a letter as taken by a locked draft, an open draft, or a file of either", async () => {
+    await threeDrafts();
+    // A locked 2a with no open draft, and an open 2b never locked: both taken.
+    writeFileSync(at("drafts/2a.fountain"), "Two, a.\n");
+    writeFileSync(at("manuscript 2b.fountain"), "Two, b.\n");
+    expect(nextBranch(await readDrafts(nodeFilesystem, project), "2")).toBe("2c");
+  });
+
+  it("refuses in words after z on a base", async () => {
+    await threeDrafts();
+    for (const letter of "abcdefghijklmnopqrstuvwxyz") writeFileSync(at(`manuscript 2${letter}.fountain`), "x\n");
+    const drafts = await readDrafts(nodeFilesystem, project);
+    expect(nextBranch(drafts, "2")).toBeUndefined();
+    await expect(branchFrom(nodeFilesystem, project, "2")).rejects.toThrow(/as many branches as it can have/);
+  });
+
+  it("records the draft a branch was made from in drafts.md, as Branched from:, and keeps it through its first lock", async () => {
+    await threeDrafts();
+    const first = await branchFrom(nodeFilesystem, project, "2");
+    await lock("2a", first);
+    const second = await branchFrom(nodeFilesystem, project, "2a");
+    expect(read(DRAFTS_INDEX)).toContain("## 2a\n\nBranched from: 2\nLocked: 2026-11-26\nComments: carried\n");
+    expect(read(DRAFTS_INDEX)).toContain("## 2b\n\nBranched from: 2a\n");
+    await lock("2b", second, "Darker.");
+    expect(read(DRAFTS_INDEX)).toContain("## 2b\n\nBranched from: 2a\nLocked: 2026-11-26\nComments: carried\n\nDarker.\n");
+    const drafts = await readDrafts(nodeFilesystem, project);
+    expect(parseDraftIndex(read(DRAFTS_INDEX)).records.get("2b")).toEqual({ from: "2a", locked: DAY, carried: true, note: "Darker." });
+    expect(branchedFrom(drafts, "2b")).toBe("2a");
+    expect(branchedFrom(drafts, "2a")).toBe("2");
+  });
+
+  it("reads Branched from: only as a draft's name before the note; anything else is the note", () => {
+    const text = "# Drafts\n\n## 2b\n\nBranched from: the ferry\n\n## 2c\n\nLocked: 2026-11-20\n\nNote.\nBranched from: 2\n";
+    const index = parseDraftIndex(text);
+    expect(index.records.get("2b")).toEqual({ note: "Branched from: the ferry" });
+    expect(index.records.get("2c")).toEqual({ locked: "2026-11-20", note: "Note. Branched from: 2" });
+  });
+
+  it("reads an older project without Branched from: by its names, 2aa from 2a, and writes nothing on reading", async () => {
+    mkdirSync(at(DRAFTS_FOLDER), { recursive: true });
+    for (const name of ["1", "2", "2a"]) writeFileSync(at(`drafts/${name}.fountain`), "x\n");
+    writeFileSync(at("manuscript 2a.fountain"), "x\n");
+    writeFileSync(at("manuscript 2aa.fountain"), "x\n");
+    const older = "# Drafts\n\nWriting in: manuscript 2aa.fountain\n\n## 1\n\nLocked: 2026-11-20\n\n## 2\n\nLocked: 2026-11-21\n\n## 2a\n\nLocked: 2026-11-22\n";
+    writeFileSync(at(DRAFTS_INDEX), older);
+    const drafts = await readDrafts(nodeFilesystem, project);
+    expect(drafts.open.map((open) => open.line)).toEqual(["", "2a", "2aa"]);
+    expect(branchedFrom(drafts, "2aa")).toBe("2a");
+    expect(branchedFrom(drafts, "2a")).toBe("2");
+    expect(read(DRAFTS_INDEX)).toBe(older);
+    expect(serialiseDraftIndex(drafts.index!)).toBe(older);
+    // Not renamed, and the next branch from 2a is lettered on 2 now: 2b.
+    expect(existsSync(at("manuscript 2aa.fountain"))).toBe(true);
+    expect(nextBranch(drafts, "2a")).toBe("2b");
+  });
+
   it("locks a branch first as its own name, then 2a.1 for a revision or 2a-2 for a new draft — never 2b", async () => {
     await threeDrafts();
     const branch = await branchFrom(nodeFilesystem, project, "2");
@@ -391,10 +475,10 @@ describe("branching, and several open drafts", () => {
     expect(await offered(branch)).toEqual(["2a.2", "2a-2"]);
     await lock("2a-2", branch);
     expect(await offered(branch)).toEqual(["2a-2.1", "2a-3"]);
-    // A departure from 2 is still free as 2b; from 2a, it is 2aa.
+    // Another branch, from 2 or from any draft on 2a, is 2b (amended 2026-11-29).
     const drafts = await readDrafts(nodeFilesystem, project);
     expect(nextBranch(drafts, "2")).toBe("2b");
-    expect(nextBranch(drafts, "2a")).toBe("2aa");
+    expect(nextBranch(drafts, "2a")).toBe("2b");
     // And the trunk is untouched by all of it.
     expect(await offered(TRUNK)).toEqual(["3.1", "4"]);
   });
@@ -481,14 +565,16 @@ describe("the Draft Tree's map", () => {
     await lock("1a", fromOne);
     const fromTwo = await branchFrom(nodeFilesystem, project, "2");
     await lock("2a", fromTwo);
-    await branchFrom(nodeFilesystem, project, "2a");
+    expect((await branchFrom(nodeFilesystem, project, "2a")).line).toBe("2b");
     const map = draftMap(await readDrafts(nodeFilesystem, project));
     expect(places(map)).toEqual([
       "1@0,0", "2@1,0", "3@2,0", "open:trunk@3,0",
       "2a@2,1", "open:2a@3,1",
-      "open:2aa@3,2",
+      "open:2b@3,2",
       "1a@1,3", "open:1a@2,3",
     ]);
+    expect(joins(map)).toContain("2a-open:2b");
+    expect(joins(map)).not.toContain("2-open:2b");
     // Every drop from a draft to its branch passes only empty cells.
     for (const { from, to } of map.links) {
       const [a, b] = [map.nodes[from]!, map.nodes[to]!];
@@ -497,6 +583,36 @@ describe("the Draft Tree's map", () => {
         expect(node.column === a.column && node.row > a.row && node.row <= b.row, `${places(map)[map.nodes.indexOf(node)]}`).toBe(false);
       }
     }
+  });
+
+  it("forks a branch from the draft drafts.md says it was made from, not the one its name would say", async () => {
+    // Trunk 1, 1.1, 2, 3; 2a from 2; 2b from 2a; 2c from 2; 1.1a from the revision.
+    for (const name of ["1", "1.1", "2", "3"]) await lock(name);
+    const a = await branchFrom(nodeFilesystem, project, "2");
+    await lock("2a", a);
+    expect((await branchFrom(nodeFilesystem, project, "2a")).line).toBe("2b");
+    expect((await branchFrom(nodeFilesystem, project, "2")).line).toBe("2c");
+    expect((await branchFrom(nodeFilesystem, project, "1.1")).line).toBe("1.1a");
+    const map = draftMap(await readDrafts(nodeFilesystem, project));
+    expect(joins(map)).toEqual(
+      ["1-1.1", "1.1-2", "2-3", "3-open:trunk", "2-2a", "2a-open:2a", "2a-open:2b", "2-open:2c", "1.1-open:1.1a"].sort(),
+    );
+    expect(places(map)).toEqual([
+      "1@0,0", "1.1@1,0", "2@2,0", "3@3,0", "open:trunk@4,0",
+      "2a@3,1", "open:2a@4,1",
+      "open:2b@4,2",
+      "open:2c@3,3",
+      "open:1.1a@2,4",
+    ]);
+  });
+
+  it("forks an older 2aa from 2a, by its name, when drafts.md says nothing of where it came from", async () => {
+    await lock("1");
+    await lock("2");
+    writeFileSync(at("drafts/2a.fountain"), "x\n");
+    writeFileSync(at("manuscript 2aa.fountain"), "x\n");
+    const map = draftMap(await readDrafts(nodeFilesystem, project));
+    expect(joins(map)).toEqual(["1-2", "2-2a", "2-open:trunk", "2a-open:2aa"]);
   });
 
   it("is one open Draft 1 for a project that has never locked", async () => {

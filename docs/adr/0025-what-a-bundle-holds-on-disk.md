@@ -227,3 +227,35 @@ Comments: not carried
   writes its section back exactly as it was. Opening a project writes nothing.
 - The rest stands: a `drafts.md` that will not read is never written over, and a section it does
   not recognise is kept as it was found.
+
+## Amended 2026-11-29, later: `drafts.md` says which draft a branch was made from (Noah)
+
+ADR-0002 (amended the same day) letters a branch on its draft's base, so a branch from 2a is 2b
+and its name no longer says where it came from. **Branching writes that into `drafts.md`**, as a
+labelled line under the branch's own heading:
+
+```
+## 2a
+
+Branched from: 2
+Locked: 2026-11-22
+Comments: carried
+
+## 2b
+
+Branched from: 2a
+```
+
+- **`Branched from: <name>`**, the locked draft the branch was made from, written when the branch
+  is made. The branch's first lock shares its heading (2b locks first as 2b) and keeps the line.
+  Only a draft's name is read as the field; anything else is the note's, as before, and the
+  labelled lines come before the note.
+- **A branch made before this has no `Branched from:` line, and keeps having none** (ADR-0008).
+  Its draft is read from its name, as it always was — `2aa` from 2a, `2a` from 2 — and nothing is
+  invented or written in; every later rewrite writes its section back as it was found. Opening a
+  project writes nothing.
+- **This is the one thing about the line of drafts not in a file name.** Losing `drafts.md` now
+  costs, besides dates and notes, which draft a branch made since this amendment came from: the
+  tree then draws it from its name's base (2b from 2). No draft is lost and none is renamed.
+- The rest stands: a `drafts.md` that will not read is never written over, and a section it does
+  not recognise is kept as it was found.

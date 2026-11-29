@@ -553,7 +553,12 @@ between them, saving first. A locked draft opens on the paper read-only, with a 
 column (Return to live, Branch from here) rather than a bar. A project with only
 `manuscript.fountain` is one open draft that locks as 1. `drafts.md` records each lock's *Carry
 comments forward* as `Comments: carried` or `Comments: not carried`; older locks have no such line,
-and keep none (ADR-0025, amended 2026-11-29). `src/project/drafts.ts` is the disk;
+and keep none (ADR-0025, amended 2026-11-29). A branch takes the next free letter on its draft's
+base — from 2a it is 2b, never 2aa — and `drafts.md` records where it came from as `Branched from:`,
+which the map forks it from; an older branch without one is read from its name. Open drafts are gold
+rings, only the one written in filled, with *You are here* beside it; nothing is focused when the tree
+opens; a node's card is its name, note and day alone (ADR-0002 and ADR-0025, amended later on
+2026-11-29). `src/project/drafts.ts` is the disk;
 `lock-dialog.ts`, `draft-tree-dialog.ts` and `editor.ts` the window; `test/project/drafts.test.ts`
 and `test/app/drafts-from-editor.test.ts` the proof. Retention of locked drafts is still deferred.
 

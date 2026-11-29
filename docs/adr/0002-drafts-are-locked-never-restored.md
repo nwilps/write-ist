@@ -81,7 +81,8 @@ Built as Noah approved it. Where this conflicts with the text above, this wins.
   - `.R` is a revision: 1.1, 1.2, 2a.1, 2a-2.3.
   - A plain number is a trunk draft: 1, 2, 3.
   - Anything else ends in a **branch**: the locked draft it departs from and **one letter**, a to
-    z — 2a, 2b (a second departure from 2), 1.1a (from revision 1.1), 2aa (from 2a) — optionally
+    z — 2a, 2b (a second departure from 2), 1.1a (from revision 1.1), 2aa (from 2a; since
+    2026-11-29 a branch from 2a is 2b, below) — optionally
     followed by **`-K`**, the branch's K-th new draft, K ≥ 2: 2a-2, 2a-3.
 - **What a lock is called.** On a line (the trunk, or one branch) with no lock yet, the name is
   fixed and nothing is asked: **1** on the trunk, the branch's own name (**2a**) on a branch.
@@ -94,6 +95,8 @@ Built as Noah approved it. Where this conflicts with the text above, this wins.
     never as a draft on branch 2a.
 - **Branch letters** are the first letter no branch from that draft has, locked or open. Twenty-six
   departures from one draft are the most there can be; a twenty-seventh is refused in words.
+  *(Superseded 2026-11-29, below: the letter is the next free one on the draft's base, so a branch
+  from 2a is 2b, not 2aa.)*
 - **Branch from here** is on a locked draft read on the paper. It makes the branch's open draft,
   starting as a copy of that locked draft, and the writer is writing in it at once. Nothing types
   a branch into being: a locked draft on the paper takes no keystrokes at all.
@@ -105,7 +108,8 @@ Built as Noah approved it. Where this conflicts with the text above, this wins.
 ## Amended 2026-11-29: the Draft Tree is a map (Noah)
 
 The Draft Tree draws the lineage as **a map of nodes**, not a list. The naming and lineage rules
-above do not change.
+above do not change. (Later the same day the naming, the marks, the focus and the cards changed:
+see the next amendment.)
 
 - **The trunk runs left to right**: 1, its revisions stepping on from it (1.1, 1.2), then 2, 3,
   ending in the trunk's open draft. A line is in the order it was locked, so a revision sits
@@ -125,3 +129,37 @@ above do not change.
   left; Down goes to a draft's branches and on to the next branch from the same draft, Up comes
   back; Enter opens the node; Tab goes to Close and Lock this Draft…. A map bigger than the dialog
   scrolls without a bar and keeps the node the keys are on in view.
+
+## Amended 2026-11-29, later: a branch takes the next letter on its base (Noah)
+
+Testing the map, Noah decided that a branch from 2a is 2b, not 2aa. **The rule above that a
+branch is its draft's name and a letter is replaced**, for every branch made from now on:
+
+- **A branch takes the next free letter on the base its draft sits on.** The base of a draft on
+  the trunk is its own name (2, 1.1); the base of a draft on a branch is the base that branch is on
+  (2a, 2a.1, 2a-2 all sit on 2; 1.1a sits on 1.1). So from 2 the branches are 2a, 2b, 2c; from 2a
+  or 2a.1 the next is 2b (or 2c when 2b is there); from 1.1, 1.1a; from 1.1a, 1.1b. Never 2aa.
+- **Free** means no locked draft, open draft or draft file on that base already has the letter,
+  so a branch's name never lands on a draft already there. After z, a branch on that base is
+  refused in words, as before.
+- **The name no longer says which draft a branch came from** — 2b may come from 2 or from 2a — so
+  **`drafts.md` records it**, as `Branched from: 2a` under the branch's own heading (ADR-0025,
+  amended the same day). The Draft Tree forks a branch from the draft recorded there.
+- **Older projects are read as they were named.** A branch with nothing recorded is read from its
+  name, as before: `2aa` departs from 2a, `2a` from 2. Nothing is renamed and nothing is written
+  in on opening; an old 2aa stays 2aa, and the next branch from 2a is 2b.
+
+The map changes with it, on the same day's notes:
+
+- **Every open draft's ring is gold, and unfilled**; the only filled one is the open draft being
+  written in, with *You are here* and a left-pointing chevron beside it. Locked drafts keep the
+  Lock.
+- **Nothing is focused when the Draft Tree opens**, so no card is up. The first arrow goes to the
+  open draft being written in; Tab still reaches Close and Lock this Draft…; Esc closes.
+- **The map sits on a darker ground than the dialog**, with more room between its edge and the
+  tree.
+- **A node's card says only its name, its note and the day it was locked**, in three steps of
+  lightness — the name brightest, the note, then the day. A missing note or day is an empty line,
+  never words in its place; an open draft's card is its name alone. What a draft follows, what it
+  will lock as and whether its comments were carried forward are no longer on the card; the last
+  is still kept in `drafts.md`.

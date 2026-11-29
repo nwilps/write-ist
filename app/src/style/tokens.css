@@ -932,8 +932,12 @@
   --size-draft-revision: 20px;
   /** The card of a node's details. */
   --measure-draft-card: 240px;
-  /** An open draft's mark: a ring, filled for the one being written in. */
+  /** An open draft's mark: a gold ring, filled for the one being written in. */
   --size-draft-dot: 8px;
+  /** The map's ground: a shade darker than the dialog about it, so the tree stands out. */
+  --colour-draft-tree: var(--colour-base);
+  /** The room between the map's edge and the tree. */
+  --space-draft-tree: var(--space-loose);
 }
 
 /*

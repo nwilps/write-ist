@@ -9,11 +9,11 @@
  * the one before it (`draftMap`).
  *
  * **A node says only its name and its mark**: `1`, `1.1`, `2a`, with the Lock
- * for a locked draft and the dot for an open one, filled and gold for the one
- * being written in. Everything else — the note, the day it was locked, whether
- * its comments were carried forward, what an open draft follows and what it
- * will lock as — is in a small card of Write-ist's own that comes up beside a
- * node on hover or focus.
+ * for a locked draft and a gold ring for an open one. The one open draft being
+ * written in has its ring filled, and *You are here* beside it (amended
+ * 2026-11-29). A node's note and the day it was locked are in a small card of
+ * Write-ist's own that comes up beside it on hover or focus: its name, its
+ * note, its day, and nothing else.
  *
  * - **A locked draft** opens on the paper to be read, never changed.
  * - **An open draft** becomes the one written in; the one before it is saved
@@ -22,14 +22,15 @@
  *
  * Write-ist's own dialog (ADR-0034), as the others are: a modal `<dialog>`,
  * Esc closes, and nothing can be pressed twice while the disk is answering.
- * On the map, Left and Right walk a line — back from a branch's first draft to
- * the one it left — Down goes to a draft's branches and Up comes back, and
- * Enter opens the node. Tab goes from the map to the buttons (`dialogKeys`).
+ * **Nothing is focused when it opens**, so no card is up; the first arrow goes
+ * to the open draft being written in. On the map, Left and Right walk a line —
+ * back from a branch's first draft to the one it left — Down goes to a draft's
+ * branches and Up comes back, and Enter opens the node. Tab goes from the map to the buttons (`dialogKeys`).
  * A map bigger than the dialog scrolls, without a bar, and keeps the node the
  * keys are on in view.
  */
-import { createElement, Lock, type IconNode } from "lucide";
-import { draftMap, lockNames, type DraftMap, type Drafts, type LockedDraft, type MapNode, type OpenDraft } from "../../../../src/project/drafts.ts";
+import { ChevronLeft, createElement, Lock, type IconNode } from "lucide";
+import { draftMap, type DraftMap, type Drafts, type LockedDraft, type MapNode, type OpenDraft } from "../../../../src/project/drafts.ts";
 import { dialogAction } from "../../screens/dialog-action.ts";
 import { dialogKeys } from "../../screens/dialog-keys.ts";
 import { element } from "../../screens/element.ts";
@@ -65,23 +66,17 @@ export function nodeName(node: MapNode): string {
   return node.after === undefined ? node.first : "";
 }
 
-/** The node's card: a heading, then its lines. */
-export function nodeDetails(node: MapNode, { drafts, live, reading }: Pick<DraftTreeOptions, "drafts" | "live" | "reading">): { title: string; lines: string[] } {
+/**
+ * The node's card: its name, its note and the day it was locked — always the
+ * three lines, a missing one left empty rather than filled with words, so every
+ * card has the same rhythm. An open draft has only its name.
+ */
+export function nodeDetails(node: MapNode): { title: string; note: string; day: string } {
   if (node.kind === "locked") {
     const { draft } = node;
-    const lines: string[] = [];
-    if (draft.note !== undefined) lines.push(draft.note);
-    if (draft.locked !== undefined) lines.push(`Locked ${dayWords(draft.locked)}`);
-    // Not recorded for a lock made before it was kept: said nothing about, never guessed.
-    if (draft.carried !== undefined) lines.push(draft.carried ? "Comments carried forward" : "Comments not carried forward");
-    return { title: `Draft ${draft.name}${reading === draft.name ? " · Reading" : ""}`, lines };
+    return { title: `Draft ${draft.name}`, note: draft.note ?? "", day: draft.locked === undefined ? "" : `Locked ${dayWords(draft.locked)}` };
   }
-  const lines: string[] = [];
-  const from = node.after?.name ?? (node.open.line === "" ? undefined : node.open.line.slice(0, -1));
-  if (from !== undefined) lines.push(`${node.after === undefined ? "From" : "After"} Draft ${from}`);
-  const names = lockNames(drafts, node.open);
-  lines.push(names.kind === "first" ? `Locks as Draft ${names.name}` : `Locks as Draft ${names.revision} or Draft ${names.newDraft}`);
-  return { title: `Open draft${node.open.file === live.file ? " · Writing in it" : ""}`, lines };
+  return { title: `Open draft${node.after === undefined ? ` ${node.first}` : ""}`, note: "", day: "" };
 }
 
 /** Which way an arrow key goes on the map. */
@@ -146,7 +141,7 @@ export function openDraftTree(into: HTMLElement, options: DraftTreeOptions): HTM
   const lock = dialogAction("Lock this Draft…", undefined, "button");
   lock.disabled = options.lock === undefined;
 
-  /** The node for what is on the paper now, where the keys start. */
+  /** The node of the open draft being written in: You are here, and where the first arrow goes. */
   let here: HTMLButtonElement | undefined;
   const buttons: HTMLButtonElement[] = map.nodes.map((node) => drawNode(node));
 
@@ -157,6 +152,10 @@ export function openDraftTree(into: HTMLElement, options: DraftTreeOptions): HTM
         ? icon(Lock)
         : element("span", { className: `draft-tree__dot${live ? " draft-tree__dot--live" : ""}`, ariaHidden: "true" });
     const name = nodeName(node);
+    // Drawn beside the node, outside its box, so the node stays centred on its cell.
+    const youAreHere = live
+      ? [element("span", { className: "draft-tree__here", ariaHidden: "true" }, [icon(ChevronLeft, "draft-tree__here-icon"), element("span", { textContent: "You are here" })])]
+      : [];
     const button = element(
       "button",
       {
@@ -167,14 +166,17 @@ export function openDraftTree(into: HTMLElement, options: DraftTreeOptions): HTM
             ? `Draft ${node.draft.name}, locked`
             : `Open draft${node.after === undefined ? ` ${node.first}` : `, after Draft ${node.after.name}`}${live ? ", writing in it" : ""}`,
       },
-      [mark, ...(name === "" ? [] : [element("span", { className: "draft-tree__name", textContent: name })])],
+      [mark, ...(name === "" ? [] : [element("span", { className: "draft-tree__name", textContent: name })]), ...youAreHere],
     );
     button.style.setProperty("--draft-column", String(node.column));
     button.style.setProperty("--draft-row", String(node.row));
-    const isHere = node.kind === "locked" ? options.reading === node.draft.name : options.reading === undefined && live;
-    if (live) button.setAttribute("aria-current", "true");
-    if (isHere) here = button;
-    button.addEventListener("click", () => void choose(node, isHere));
+    // Already on the paper: choosing it only goes back to it.
+    const onPaper = node.kind === "locked" ? options.reading === node.draft.name : options.reading === undefined && live;
+    if (live) {
+      button.setAttribute("aria-current", "true");
+      here = button;
+    }
+    button.addEventListener("click", () => void choose(node, onPaper));
     return button;
   }
 
@@ -206,10 +208,11 @@ export function openDraftTree(into: HTMLElement, options: DraftTreeOptions): HTM
       card.hidden = true;
       return;
     }
-    const { title, lines } = nodeDetails(map.nodes[at]!, options);
+    const { title, note, day } = nodeDetails(map.nodes[at]!);
     card.replaceChildren(
       element("p", { className: "draft-tree__card-title", textContent: title }),
-      ...lines.map((words) => element("p", { className: "draft-tree__card-line", textContent: words })),
+      element("p", { className: "draft-tree__card-note", textContent: note }),
+      element("p", { className: "draft-tree__card-day", textContent: day }),
     );
     card.hidden = false;
     buttons[at]!.setAttribute("aria-describedby", card.id);
@@ -288,6 +291,14 @@ export function openDraftTree(into: HTMLElement, options: DraftTreeOptions): HTM
   const modal = element("dialog", { className: "new-project-dialog project-dialog draft-tree", ariaLabel: "Draft Tree" }, [form]);
   /** The map's one stop for Tab, Up and Down: the node the keys were last on. */
   const stop: HTMLButtonElement[] = [here ?? buttons[0]!];
+  // Nothing focused yet: the first arrow lands on the node written in. Heard
+  // before `dialogKeys`, which would otherwise take it to a row.
+  modal.addEventListener("keydown", (event) => {
+    if (event.target !== modal || WAYS[event.key] === undefined) return;
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    stop[0]!.focus({ preventScroll: true });
+  });
   dialogKeys(modal, [stop, [close, lock]]);
 
   const settle = (): void => {
@@ -295,10 +306,10 @@ export function openDraftTree(into: HTMLElement, options: DraftTreeOptions): HTM
     lock.disabled = working || options.lock === undefined;
   };
 
-  async function choose(node: MapNode, isHere: boolean): Promise<void> {
+  async function choose(node: MapNode, onPaper: boolean): Promise<void> {
     if (working) return;
     // Already on the paper: nothing to do but go back to it.
-    if (isHere) {
+    if (onPaper) {
       modal.close();
       return;
     }
@@ -342,12 +353,15 @@ export function openDraftTree(into: HTMLElement, options: DraftTreeOptions): HTM
   into.append(modal);
   modal.showModal();
   settle();
-  (here ?? buttons[0] ?? close).focus();
+  // The dialog itself, not a node: nothing on the map is picked out until the keys go there.
+  // `showModal` has already focused the first node, which took the map's stop: put it back.
+  modal.focus();
+  stop[0] = here ?? buttons[0]!;
   return modal;
 }
 
-function icon(node: IconNode): SVGElement {
-  const drawn = createElement(node, { class: "draft-tree__icon" });
+function icon(node: IconNode, className = "draft-tree__icon"): SVGElement {
+  const drawn = createElement(node, { class: className });
   drawn.setAttribute("aria-hidden", "true");
   return drawn;
 }
