@@ -546,11 +546,14 @@ exact name: the first lock on a line asks nothing (Draft 1, or a branch's own 2b
 writer chooses Revision (1.1, 2a.1) or New Draft (2, 2a-2). *Carry comments forward* is on for a
 revision and off for a new draft; the locked copy keeps its comments either way, and off takes them
 out of the open draft only (that is what "clearing comments at the lock" became). File ▸ **Draft
-Tree…** draws the trunk, revisions, branches and every open draft — several may be open at once,
+Tree…** draws the trunk, revisions, branches and every open draft as a map of nodes (ADR-0002,
+amended 2026-11-29: name and mark on the node, the rest on a card on hover or focus) — several may be open at once,
 the trunk's in `manuscript.fountain` and each branch's in `manuscript 2a.fountain` — and moves
 between them, saving first. A locked draft opens on the paper read-only, with a card in the right
 column (Return to live, Branch from here) rather than a bar. A project with only
-`manuscript.fountain` is one open draft that locks as 1. `src/project/drafts.ts` is the disk;
+`manuscript.fountain` is one open draft that locks as 1. `drafts.md` records each lock's *Carry
+comments forward* as `Comments: carried` or `Comments: not carried`; older locks have no such line,
+and keep none (ADR-0025, amended 2026-11-29). `src/project/drafts.ts` is the disk;
 `lock-dialog.ts`, `draft-tree-dialog.ts` and `editor.ts` the window; `test/project/drafts.test.ts`
 and `test/app/drafts-from-editor.test.ts` the proof. Retention of locked drafts is still deferred.
 

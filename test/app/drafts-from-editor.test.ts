@@ -8,7 +8,7 @@
  * screenplay in a temporary folder.
  */
 // @vitest-environment jsdom
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EditorView } from "prosemirror-view";
@@ -151,16 +151,49 @@ async function openTree(into: HTMLElement): Promise<HTMLDialogElement> {
   return dialog()!;
 }
 
-const rows = (): HTMLButtonElement[] => [...dialog()!.querySelectorAll<HTMLButtonElement>(".draft-tree__row")];
-const rowTitles = (): string[] =>
-  rows().map((row) => `${"  ".repeat(Number(row.style.getPropertyValue("--draft-depth")))}${row.querySelector(".draft-tree__title")!.textContent}`);
-const rowCalled = (title: string, status?: RegExp): HTMLButtonElement => {
-  const found = rows().find(
-    (row) => row.querySelector(".draft-tree__title")!.textContent === title && (status === undefined || status.test(row.querySelector(".draft-tree__status")!.textContent!)),
-  );
-  if (found === undefined) throw new Error(`No row "${title}".`);
+const nodes = (): HTMLButtonElement[] => [...dialog()!.querySelectorAll<HTMLButtonElement>(".draft-tree__node")];
+/** Each node as the map draws it: what it says, its mark, and its cell. */
+const drawn = (): string[] =>
+  nodes().map((node) => {
+    const mark = node.querySelector(".draft-tree__dot--live") ? "●" : node.querySelector(".draft-tree__dot") ? "○" : node.querySelector("svg") ? "🔒" : "?";
+    return `${mark}${node.textContent}@${node.style.getPropertyValue("--draft-column")},${node.style.getPropertyValue("--draft-row")}`;
+  });
+/** A node by what it is called aloud: "Draft 2, locked", "Open draft, after Draft 3, writing in it". */
+const nodeCalled = (label: string): HTMLButtonElement => {
+  const found = nodes().find((node) => node.getAttribute("aria-label") === label);
+  if (found === undefined) throw new Error(`No node "${label}" in ${nodes().map((node) => node.getAttribute("aria-label")).join(" | ")}.`);
   return found;
 };
+const card = () => dialog()!.querySelector<HTMLElement>(".draft-tree__card")!;
+const cardWords = (): string[] => (card().hidden ? [] : [...card().children].map((line) => line.textContent!));
+const press = (key: string): void => {
+  (document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+};
+const focusedLabel = (): string | null => (document.activeElement as HTMLElement).getAttribute("aria-label");
+
+/**
+ * An invented project's drafts, put on disk before it opens: a trunk of three
+ * with a revision (1, 1.1, 2, 3 and the open draft), and two branches from 2 —
+ * 2a, locked and open again, and 2b, open before its first lock. Draft 1 and
+ * 2a were recorded before drafts.md said anything of comments.
+ */
+function inventedDrafts(): void {
+  mkdirSync(at("drafts"));
+  for (const name of ["1", "1.1", "2", "3", "2a"]) writeFileSync(at(`drafts/${name}.fountain`), SCENE);
+  writeFileSync(at("manuscript 2a.fountain"), SCENE);
+  writeFileSync(at("manuscript 2b.fountain"), SCENE);
+  writeFileSync(
+    at(DRAFTS_INDEX),
+    [
+      "# Drafts", "", "Writing in: manuscript.fountain", "",
+      "## 1", "", "Locked: 2026-11-20", "", "First pass, for Sam.", "",
+      "## 1.1", "", "Locked: 2026-11-21", "Comments: carried", "",
+      "## 2", "", "Locked: 2026-11-22", "Comments: not carried", "", "The ferry sinks.", "",
+      "## 3", "", "Locked: 2026-11-23", "Comments: carried", "",
+      "## 2a", "", "Locked: 2026-11-24", "",
+    ].join("\n"),
+  );
+}
 
 const lockedCard = (into: HTMLElement) => into.querySelector<HTMLElement>(".locked-draft");
 const cardButton = (into: HTMLElement, label: string) =>
@@ -254,6 +287,17 @@ describe("Lock this Draft…", () => {
     expect(read(MANUSCRIPT_FILE)).toContain("The deck rolls under MAYA.");
   });
 
+  it("records the checkbox in drafts.md: Comments: carried, or Comments: not carried", async () => {
+    const into = await editing();
+    await lockAs(into, "first");
+    await lockAs(into, "Revision", { carry: false });
+    await lockAs(into, "New Draft", { carry: true });
+    const index = parseDraftIndex(read(DRAFTS_INDEX));
+    expect([...index.records].map(([name, record]) => [name, record.carried])).toEqual([["1", true], ["1.1", false], ["2", true]]);
+    expect(read(DRAFTS_INDEX)).toContain("## 1.1\n\nLocked: ");
+    expect(read(DRAFTS_INDEX)).toMatch(/## 1\.1\n\nLocked: \d{4}-\d{2}-\d{2}\nComments: not carried\n/);
+  });
+
   it("ticked, as a revision is, carries them forward", async () => {
     const into = await editing();
     await lockAs(into, "first");
@@ -275,35 +319,120 @@ describe("Lock this Draft…", () => {
 });
 
 describe("the Draft Tree", () => {
-  it("draws the trunk, revisions a step in, branches under their draft, and the open drafts, the one written in marked", async () => {
+  it("draws a map: the trunk across, revisions on from their draft, branches forked below, open drafts at each tip", async () => {
+    inventedDrafts();
     const into = await editing();
-    await lockAs(into, "first", { note: "First pass." });
-    await lockAs(into, "Revision");
-    await lockAs(into, "New Draft");
     await openTree(into);
-    expect(rowTitles()).toEqual(["Draft 1", "  1.1", "Draft 2", "Open draft"]);
-    expect(rowCalled("Draft 1").textContent).toContain("First pass.");
-    expect(rowCalled("Draft 1").querySelector(".draft-tree__status")!.textContent).toMatch(/^Locked · \w{3} \d+, \d{4}$/);
-    expect(rowCalled("Open draft").getAttribute("aria-current")).toBe("true");
-    expect(rowCalled("Open draft").textContent).toContain("Open · writing in it");
-    expect(rowCalled("Open draft").textContent).toContain("After Draft 2");
-    // The keys start on the open draft written in, walk the rows, and Esc closes.
-    expect(document.activeElement).toBe(rowCalled("Open draft"));
-    (document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
-    expect(document.activeElement).toBe(rowCalled("Draft 2"));
-    (document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
-    expect(document.activeElement).toBe(rowCalled("1.1"));
+    expect(drawn()).toEqual([
+      "🔒1@0,0", "🔒1.1@1,0", "🔒2@2,0", "🔒3@3,0", "●@4,0",
+      "🔒2a@3,1", "○@4,1",
+      "○2b@3,2",
+    ]);
+    // Only the number and the mark: no "Draft", no day, no note, no "Locked" on a node.
+    for (const node of nodes()) expect(node.textContent).toMatch(/^[\w.-]*$/);
+    expect(nodeCalled("Draft 1.1, locked").classList).toContain("draft-tree__node--revision");
+    // The open draft written in is the gold one.
+    expect(nodes().filter((node) => node.getAttribute("aria-current") === "true")).toEqual([nodeCalled("Open draft, after Draft 3, writing in it")]);
+    // A line between each node and the one before it: five on the trunk, two on 2a, one to 2b.
+    const links = [...dialog()!.querySelectorAll<HTMLElement>(".draft-tree__link")];
+    expect(links).toHaveLength(7);
+    expect(links.filter((link) => link.classList.contains("draft-tree__link--fork")).map((link) => link.style.getPropertyValue("--draft-drop"))).toEqual(["1", "2"]);
+    // No system tooltips anywhere in it.
+    expect(dialog()!.querySelector("[title]")).toBeNull();
+    expect(dialog()!.querySelector(".draft-tree__map")!.getAttribute("style")).toContain("--draft-columns: 5");
   });
 
-  it("opens a locked draft read-only on the paper, from Enter on its row, with a card beside it and no bar", async () => {
+  it("shows a node's details in its own card on focus and on hover, and says nothing of comments it was never told", async () => {
+    inventedDrafts();
+    const into = await editing();
+    await openTree(into);
+    // The keys start on the open draft written in, and its card is up.
+    expect(focusedLabel()).toBe("Open draft, after Draft 3, writing in it");
+    expect(cardWords()).toEqual(["Open draft · Writing in it", "After Draft 3", "Locks as Draft 3.1 or Draft 4"]);
+    expect(document.activeElement!.getAttribute("aria-describedby")).toBe(card().id);
+
+    nodeCalled("Draft 2, locked").focus();
+    expect(cardWords()).toEqual(["Draft 2", "The ferry sinks.", "Locked Nov 22, 2026", "Comments not carried forward"]);
+    nodeCalled("Draft 1.1, locked").focus();
+    expect(cardWords()).toEqual(["Draft 1.1", "Locked Nov 21, 2026", "Comments carried forward"]);
+    // Locked before drafts.md kept it: no line about comments, rather than a guess.
+    nodeCalled("Draft 1, locked").focus();
+    expect(cardWords()).toEqual(["Draft 1", "First pass, for Sam.", "Locked Nov 20, 2026"]);
+
+    // Hover wins while it lasts, and the focused node's card comes back after.
+    nodeCalled("Open draft 2b").dispatchEvent(new MouseEvent("mouseenter"));
+    expect(cardWords()).toEqual(["Open draft", "From Draft 2", "Locks as Draft 2b"]);
+    nodeCalled("Open draft, after Draft 2a").dispatchEvent(new MouseEvent("mouseenter"));
+    nodeCalled("Open draft 2b").dispatchEvent(new MouseEvent("mouseleave"));
+    expect(cardWords()).toEqual(["Open draft", "After Draft 2a", "Locks as Draft 2a.1 or Draft 2a-2"]);
+    nodeCalled("Open draft, after Draft 2a").dispatchEvent(new MouseEvent("mouseleave"));
+    expect(cardWords()[0]).toBe("Draft 1");
+    (document.activeElement as HTMLElement).blur();
+    expect(card().hidden).toBe(true);
+  });
+
+  it("walks the map from the keys: left and right along a line, down to a branch and up again, Enter to open", async () => {
+    inventedDrafts();
+    const into = await editing();
+    const live = view();
+    await openTree(into);
+    const walk = (key: string, to: string): void => {
+      press(key);
+      expect(focusedLabel(), `${key} to ${to}`).toBe(to);
+    };
+    walk("ArrowLeft", "Draft 3, locked");
+    walk("ArrowLeft", "Draft 2, locked");
+    walk("ArrowLeft", "Draft 1.1, locked");
+    walk("ArrowRight", "Draft 2, locked");
+    walk("ArrowDown", "Draft 2a, locked");
+    walk("ArrowRight", "Open draft, after Draft 2a");
+    // The end of a line: Right stays.
+    walk("ArrowRight", "Open draft, after Draft 2a");
+    walk("ArrowLeft", "Draft 2a, locked");
+    // Back from a branch's first draft to the draft it left.
+    walk("ArrowLeft", "Draft 2, locked");
+    walk("ArrowDown", "Draft 2a, locked");
+    // From one branch to the next from the same draft, and back.
+    walk("ArrowDown", "Open draft 2b");
+    walk("ArrowUp", "Draft 2a, locked");
+    walk("ArrowUp", "Draft 2, locked");
+    // Tab leaves the map for the buttons, and comes back to the node it left.
+    press("Tab");
+    expect(document.activeElement!.textContent).toContain("Close");
+    press("Tab");
+    expect(document.activeElement!.textContent).toContain("Lock this Draft…");
+    press("Tab");
+    expect(focusedLabel()).toBe("Draft 2, locked");
+
+    press("Enter");
+    await newPaper(live);
+    await vi.waitFor(() => expect(dialog()).toBeNull());
+    expect(lockedCard(into)!.querySelector(".locked-draft__title")!.textContent).toBe("Locked · Draft 2");
+  });
+
+  it("starts on the locked draft being read, and its card says so", async () => {
+    inventedDrafts();
+    const into = await editing();
+    const before = view();
+    await openTree(into);
+    nodeCalled("Draft 3, locked").click();
+    await newPaper(before);
+    await openTree(into);
+    expect(focusedLabel()).toBe("Draft 3, locked");
+    expect(cardWords()[0]).toBe("Draft 3 · Reading");
+    // Still gold: the open draft written in, though another is on the paper.
+    expect(nodeCalled("Open draft, after Draft 3, writing in it").getAttribute("aria-current")).toBe("true");
+  });
+
+  it("opens a locked draft read-only on the paper, from Enter on its node, with a card beside it and no bar", async () => {
     const into = await editing();
     await lockAs(into, "first", { note: "First pass." });
     type("Later.");
     const live = view();
     await openTree(into);
-    const row = rowCalled("Draft 1");
-    row.focus();
-    row.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    const node = nodeCalled("Draft 1, locked");
+    node.focus();
+    node.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     const locked = await newPaper(live);
     await vi.waitFor(() => expect(dialog()).toBeNull());
 
@@ -326,7 +455,7 @@ describe("the Draft Tree", () => {
     // A branch from Draft 1, then back to the trunk's open draft from the tree.
     let before = view();
     await openTree(into);
-    rowCalled("Draft 1").click();
+    nodeCalled("Draft 1, locked").click();
     await newPaper(before);
     before = view();
     cardButton(into, "Branch from here").click();
@@ -335,8 +464,8 @@ describe("the Draft Tree", () => {
 
     before = view();
     await openTree(into);
-    expect(rowTitles()).toEqual(["Draft 1", "  Draft 1a", "Open draft"]);
-    rowCalled("Open draft").click();
+    expect(drawn()).toEqual(["🔒1@0,0", "○@1,0", "●1a@1,1"]);
+    nodeCalled("Open draft, after Draft 1").click();
     await newPaper(before);
     expect(read("manuscript 1a.fountain")).toContain("On the branch.");
     expect(read(MANUSCRIPT_FILE)).not.toContain("On the branch.");
@@ -345,6 +474,14 @@ describe("the Draft Tree", () => {
     // Moving between drafts is not closing the project: nothing is said about the ledger.
     expect(into.textContent).not.toMatch(/ledger/);
   });
+
+  it("Lock this Draft… in the tree opens the lock for the open draft written in", async () => {
+    const into = await editing();
+    await openTree(into);
+    [...dialog()!.querySelectorAll("button")].find((button) => button.textContent!.includes("Lock this Draft…"))!.click();
+    await vi.waitFor(() => expect(dialog()?.getAttribute("aria-label")).toBe("Lock this Draft"));
+    expect(confirmLabel()).toBe("Lock as Draft 1");
+  });
 });
 
 describe("a locked draft on the paper", () => {
@@ -352,7 +489,7 @@ describe("a locked draft on the paper", () => {
     await lockAs(into, "first");
     const before = view();
     await openTree(into);
-    rowCalled("Draft 1").click();
+    nodeCalled("Draft 1, locked").click();
     await newPaper(before);
   }
 

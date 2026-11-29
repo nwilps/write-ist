@@ -196,3 +196,34 @@ The Pilot/
   **Draft 1**. Nothing is written to it until the writer locks or branches.
 - Plan, Notes, the Log, goals, names and details stay project-level and are never copied at a lock
   (ADR-0014).
+
+## Amended 2026-11-29: `drafts.md` says whether a lock carried its comments forward (Noah)
+
+Each lock's section now also records the lock dialog's **Carry comments forward** switch
+(ADR-0018), so the Draft Tree can say it. It is a labelled line beside `Locked:`, in the same
+plain words a person would write:
+
+```
+## 1
+
+Locked: 2026-11-20
+Comments: carried
+
+First pass, for Sam.
+
+## 2
+
+Locked: 2026-11-22
+Comments: not carried
+```
+
+- **`Comments: carried`** when the switch was on, **`Comments: not carried`** when it was off.
+  Nothing else is read as the field; any other line is part of the note, as before.
+- **The labelled lines come before the note.** Once the note has begun, a line that happens to
+  read `Comments: carried` is the note's.
+- **A lock recorded before this has no `Comments:` line, and keeps having none** (ADR-0008). It
+  reads as *not recorded* — the Draft Tree says nothing about its comments rather than guessing —
+  and every later rewrite of `drafts.md` (another lock, a branch, a move between open drafts)
+  writes its section back exactly as it was. Opening a project writes nothing.
+- The rest stands: a `drafts.md` that will not read is never written over, and a section it does
+  not recognise is kept as it was found.

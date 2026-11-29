@@ -5,89 +5,104 @@
  * **Every value here is a token** (ADR-0030).
  */
 
-/* --- The Draft Tree ------------------------------------------------------ */
+/* --- The Draft Tree: a map of nodes --------------------------------------- */
 
 .new-project-dialog.draft-tree {
   width: var(--measure-draft-tree);
 }
 
-/* The rows, one under another; past a Settings section's height they scroll. */
-.draft-tree__list {
-  display: grid;
-  align-content: start;
-  gap: var(--space-hair);
+/* The map and the card that comes up over it. No wider than the dialog: as a
+   grid item it would otherwise grow to the whole map, and the dialog scroll. */
+.draft-tree__body {
+  position: relative;
+  min-width: 0;
+}
+
+/* Past the dialog's room the map scrolls, either way, with no bar (app.css). */
+.draft-tree__scroll {
   max-height: var(--size-draft-tree);
-  overflow-y: auto;
-}
-
-/* A row: the mark, the name and what it is on one line, its note beneath. A
-   branch or a revision is stepped in, a step for each level (`--draft-depth`). */
-.draft-tree__row {
-  display: grid;
-  gap: var(--space-hair);
-  width: 100%;
-  min-height: var(--size-row);
-  padding: var(--space-hair) var(--space-row-label);
-  padding-inline-start: calc(var(--space-row-label) + var(--space-draft-indent) * var(--draft-depth));
-  border: 0;
+  overflow: auto;
+  padding: var(--space-tight);
+  border: var(--rule-thin) solid var(--colour-border);
   border-radius: var(--radius-slight);
-  background: none;
-  font: inherit;
-  font-size: var(--size-label);
-  line-height: var(--leading-label);
-  color: var(--colour-muted);
-  text-align: left;
-  cursor: pointer;
 }
 
-.draft-tree__row:hover,
-.draft-tree__row:focus {
-  outline: none;
-  background: var(--colour-overlay);
+/* A grid of cells, a column a draft and a row a line (`draftMap`): each node and
+   line is placed by its cell, `--draft-column` and `--draft-row`. */
+.draft-tree__map {
+  position: relative;
+  width: calc(var(--draft-columns) * var(--size-draft-column));
+  height: calc(var(--draft-rows) * var(--size-draft-row));
 }
 
-.draft-tree__row:disabled {
-  cursor: default;
+/* A line between two nodes, centre to centre, under them both. Along a line it
+   runs across; to a branch it drops down from the draft left, then across. */
+.draft-tree__link {
+  position: absolute;
+  box-sizing: border-box;
+  left: calc((var(--draft-column) + 0.5) * var(--size-draft-column));
+  top: calc((var(--draft-row) + 0.5) * var(--size-draft-row));
+  width: calc(var(--draft-span) * var(--size-draft-column));
+  height: 0;
+  border-top: var(--rule-thin) solid var(--colour-border-strong);
 }
 
-.draft-tree__head {
+.draft-tree__link--fork {
+  height: calc(var(--draft-drop) * var(--size-draft-row) + var(--rule-thin));
+  border-top: 0;
+  border-left: var(--rule-thin) solid var(--colour-border-strong);
+  border-bottom: var(--rule-thin) solid var(--colour-border-strong);
+  border-bottom-left-radius: var(--radius-slight);
+}
+
+/* A node: its mark and its name, centred in its cell, on the dialog's own grey so
+   the lines stop at its edge. The border is there but clear, so the golden
+   outline moves nothing when it comes. */
+.draft-tree__node {
+  position: absolute;
+  left: calc((var(--draft-column) + 0.5) * var(--size-draft-column));
+  top: calc((var(--draft-row) + 0.5) * var(--size-draft-row));
+  transform: translate(-50%, -50%);
   display: flex;
   align-items: center;
   gap: var(--space-tight);
   min-height: var(--size-row);
-}
-
-.draft-tree__title {
+  padding: 0 var(--space-tight);
+  border: var(--rule-thin) solid transparent;
+  border-radius: var(--radius-slight);
+  background: var(--colour-raised);
+  font: inherit;
+  font-size: var(--size-label);
+  line-height: var(--leading-label);
   color: var(--colour-text);
+  white-space: nowrap;
+  cursor: pointer;
 }
 
-/* A revision is a compact sub-step of its draft: smaller, and quieter. */
-.draft-tree__row--revision .draft-tree__head {
-  min-height: var(--leading-label);
+.draft-tree__node:hover {
+  background: var(--colour-overlay);
+}
+
+/* Where the keys are: the golden outline, as on the Plan (`.plan__outline`). */
+.draft-tree__node:focus {
+  outline: none;
+  border-color: var(--colour-accent);
+}
+
+.draft-tree__node:disabled {
+  cursor: default;
+}
+
+/* A revision is a compact step on from its draft: smaller, and quieter. */
+.draft-tree__node--revision {
+  min-height: var(--size-draft-revision);
   font-size: var(--size-caption);
-}
-
-.draft-tree__row--revision .draft-tree__title {
   color: var(--colour-muted);
 }
 
-/* The open draft being written in, and the row the keys are on, are gold. */
-.draft-tree__row[aria-current="true"] .draft-tree__title,
-.draft-tree__row:focus .draft-tree__title {
+/* The open draft being written in is gold. */
+.draft-tree__node[aria-current="true"] {
   color: var(--colour-accent);
-}
-
-.draft-tree__status {
-  margin-left: auto;
-  white-space: nowrap;
-  color: var(--colour-faint);
-}
-
-/* The note, under the name: past the mark, so it lines up with the words. */
-.draft-tree__note {
-  padding-inline-start: calc(var(--size-icon) + var(--space-tight));
-  color: var(--colour-faint);
-  overflow-wrap: anywhere;
 }
 
 .draft-tree__icon {
@@ -95,6 +110,48 @@
   height: var(--size-icon);
   flex: none;
   color: var(--colour-faint);
+}
+
+/* The card a node's details are in, on hover or focus: Write-ist's own, never
+   the system's tooltip. Under the node, or over it near the dialog's foot. */
+.draft-tree__card {
+  position: absolute;
+  z-index: var(--layer-menu);
+  /* Where it was measured to go, in pixels (`showCard`). */
+  left: calc(var(--card-x, 0) * var(--size-pixel));
+  top: calc(var(--card-y, 0) * var(--size-pixel));
+  box-sizing: border-box;
+  width: max-content;
+  max-width: var(--measure-draft-card);
+  margin-top: var(--space-hair);
+  padding: var(--space-tight) var(--space-snug);
+  border: var(--rule-thin) solid var(--colour-border-strong);
+  border-radius: var(--radius-slight);
+  background: var(--colour-overlay);
+  box-shadow: var(--shadow-float);
+  font-size: var(--size-caption);
+  line-height: var(--leading-label);
+  color: var(--colour-muted);
+  pointer-events: none;
+}
+
+.draft-tree__card[hidden] {
+  display: none;
+}
+
+.draft-tree__card--above {
+  margin-top: calc(-1 * var(--space-hair));
+  transform: translateY(-100%);
+}
+
+.draft-tree__card-title {
+  margin: 0;
+  color: var(--colour-text);
+}
+
+.draft-tree__card-line {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
 /* An open draft's mark: a ring in the icon's room, filled for the one written in. */

@@ -10,7 +10,8 @@
  * manuscript 2a.fountain    an open draft on a branch, one a branch, named for it
  * drafts/1.fountain         a locked draft, under its own name, never written again
  * drafts/1.1.fountain
- * drafts.md                 which open draft the writer is in; each lock's date and note
+ * drafts.md                 which open draft the writer is in; each lock's date, whether its
+ *                           comments were carried forward, and its note
  * ```
  *
  * **Everything that says which draft is which is a file name**, so losing
@@ -141,6 +142,12 @@ export const TRUNK: OpenDraft = { line: "", file: MANUSCRIPT_FILE };
 export interface DraftRecord {
   /** The day it was locked, `YYYY-MM-DD`, in the writer's own time. */
   readonly locked?: string;
+  /**
+   * Whether *Carry comments forward* was ticked at the lock: `Comments: carried`
+   * or `Comments: not carried`. Absent for a lock recorded before it was kept
+   * (amended 2026-11-29), and then never written in.
+   */
+  readonly carried?: boolean;
   /** The writer's note, one line. */
   readonly note?: string;
 }
@@ -155,6 +162,8 @@ export interface DraftIndex {
 }
 
 const HEADING = "# Drafts";
+const CARRIED = "carried";
+const NOT_CARRIED = "not carried";
 const EMPTY_INDEX: DraftIndex = { writingIn: undefined, records: new Map(), others: [] };
 
 /** Read `drafts.md`. Throws, in words, for a file that is not one. */
@@ -167,13 +176,17 @@ export function parseDraftIndex(text: string): DraftIndex {
   const records = new Map<string, DraftRecord>();
   const others: string[] = [];
   // The section being read: a draft's, or one kept as found.
-  let draft: { name: string; locked?: string; note: string[] } | undefined;
+  let draft: { name: string; locked?: string; carried?: boolean; note: string[] } | undefined;
   let other: string[] | undefined;
 
   const finish = (): void => {
     if (draft !== undefined) {
       const note = cleanNote(draft.note.join(" "));
-      records.set(draft.name, { ...(draft.locked === undefined ? {} : { locked: draft.locked }), ...(note === "" ? {} : { note }) });
+      records.set(draft.name, {
+        ...(draft.locked === undefined ? {} : { locked: draft.locked }),
+        ...(draft.carried === undefined ? {} : { carried: draft.carried }),
+        ...(note === "" ? {} : { note }),
+      });
     }
     if (other !== undefined) others.push(other.join("\n").trimEnd());
     draft = undefined;
@@ -197,8 +210,11 @@ export function parseDraftIndex(text: string): DraftIndex {
       if (labelled !== null) writingIn = labelled[1]!;
       continue;
     }
+    // The labelled lines come before the note; once the note has begun, a line is the note's.
     const locked = /^Locked:[ \t]*(\d{4}-\d{2}-\d{2})[ \t]*$/.exec(line);
+    const comments = /^Comments:[ \t]*(carried|not carried)[ \t]*$/.exec(line);
     if (locked !== null && draft.note.length === 0) draft.locked = locked[1]!;
+    else if (comments !== null && draft.note.length === 0) draft.carried = comments[1] === CARRIED;
     else if (line.trim() !== "") draft.note.push(line.trim());
   }
   finish();
@@ -210,9 +226,14 @@ export function serialiseDraftIndex(index: DraftIndex): string {
   const out = [HEADING, ""];
   if (index.writingIn !== undefined) out.push(`Writing in: ${index.writingIn}`, "");
   for (const name of [...index.records.keys()].sort(byName)) {
-    const { locked, note } = index.records.get(name)!;
+    const { locked, carried, note } = index.records.get(name)!;
     out.push(`## ${name}`, "");
-    if (locked !== undefined) out.push(`Locked: ${locked}`, "");
+    // A record from before `Comments:` was kept is written as it was found: without one.
+    const labels = [
+      ...(locked === undefined ? [] : [`Locked: ${locked}`]),
+      ...(carried === undefined ? [] : [`Comments: ${carried ? CARRIED : NOT_CARRIED}`]),
+    ];
+    if (labels.length > 0) out.push(...labels, "");
     if (note !== undefined && note !== "") out.push(note, "");
   }
   for (const other of index.others) out.push(other, "");
@@ -235,6 +256,8 @@ export interface LockedDraft {
   readonly name: string;
   readonly parsed: DraftName;
   readonly locked: string | undefined;
+  /** Whether its comments were carried forward at the lock; `undefined` when that was not recorded. */
+  readonly carried: boolean | undefined;
   readonly note: string | undefined;
 }
 
@@ -296,7 +319,7 @@ export async function readDrafts(filesystem: Filesystem, project: Project): Prom
     .sort((a, b) => byName(a.name, b.name))
     .map(({ name, parsed }): LockedDraft => {
       const record = index?.records.get(name);
-      return { name, parsed, locked: record?.locked, note: record?.note };
+      return { name, parsed, locked: record?.locked, carried: record?.carried, note: record?.note };
     });
 
   const active = open.find((each) => each.file === index?.writingIn) ?? TRUNK;
@@ -366,6 +389,8 @@ export interface LockRequest {
   readonly bytes: Uint8Array;
   /** The writer's note; cleaned (`cleanNote`), and left out when empty. */
   readonly note: string;
+  /** Whether *Carry comments forward* was ticked, kept in the index as `Comments:` (ADR-0018). */
+  readonly carried: boolean;
   /** The day, `YYYY-MM-DD` (`localDay`). */
   readonly today: string;
 }
@@ -398,7 +423,7 @@ export async function lockDraft(filesystem: Filesystem, project: Project, reques
 
   const note = cleanNote(request.note);
   const records = new Map(index.records);
-  records.set(request.name, { locked: request.today, ...(note === "" ? {} : { note }) });
+  records.set(request.name, { locked: request.today, carried: request.carried, ...(note === "" ? {} : { note }) });
   const updated: DraftIndex = { ...index, writingIn: request.open.file, records };
   try {
     await writeIndex(filesystem, project, updated);
@@ -408,7 +433,13 @@ export async function lockDraft(filesystem: Filesystem, project: Project, reques
     await filesystem.removeWorkspaceFile(path, DRAFTS_FOLDER).catch(() => {});
     throw error;
   }
-  const locked: LockedDraft = { name: request.name, parsed: parseDraftName(request.name)!, locked: request.today, note: note === "" ? undefined : note };
+  const locked: LockedDraft = {
+    name: request.name,
+    parsed: parseDraftName(request.name)!,
+    locked: request.today,
+    carried: request.carried,
+    note: note === "" ? undefined : note,
+  };
   return {
     ...drafts,
     locked: [...drafts.locked, locked].sort((a, b) => byName(a.name, b.name)),
@@ -477,60 +508,147 @@ function byName(a: string, b: string): number {
   return a.localeCompare(b, "en", { numeric: true });
 }
 
-// --- The tree ----------------------------------------------------------------------
+// --- The map ---------------------------------------------------------------------
 
-/** One row of the Draft Tree, top to bottom. */
-export type TreeRow =
-  | {
+/** Where a node sits on the Draft Tree's map: a column and a row of a grid. */
+interface Place {
+  /** Left to right, from 0. */
+  readonly column: number;
+  /** Top to bottom, from 0: the trunk is row 0. */
+  readonly row: number;
+  /** The line it is on: `""` for the trunk, else the branch's own name (`2a`). */
+  readonly line: string;
+}
+
+/** One node of the map: a locked draft, or an open draft at the tip of its line. */
+export type MapNode =
+  | (Place & {
       readonly kind: "locked";
       readonly draft: LockedDraft;
-      /** How far in it is drawn: a branch one step in from where it departs, a revision a step in from its draft. */
-      readonly depth: number;
+      /** A revision (1.1), drawn smaller than a draft. */
       readonly revision: boolean;
-    }
-  | {
+    })
+  | (Place & {
       readonly kind: "open";
       readonly open: OpenDraft;
-      readonly depth: number;
       /** What it continues, or `undefined` before its first lock. */
       readonly after: LockedDraft | undefined;
       /** What its first lock will be called, before it has one. */
       readonly first: string;
-    };
+    });
 
 /**
- * The Draft Tree's rows. The trunk runs down the left: each draft, its
- * revisions a step in beneath it, and the trunk's open draft at the foot. A
- * branch is drawn under the draft it departs from, a step further in, with its
- * own drafts, revisions and open draft. A branch whose draft is not there is
- * drawn at the foot, so nothing is ever left out.
+ * A line drawn between two nodes, by their place in `nodes`. On one row it
+ * runs along a line; between rows it is a branch leaving the draft above.
  */
-export function draftTree(drafts: Drafts): readonly TreeRow[] {
-  const rows: TreeRow[] = [];
+export interface MapLink {
+  readonly from: number;
+  readonly to: number;
+}
+
+/** The Draft Tree as a map: its nodes, the lines between them, and how many columns and rows it takes. */
+export interface DraftMap {
+  readonly nodes: readonly MapNode[];
+  readonly links: readonly MapLink[];
+  readonly columns: number;
+  readonly rows: number;
+}
+
+/**
+ * The Draft Tree as a map of nodes. **The trunk runs left to right along the
+ * top** — 1, its revisions 1.1 and 1.2 stepping on from it, then 2, 3 — and its
+ * open draft is the last node. A line is in the order it was locked, so a
+ * revision sits between its draft and the next one.
+ *
+ * **A branch forks below the draft it leaves**, starting one column to its
+ * right, and runs on left to right with its own drafts, revisions and open
+ * draft. Branches from the rightmost drafts are nearest the line they leave and
+ * a branch's own branches come straight under it, so the line dropping from a
+ * draft to its branch never crosses another. A branch whose draft is not there
+ * is drawn on a row of its own at the foot, so nothing is ever left out.
+ */
+export function draftMap(drafts: Drafts): DraftMap {
+  const nodes: MapNode[] = [];
+  const links: MapLink[] = [];
   const lines = new Set<string>([...drafts.locked.map((draft) => draft.parsed.line), ...drafts.open.map((open) => open.line)]);
   const drawn = new Set<string>();
+  /** Each row's taken columns, as `[first, last]` spans, with the node a branch's span drops from. */
+  const taken: [number, number, number | undefined][][] = [];
   const branchesFrom = (name: string): string[] => [...lines].filter((line) => line !== "" && departsFrom(line) === name).sort(byName);
+  const free = (row: number, first: number, last: number): boolean =>
+    (taken[row] ?? []).every(([a, b]) => b < first || a > last);
+  /** Whether the drop from `origin`, down its column, may pass a row: nothing there but another drop from it. */
+  const passes = (row: number, column: number, origin: number): boolean =>
+    (taken[row] ?? []).every(([a, b, from]) => b < column || a > column || (from === origin && a === column));
+  const take = (row: number, first: number, last: number, origin?: number): void => {
+    (taken[row] ??= []).push([first, last, origin]);
+  };
 
-  const drawLine = (line: string, depth: number): void => {
-    if (drawn.has(line)) return;
-    drawn.add(line);
-    const onLine = drafts.locked.filter((draft) => draft.parsed.line === line);
-    const numbers = [...new Set(onLine.map((draft) => draft.parsed.number))].sort((a, b) => a - b);
-    for (const number of numbers) {
-      const ofNumber = onLine.filter((draft) => draft.parsed.number === number).sort((a, b) => a.parsed.revision - b.parsed.revision);
-      for (const draft of ofNumber) {
-        const revision = draft.parsed.revision !== 0;
-        rows.push({ kind: "locked", draft, depth: revision ? depth + 1 : depth, revision });
-        for (const branch of branchesFrom(draft.name)) drawLine(branch, revision ? depth + 2 : depth + 1);
-      }
-    }
+  /** A line's drafts in the order they were locked, then its open draft. */
+  const onLine = (line: string): (Omit<MapNode & { kind: "locked" }, keyof Place> | Omit<MapNode & { kind: "open" }, keyof Place>)[] => {
+    const locked = drafts.locked
+      .filter((draft) => draft.parsed.line === line)
+      .sort((a, b) => a.parsed.number - b.parsed.number || a.parsed.revision - b.parsed.revision)
+      .map((draft) => ({ kind: "locked" as const, draft, revision: draft.parsed.revision !== 0 }));
     const open = drafts.open.find((each) => each.line === line);
-    if (open !== undefined) {
-      rows.push({ kind: "open", open, depth, after: continues(drafts, open), first: line === "" ? "1" : line });
+    return open === undefined
+      ? locked
+      : [...locked, { kind: "open" as const, open, after: continues(drafts, open), first: line === "" ? "1" : line }];
+  };
+
+  /**
+   * The first row under the node at `origin` with room for a branch from its
+   * column to `last`, reached by a drop down that column crossing nothing but
+   * the drops to its other branches, which it runs along.
+   */
+  const rowFor = (origin: number, last: number): number => {
+    const { row: from, column: first } = nodes[origin]!;
+    for (let row = from + 1; ; row++) {
+      if (free(row, first, last)) return row;
+      if (!passes(row, first, origin)) break;
+    }
+    // Not reached by the order lines are drawn in; still, somewhere, rather than nowhere.
+    let row = from + 1;
+    while (!free(row, first, last)) row++;
+    return row;
+  };
+
+  const drawLine = (line: string, row: number, column: number, origin: number | undefined): void => {
+    drawn.add(line);
+    const start = nodes.length;
+    const shown = onLine(line);
+    shown.forEach((node, at) => {
+      nodes.push({ ...node, column: column + at, row, line } as MapNode);
+      if (at > 0) links.push({ from: start + at - 1, to: start + at });
+    });
+    if (origin !== undefined) {
+      links.push({ from: origin, to: start });
+      const above = nodes[origin]!;
+      take(row, above.column, column + shown.length - 1, origin);
+      for (let between = above.row + 1; between < row; between++) take(between, above.column, above.column, origin);
+    } else {
+      take(row, column, column + shown.length - 1);
+    }
+    // Rightmost first, so the branches leaving later drafts sit nearer the line.
+    for (let at = shown.length - 1; at >= 0; at--) {
+      const node = nodes[start + at]!;
+      if (node.kind !== "locked") continue;
+      for (const branch of branchesFrom(node.draft.name)) {
+        if (drawn.has(branch)) continue;
+        const length = onLine(branch).length;
+        drawLine(branch, rowFor(start + at, node.column + length), node.column + 1, start + at);
+      }
     }
   };
 
-  drawLine("", 0);
-  for (const line of [...lines].sort(byName)) drawLine(line, 0);
-  return rows;
+  drawLine("", 0, 0, undefined);
+  for (const line of [...lines].sort(byName)) {
+    if (!drawn.has(line)) drawLine(line, taken.length, 0, undefined);
+  }
+  return {
+    nodes,
+    links,
+    columns: Math.max(...nodes.map((node) => node.column)) + 1,
+    rows: Math.max(...nodes.map((node) => node.row)) + 1,
+  };
 }

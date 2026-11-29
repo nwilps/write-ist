@@ -836,6 +836,7 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
         name: choice.name,
         bytes: exportScreenplay(writing.manuscript()),
         note: choice.note,
+        carried: choice.carry,
         today: localDay(new Date()),
       });
     } catch (error) {

@@ -101,3 +101,27 @@ Built as Noah approved it. Where this conflicts with the text above, this wins.
   through one: Ctrl+Z after a lock changes the open draft, never the locked copy — and straight
   after an unticked *Carry comments forward* it brings the comments back. Moving to another draft
   starts that draft's own history, as opening a project does.
+
+## Amended 2026-11-29: the Draft Tree is a map (Noah)
+
+The Draft Tree draws the lineage as **a map of nodes**, not a list. The naming and lineage rules
+above do not change.
+
+- **The trunk runs left to right**: 1, its revisions stepping on from it (1.1, 1.2), then 2, 3,
+  ending in the trunk's open draft. A line is in the order it was locked, so a revision sits
+  between its draft and the next, drawn a step smaller.
+- **A branch forks below the draft it leaves**, one column on, and runs left to right to its own
+  open draft. Branches from later drafts sit nearer the line they leave, and a branch's own
+  branches come straight under it, so no connecting line crosses another.
+- **A node shows only its name and its mark**: `1`, `1.1`, `2a` with the Lock for a locked draft;
+  the dot for an open one, filled and gold for the one being written in. An open draft is called
+  by its first lock's name before it has one (`1`, `2b`); after that it is the dot at the end of
+  its line.
+- **Everything else is on a small card of Write-ist's own**, on hover or keyboard focus, never
+  a system tooltip: for a locked draft, its note, the day it was locked, and whether its comments
+  were carried forward (left out for a lock recorded before that was kept, ADR-0025 amended
+  2026-11-29); for an open draft, what it follows and the name or names it will lock as.
+- **Keys**: Left and Right walk a line, Left from a branch's first draft going back to the draft it
+  left; Down goes to a draft's branches and on to the next branch from the same draft, Up comes
+  back; Enter opens the node; Tab goes to Close and Lock this Draft…. A map bigger than the dialog
+  scrolls without a bar and keeps the node the keys are on in view.

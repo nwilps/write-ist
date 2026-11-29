@@ -6,7 +6,7 @@
  * Real files in a temporary folder, over invented screenplays and Brick &
  * Steel — never the writer's own.
  */
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { MANUSCRIPT_FILE, type Project } from "../../src/project/bundle.ts";
@@ -20,7 +20,7 @@ import {
   DRAFTS_FOLDER,
   DRAFTS_INDEX,
   draftNameText,
-  draftTree,
+  draftMap,
   lineOfOpenDraft,
   localDay,
   lockDraft,
@@ -34,7 +34,7 @@ import {
   serialiseDraftIndex,
   TRUNK,
   type OpenDraft,
-  type TreeRow,
+  type DraftMap,
 } from "../../src/project/drafts.ts";
 import type { Filesystem } from "../../src/project/filesystem.ts";
 import { importProject } from "../../src/project/import.ts";
@@ -60,8 +60,8 @@ const read = (file: string): string => readFileSync(at(file), "utf8");
 const DAY = "2026-11-26";
 
 /** Lock an open draft with whatever it says on disk now. */
-async function lock(name: string, open: OpenDraft = TRUNK, note = ""): Promise<void> {
-  await lockDraft(nodeFilesystem, project, { open, name, bytes: readFileSync(at(open.file)), note, today: DAY });
+async function lock(name: string, open: OpenDraft = TRUNK, note = "", carried = true): Promise<void> {
+  await lockDraft(nodeFilesystem, project, { open, name, bytes: readFileSync(at(open.file)), note, carried, today: DAY });
 }
 
 /** What the next lock of an open draft would be called, as the dialog offers it. */
@@ -227,7 +227,7 @@ describe("locking", () => {
     expect(readFileSync(at("drafts/1.fountain"))).toEqual(before);
     expect(readFileSync(at(MANUSCRIPT_FILE))).toEqual(before);
     expect(read(DRAFTS_INDEX)).toBe(
-      "# Drafts\n\nWriting in: manuscript.fountain\n\n## 1\n\nLocked: 2026-11-26\n\nFirst pass, for Sam.\n",
+      "# Drafts\n\nWriting in: manuscript.fountain\n\n## 1\n\nLocked: 2026-11-26\nComments: carried\n\nFirst pass, for Sam.\n",
     );
     const drafts = await readDrafts(nodeFilesystem, project);
     expect(drafts.locked.map((draft) => [draft.name, draft.locked, draft.note])).toEqual([["1", DAY, "First pass, for Sam."]]);
@@ -267,7 +267,7 @@ describe("locking", () => {
       readDirectory: async (path) => (await nodeFilesystem.readDirectory(path)).filter((entry) => entry.name !== "2.fountain"),
     };
     await expect(
-      lockDraft(late, project, { open: TRUNK, name: "2", bytes: encode("Mine.\n"), note: "", today: DAY }),
+      lockDraft(late, project, { open: TRUNK, name: "2", bytes: encode("Mine.\n"), note: "", carried: true, today: DAY }),
     ).rejects.toThrow(/already a Draft 2/);
     expect(read("drafts/2.fountain")).toBe("Arrived meanwhile.\n");
     expect(parseDraftIndex(read(DRAFTS_INDEX)).records.has("2")).toBe(false);
@@ -292,7 +292,7 @@ describe("locking", () => {
     };
     const live = readFileSync(at(MANUSCRIPT_FILE));
     await expect(
-      lockDraft(failing, project, { open: TRUNK, name: "1", bytes: live, note: "", today: DAY }),
+      lockDraft(failing, project, { open: TRUNK, name: "1", bytes: live, note: "", carried: true, today: DAY }),
     ).rejects.toThrow(/disk is full/);
     expect(existsSync(at("drafts/1.fountain"))).toBe(false);
     expect(existsSync(at(DRAFTS_INDEX))).toBe(false);
@@ -308,7 +308,7 @@ describe("locking", () => {
         path.includes(`/${DRAFTS_FOLDER}/`) ? Promise.reject(new Error("The disk is full.")) : nodeFilesystem.writeFile(path, bytes),
     };
     await expect(
-      lockDraft(failing, project, { open: TRUNK, name: "1", bytes: encode("x"), note: "", today: DAY }),
+      lockDraft(failing, project, { open: TRUNK, name: "1", bytes: encode("x"), note: "", carried: true, today: DAY }),
     ).rejects.toThrow(/disk is full/);
     expect(existsSync(at(DRAFTS_INDEX))).toBe(false);
     expect(readdirSync(at(DRAFTS_FOLDER))).toEqual([]);
@@ -422,11 +422,33 @@ describe("branching, and several open drafts", () => {
   });
 });
 
-describe("the Draft Tree's rows", () => {
-  const shape = (rows: readonly TreeRow[]): string[] =>
-    rows.map((row) => `${"  ".repeat(row.depth)}${row.kind === "locked" ? row.draft.name : `open:${row.open.line || "trunk"}`}`);
+describe("the Draft Tree's map", () => {
+  /** Each node as `name@column,row`: an open draft as `open:<line>`. */
+  const places = (map: DraftMap): string[] =>
+    map.nodes.map((node) => `${node.kind === "locked" ? node.draft.name : `open:${node.line || "trunk"}`}@${node.column},${node.row}`);
+  const joins = (map: DraftMap): string[] => {
+    const called = (at: number): string => {
+      const node = map.nodes[at]!;
+      return node.kind === "locked" ? node.draft.name : `open:${node.line || "trunk"}`;
+    };
+    return map.links.map(({ from, to }) => `${called(from)}-${called(to)}`).sort();
+  };
 
-  it("run the trunk down the left, revisions a step in, branches under where they depart, open drafts at each foot", async () => {
+  it("runs the trunk left to right, revisions stepping on from their draft, and the open draft at its tip", async () => {
+    await lock("1");
+    await lock("1.1");
+    await lock("1.2");
+    await lock("2");
+    await lock("3");
+    const map = draftMap(await readDrafts(nodeFilesystem, project));
+    expect(places(map)).toEqual(["1@0,0", "1.1@1,0", "1.2@2,0", "2@3,0", "3@4,0", "open:trunk@5,0"]);
+    expect(map.nodes.map((node) => node.kind === "locked" && node.revision)).toEqual([false, true, true, false, false, false]);
+    expect(joins(map)).toEqual(["1-1.1", "1.1-1.2", "1.2-2", "2-3", "3-open:trunk"]);
+    expect([map.columns, map.rows]).toEqual([6, 1]);
+  });
+
+  it("forks branches below the draft they leave, one column on, each running to its own open draft", async () => {
+    // A trunk of three, a revision, and two branches from 2.
     await lock("1");
     await lock("1.1");
     await lock("2");
@@ -435,32 +457,110 @@ describe("the Draft Tree's rows", () => {
     await lock("2a", branch);
     await lock("2a.1", branch);
     await branchFrom(nodeFilesystem, project, "2");
-    await branchFrom(nodeFilesystem, project, "1.1");
-    const rows = draftTree(await readDrafts(nodeFilesystem, project));
-    expect(shape(rows)).toEqual([
-      "1",
-      "  1.1",
-      "    open:1.1a",
-      "2",
-      "  2a",
-      "    2a.1",
-      "  open:2a",
-      "  open:2b",
-      "3",
-      "open:trunk",
+    const map = draftMap(await readDrafts(nodeFilesystem, project));
+    expect(places(map)).toEqual([
+      "1@0,0", "1.1@1,0", "2@2,0", "3@3,0", "open:trunk@4,0",
+      "2a@3,1", "2a.1@4,1", "open:2a@5,1",
+      "open:2b@3,2",
     ]);
-    const open = rows.filter((row) => row.kind === "open");
-    expect(open.map((row) => [row.open.line, row.after?.name, row.first])).toEqual([
-      ["1.1a", undefined, "1.1a"],
+    expect(joins(map)).toEqual(["1-1.1", "1.1-2", "2-2a", "2-open:2b", "2a-2a.1", "2a.1-open:2a", "3-open:trunk", "2-3"].sort());
+    expect([map.columns, map.rows]).toEqual([6, 3]);
+    const open = map.nodes.filter((node) => node.kind === "open");
+    expect(open.map((node) => [node.open.line, node.after?.name, node.first])).toEqual([
+      ["", "3", "1"],
       ["2a", "2a.1", "2a"],
       ["2b", undefined, "2b"],
-      ["", "3", "1"],
     ]);
   });
 
+  it("puts the branches of later drafts nearer the trunk, and a branch's own straight under it, so no line crosses another", async () => {
+    await lock("1");
+    await lock("2");
+    await lock("3");
+    const fromOne = await branchFrom(nodeFilesystem, project, "1");
+    await lock("1a", fromOne);
+    const fromTwo = await branchFrom(nodeFilesystem, project, "2");
+    await lock("2a", fromTwo);
+    await branchFrom(nodeFilesystem, project, "2a");
+    const map = draftMap(await readDrafts(nodeFilesystem, project));
+    expect(places(map)).toEqual([
+      "1@0,0", "2@1,0", "3@2,0", "open:trunk@3,0",
+      "2a@2,1", "open:2a@3,1",
+      "open:2aa@3,2",
+      "1a@1,3", "open:1a@2,3",
+    ]);
+    // Every drop from a draft to its branch passes only empty cells.
+    for (const { from, to } of map.links) {
+      const [a, b] = [map.nodes[from]!, map.nodes[to]!];
+      for (const node of map.nodes) {
+        if (node === a || node === b) continue;
+        expect(node.column === a.column && node.row > a.row && node.row <= b.row, `${places(map)[map.nodes.indexOf(node)]}`).toBe(false);
+      }
+    }
+  });
+
   it("is one open Draft 1 for a project that has never locked", async () => {
-    const rows = draftTree(await readDrafts(nodeFilesystem, project));
-    expect(rows).toEqual([{ kind: "open", open: TRUNK, depth: 0, after: undefined, first: "1" }]);
+    const map = draftMap(await readDrafts(nodeFilesystem, project));
+    expect(map).toEqual({ nodes: [{ kind: "open", open: TRUNK, after: undefined, first: "1", column: 0, row: 0, line: "" }], links: [], columns: 1, rows: 1 });
+  });
+
+  it("draws a branch whose draft is not there on a row of its own, so nothing is left out", async () => {
+    await lock("1");
+    writeFileSync(at("manuscript 5a.fountain"), "Left behind.\n");
+    const map = draftMap(await readDrafts(nodeFilesystem, project));
+    expect(places(map)).toEqual(["1@0,0", "open:trunk@1,0", "open:5a@0,1"]);
+    expect(joins(map)).toEqual(["1-open:trunk"]);
+  });
+});
+
+describe("drafts.md says whether a lock carried its comments forward", () => {
+  it("as Comments: carried or Comments: not carried, under the day, from the lock's checkbox", async () => {
+    await lock("1", TRUNK, "First pass.", true);
+    await lock("2", TRUNK, "", false);
+    expect(read(DRAFTS_INDEX)).toBe(
+      "# Drafts\n\nWriting in: manuscript.fountain\n\n## 1\n\nLocked: 2026-11-26\nComments: carried\n\nFirst pass.\n\n## 2\n\nLocked: 2026-11-26\nComments: not carried\n",
+    );
+    const drafts = await readDrafts(nodeFilesystem, project);
+    expect(drafts.locked.map((draft) => [draft.name, draft.carried])).toEqual([["1", true], ["2", false]]);
+    expect(serialiseDraftIndex(parseDraftIndex(read(DRAFTS_INDEX)))).toBe(read(DRAFTS_INDEX));
+  });
+
+  /** A drafts.md written before the field was kept. */
+  const OLDER = "# Drafts\n\nWriting in: manuscript.fountain\n\n## 1\n\nLocked: 2026-11-20\n\nFirst pass, for Sam.\n\n## 1.1\n\nLocked: 2026-11-22\n";
+
+  it("reads an older drafts.md without it as not recorded, and writes it back byte for byte, inventing nothing", async () => {
+    const index = parseDraftIndex(OLDER);
+    expect(index.records.get("1")).toEqual({ locked: "2026-11-20", note: "First pass, for Sam." });
+    expect(index.records.get("1.1")).toEqual({ locked: "2026-11-22" });
+    expect(serialiseDraftIndex(index)).toBe(OLDER);
+
+    writeFileSync(at(DRAFTS_INDEX), OLDER);
+    const drafts = await readDrafts(nodeFilesystem, project);
+    expect(drafts.trouble).toBeUndefined();
+    // Reading changed nothing.
+    expect(read(DRAFTS_INDEX)).toBe(OLDER);
+  });
+
+  it("keeps older locks without it through a later lock and a move between open drafts", async () => {
+    writeFileSync(at(DRAFTS_INDEX), OLDER);
+    mkdirSync(at(DRAFTS_FOLDER));
+    for (const name of ["1", "1.1"]) writeFileSync(at(`drafts/${name}.fountain`), `${name}\n`);
+    await lock("1.2", TRUNK, "", false);
+    const branch = await branchFrom(nodeFilesystem, project, "1");
+    await chooseOpenDraft(nodeFilesystem, project, TRUNK);
+    await chooseOpenDraft(nodeFilesystem, project, branch);
+    const index = parseDraftIndex(read(DRAFTS_INDEX));
+    expect(index.records.get("1")).toEqual({ locked: "2026-11-20", note: "First pass, for Sam." });
+    expect(index.records.get("1.1")).toEqual({ locked: "2026-11-22" });
+    expect(index.records.get("1.2")).toEqual({ locked: DAY, carried: false });
+    expect(read(DRAFTS_INDEX)).toContain("## 1\n\nLocked: 2026-11-20\n\nFirst pass, for Sam.\n");
+    expect(read(DRAFTS_INDEX)).toContain("## 1.1\n\nLocked: 2026-11-22\n\n## 1.2\n\nLocked: 2026-11-26\nComments: not carried\n");
+    expect(read(DRAFTS_INDEX).match(/Comments:/g)).toHaveLength(1);
+  });
+
+  it("is read only before the note: a note that says Comments: carried is the note", () => {
+    const text = "# Drafts\n\n## 1\n\nLocked: 2026-11-20\n\nCut the ferry.\nComments: carried\n";
+    expect(parseDraftIndex(text).records.get("1")).toEqual({ locked: "2026-11-20", note: "Cut the ferry. Comments: carried" });
   });
 });
 
@@ -475,7 +575,7 @@ describe("a locked copy", () => {
   it("is exactly what the serialiser writes for the open draft, so it opens as the same screenplay", async () => {
     const document = importScreenplay(readFixtureBytes("Brick-&-Steel.fountain")).document;
     const bytes = exportScreenplay(document);
-    await lockDraft(nodeFilesystem, project, { open: TRUNK, name: "1", bytes, note: "", today: DAY });
+    await lockDraft(nodeFilesystem, project, { open: TRUNK, name: "1", bytes, note: "", carried: true, today: DAY });
     const back = importScreenplay(readFileSync(at("drafts/1.fountain"))).document;
     expect(back.elements.length).toBe(document.elements.length);
     expect(back.elements.map((element) => element.type)).toEqual(document.elements.map((element) => element.type));

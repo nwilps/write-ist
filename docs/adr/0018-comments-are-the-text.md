@@ -219,3 +219,9 @@ The lock dialog's offer is a switch, **Carry comments forward**:
 - **A locked draft's comments are shown, never changed.** Read on the paper, its cards have no
   caret and no Resolve, and Add Comment does nothing, because a locked draft never changes
   (ADR-0002).
+
+## Amended 2026-11-29: the switch is remembered (Noah)
+
+Whether **Carry comments forward** was on or off at each lock is now kept in `drafts.md`, as
+`Comments: carried` or `Comments: not carried` (ADR-0025, amended 2026-11-29), and shown on the
+Draft Tree's card for that draft. A lock made before this was kept says nothing about it.
