@@ -20,10 +20,14 @@ A numbered state of the work. A draft is either **open** — written in, and not
 locked. Several may be open at once: the trunk's, and one on each branch; the writer writes in
 one of them at a time and moves between them from the Draft Tree. Work continues into an open
 draft rather than reopening a locked one, so a locked draft is only ever read — never restored
-over live work. A draft's name records its lineage: plain numbers run along the trunk (1, 2, 3),
-a letter marks a branch (2a and 2b are two branches on draft 2, whether from 2 itself or from
-2a), a branch's later drafts carry a hyphen (2a-2), and a revision a point (1.1, 2a.1)
-(ADR-0002, amended 2026-11-26 and 2026-11-29).
+over live work. A draft's name is simple, and the Draft Tree, not the name, shows where it came
+from. A name is a draft number on the trunk (1, 2, 3), optionally a revision of it, `.1` to `.99`
+(1.1, 1.99); then, on a branch, letters, counted without end as a spreadsheet counts its
+columns (a … z, aa … az, ba … zz, aaa); then optionally a revision on the branch, `.1` to `.99`:
+`1`, `1.99`, `2a`, `2a.1`, `1.1a`, `2aa`, `2aaa.1`. The number with its revision is the *base*
+the letters are on, and each base has its own letters. Names sort as a person counts them: 1.9
+before 1.10, 2z before 2aa. An older project's `2a-2` still reads, but no hyphen is minted now
+(ADR-0002, amended 2026-11-26 and, last, 2026-11-29).
 _Avoid_: snapshot, version, pass, copy, Draft as the name of a workspace (that is the Editor)
 
 **Open draft**:
@@ -40,9 +44,11 @@ _Avoid_: main, mainline, master
 
 **Branch**:
 A line of drafts departing from a locked draft, named for the base that draft sits on and the
-next free letter — 2a from 2, then 2b from 2 or from 2a (never 2aa), 1.1a from 1.1 and 1.1b from
-1.1a — with its own open draft, revisions (2a.1) and later drafts (2a-2). Which draft it came
-from is kept in `drafts.md` (*Branched from:*); an older branch with none is read from its name.
+next free letters — 2a from 2, then 2b from 2, 2a or 2a.1 alike; after 2z, 2aa; 1.1a from 1.1 and
+1.1b from 1.1a — with its own open draft and revisions (2a.1, up to 2a.99). Its New Draft is the
+next free letters too: 2a, 2a.1, then 2b, still on the same branch and the same open draft, never
+2a-2 or 3a. Which draft a branch came from is kept in `drafts.md` (*Branched from:*), and what a
+branch's new draft follows (*Follows:*); an older branch with neither is read from its name.
 Made by *Branch from here* on a locked draft; making one never locks or disturbs any other open draft. Writer-facing
 words say "Draft 2a", never "branch".
 _Avoid_: fork, copy, alternate
@@ -52,7 +58,8 @@ Declaring a draft finished. Locking is permanent and archival: a copy of the ope
 manuscript, comments and all, is taken aside under its name and never changes again; the rest
 of the sidecar is project-level and does not freeze (ADR-0014). At the moment of locking — never
 at the start of a draft — the writer says what this lock is: a *revision* (1.1 after 1) or a new
-*draft* (2 after 1.1). The first lock on a line has only one name, so nothing is asked. Locking
+*draft* (2 after 1.1; 2b after 2a.1 on a branch). The first lock on a line has only one name, so
+nothing is asked, and after a .99 there is no revision, so only New Draft is offered. Locking
 is the only thing that mints a number.
 _Avoid_: publish, finalise, freeze, commit, save
 
@@ -96,7 +103,8 @@ was running before.
 _Avoid_: superseded, abandoned, deprecated, obsolete, dead
 
 **Revision**:
-A locked draft that continues the same draft number — 1.1 after 1. A revision is what the
+A locked draft that continues the same draft number — 1.1 after 1, 2b.1 after 2b — up to .99,
+after which only a new draft can follow. A revision is what the
 writer chooses when the changes since the last lock were not large enough to be a new draft.
 That judgement is the writer's, never the app's.
 _Avoid_: minor version, patch, point release

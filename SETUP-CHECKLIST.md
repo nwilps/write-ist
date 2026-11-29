@@ -543,7 +543,7 @@ stripped from counts, pagination and both exports. Clearing comments at the lock
 File ▸ **Lock this Draft…** copies the open draft backward into `drafts/<name>.fountain`, never to
 be written again, and dates it in `drafts.md` with an optional one-line note. The dialog says the
 exact name: the first lock on a line asks nothing (Draft 1, or a branch's own 2b); after that the
-writer chooses Revision (1.1, 2a.1) or New Draft (2, 2a-2). *Carry comments forward* is on for a
+writer chooses Revision (1.1, 2a.1) or New Draft (2 on the trunk; 2b on branch 2a). *Carry comments forward* is on for a
 revision and off for a new draft; the locked copy keeps its comments either way, and off takes them
 out of the open draft only (that is what "clearing comments at the lock" became). File ▸ **Draft
 Tree…** draws the trunk, revisions, branches and every open draft as a map of nodes (ADR-0002,
@@ -555,7 +555,12 @@ column (Return to live, Branch from here) rather than a bar. A project with only
 comments forward* as `Comments: carried` or `Comments: not carried`; older locks have no such line,
 and keep none (ADR-0025, amended 2026-11-29). A branch takes the next free letter on its draft's
 base — from 2a it is 2b, never 2aa — and `drafts.md` records where it came from as `Branched from:`,
-which the map forks it from; an older branch without one is read from its name. Open drafts are gold
+which the map forks it from; an older branch without one is read from its name. Names are final
+(ADR-0002 and ADR-0025, amended last on 2026-11-29): a base, letters without end (z, then aa) and
+a revision up to .99, after which the lock offers only New Draft; New Draft on a branch is the next
+free letters on its base (2a, 2a.1, then 2b), recorded as `Follows:` so the map keeps it on its
+branch's row; names sort as counted (1.9 before 1.10, 2z before 2aa); no hyphen is minted, and an
+older 2a-2 or 2aa still reads and is never renamed. Open drafts are gold
 rings, only the one written in filled, with *You are here* beside it; nothing is focused when the tree
 opens; a node's card is its name, note and day alone (ADR-0002 and ADR-0025, amended later on
 2026-11-29). `src/project/drafts.ts` is the disk;

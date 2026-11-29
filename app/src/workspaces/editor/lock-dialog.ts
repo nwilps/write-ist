@@ -8,6 +8,9 @@
  * Revision or New Draft, and the dialog says the exact name either one locks
  * as — in the sentence above and on the button — so nothing is guessed.
  *
+ * After a draft's last revision, .99, there is no Revision to offer: the lock
+ * is a New Draft, said by name, with nothing to choose (amended 2026-11-29).
+ *
  * *Carry comments forward* (ADR-0018, amended): on for a revision and off for
  * a new draft, changed whenever the choice is, and the writer's to flip
  * either way. The locked copy keeps its comments whatever it says; off takes
@@ -48,7 +51,7 @@ type Kind = "revision" | "new";
 export function openLockDialog(into: HTMLElement, { names, lock, closed }: LockDialogOptions): HTMLDialogElement {
   const choosing = names.kind === "choose";
   const nameFor = (kind: Kind): string =>
-    names.kind === "first" ? names.name : kind === "revision" ? names.revision : names.newDraft;
+    names.kind !== "choose" ? names.name : kind === "revision" ? names.revision : names.newDraft;
 
   const kind = dialogSelect({
     id: "lock-kind",
@@ -59,18 +62,18 @@ export function openLockDialog(into: HTMLElement, { names, lock, closed }: LockD
             { value: "revision", label: `Revision · Draft ${names.revision}` },
             { value: "new", label: `New Draft · Draft ${names.newDraft}` },
           ]
-        : [{ value: "revision", label: `Draft ${names.name}` }],
+        : [{ value: names.kind === "new" ? "new" : "revision", label: `Draft ${names.name}` }],
     onChange: () => {
       // Each choice has its own default; the writer may still flip it after.
       carry.set(chosen() === "revision");
       redraw();
     },
   });
-  const chosen = (): Kind => (kind.value() === "new" ? "new" : "revision");
+  const chosen = (): Kind => (names.kind === "new" || kind.value() === "new" ? "new" : "revision");
 
   const carry = dialogToggle({ id: "lock-carry", onChange: () => {} });
-  // On for a revision, and for a first lock: everything carries by default (ADR-0018).
-  carry.set(true);
+  // On for a revision, and for a first lock: everything carries by default (ADR-0018). Off for a new draft.
+  carry.set(chosen() === "revision");
 
   const note = element("input", {
     id: "lock-note",

@@ -281,6 +281,55 @@ describe("Lock this Draft…", () => {
     expect(carried()).toBe(false);
   });
 
+  it("after a draft's .99 hides Revision: only New Draft, said by name, with Carry comments forward off", async () => {
+    mkdirSync(at("drafts"));
+    for (const name of ["1", "1.98"]) writeFileSync(at(`drafts/${name}.fountain`), SCENE);
+    const into = await editing();
+    await openLock(into);
+    // .99 is still a revision to choose.
+    expect(kindField()!.textContent).toContain("Revision · Draft 1.99");
+    await confirm();
+    expect(existsSync(at("drafts/1.99.fountain"))).toBe(true);
+
+    await openLock(into);
+    expect(kindField()).toBeNull();
+    expect(dialog()!.querySelectorAll('[role="option"]')).toHaveLength(0);
+    expect(dialog()!.textContent).not.toContain("Revision");
+    expect(confirmLabel()).toBe("Lock as Draft 2");
+    expect(dialog()!.textContent).toContain("as Draft 2.");
+    expect(carried()).toBe(false);
+    // Still the writer's to flip.
+    carry().click();
+    expect(carried()).toBe(true);
+    carry().click();
+    await confirm();
+    expect(existsSync(at("drafts/2.fountain"))).toBe(true);
+    expect(parseDraftIndex(read(DRAFTS_INDEX)).records.get("2")?.carried).toBe(false);
+    expect(shownComments(view().state)).toHaveLength(0);
+  });
+
+  it("on a branch, offers New Draft as the next letter: 2b after 2a, never 2a-2", async () => {
+    inventedDrafts();
+    // Writing in 2a, with no 2b beside it this time.
+    writeFileSync(at(DRAFTS_INDEX), read(DRAFTS_INDEX).replace("Writing in: manuscript.fountain", "Writing in: manuscript 2a.fountain"));
+    rmSync(at("manuscript 2b.fountain"));
+    const into = await editing();
+    await openLock(into);
+    expect([...dialog()!.querySelectorAll('[role="option"]')].map((option) => option.textContent)).toEqual([
+      "Revision · Draft 2a.1",
+      "New Draft · Draft 2b",
+    ]);
+    choose("New Draft · Draft 2b");
+    expect(confirmLabel()).toBe("Lock as Draft 2b");
+    await confirm();
+    expect(existsSync(at("drafts/2b.fountain"))).toBe(true);
+    expect(read(DRAFTS_INDEX)).toMatch(/## 2b\n\nFollows: 2a\nLocked: /);
+    await openLock(into);
+    expect(kindField()!.textContent).toContain("Revision · Draft 2b.1");
+    choose("New Draft · Draft 2c");
+    expect(confirmLabel()).toBe("Lock as Draft 2c");
+  });
+
   it("unticked, takes the comments out of the open draft only: the locked copy keeps them", async () => {
     const into = await editing();
     await lockAs(into, "first");

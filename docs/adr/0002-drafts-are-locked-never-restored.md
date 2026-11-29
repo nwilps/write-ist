@@ -84,6 +84,8 @@ Built as Noah approved it. Where this conflicts with the text above, this wins.
     z — 2a, 2b (a second departure from 2), 1.1a (from revision 1.1), 2aa (from 2a; since
     2026-11-29 a branch from 2a is 2b, below) — optionally
     followed by **`-K`**, the branch's K-th new draft, K ≥ 2: 2a-2, 2a-3.
+  *(Replaced 2026-11-29, in the last amendment below: a name is a base, letters without end, and
+  a revision up to .99; nothing mints a hyphen now, though an older 2a-2 still reads.)*
 - **What a lock is called.** On a line (the trunk, or one branch) with no lock yet, the name is
   fixed and nothing is asked: **1** on the trunk, the branch's own name (**2a**) on a branch.
   After that, with L the latest lock on the line:
@@ -92,7 +94,8 @@ Built as Noah approved it. Where this conflicts with the text above, this wins.
   - **New Draft** → the line's next draft: on the trunk the next plain number (1.1 → 2); on
     branch 2a, **2a-2**, then 2a-3. The hyphen is what keeps 2a's second new draft apart from a
     second departure from 2, which is **2b**: `2a-2` can never be read as a branch, and `2b`
-    never as a draft on branch 2a.
+    never as a draft on branch 2a. *(Replaced 2026-11-29, in the last amendment below: New Draft
+    on 2a is 2b, the next free letter on its base, never 2a-2; and a revision stops at .99.)*
 - **Branch letters** are the first letter no branch from that draft has, locked or open. Twenty-six
   departures from one draft are the most there can be; a twenty-seventh is refused in words.
   *(Superseded 2026-11-29, below: the letter is the next free one on the draft's base, so a branch
@@ -141,7 +144,8 @@ branch is its draft's name and a letter is replaced**, for every branch made fro
   or 2a.1 the next is 2b (or 2c when 2b is there); from 1.1, 1.1a; from 1.1a, 1.1b. Never 2aa.
 - **Free** means no locked draft, open draft or draft file on that base already has the letter,
   so a branch's name never lands on a draft already there. After z, a branch on that base is
-  refused in words, as before.
+  refused in words, as before. *(Replaced the same day, in the next amendment: there is no last
+  letter — after z comes aa.)*
 - **The name no longer says which draft a branch came from** — 2b may come from 2 or from 2a — so
   **`drafts.md` records it**, as `Branched from: 2a` under the branch's own heading (ADR-0025,
   amended the same day). The Draft Tree forks a branch from the draft recorded there.
@@ -163,3 +167,50 @@ The map changes with it, on the same day's notes:
   never words in its place; an open draft's card is its name alone. What a draft follows, what it
   will lock as and whether its comments were carried forward are no longer on the card; the last
   is still kept in `drafts.md`.
+
+## Amended 2026-11-29, last: names are simple, and the tree carries the lineage (Noah)
+
+Noah's final decision on naming, made the same day. **This replaces every naming rule above** —
+the hyphen (2a-2 after 2a), New Draft on a branch counting with it, one letter a to z, and the
+refusal after z. Names should be simple and easy to refer to; the Draft Tree shows where each
+draft came from, so a name does not have to spell out every parent.
+
+- **A name, exactly**, read left to right:
+  - a **draft number** on the trunk: 1, 2, 3;
+  - optionally a **revision** of it, `.1` to `.99`: 1.1, 1.99 — a draft with a revision is still a
+    draft on the trunk, and a base of its own (1.1);
+  - on a branch, then, **letters**, without end, counted as a spreadsheet counts its columns:
+    a to z, then aa, ab … az, ba … zz, then aaa, and so on;
+  - and optionally a **revision** on the branch, `.1` to `.99`.
+
+  So `1`, `1.99`, `2a`, `2a.1`, `1.1a`, `2aa`, `2aaa.1`. The draft number with its revision, if it
+  has one, is the **base** the letters are on: 2a and 2b.3 are on base 2, 1.1a on base 1.1.
+- **Revisions stop at .99.** Locking a draft whose latest lock is a .99 (1.99, 2a.99, 1.1a.99)
+  offers no Revision: the lock dialog has nothing to choose and says the one name New Draft gives,
+  on its button too ("Lock as Draft 2"), with *Carry comments forward* off, as it always is for a
+  new draft. The writer may still turn it on.
+- **New Draft on the trunk** is the next plain number, as before: 1 or 1.1 → 2.
+- **New Draft on a branch is the next free letters on its base.** 2a's open draft locks 2a, 2a.1,
+  then New Draft is **2b** (2c if 2b is taken). Never 2a-2, never 3a, and never back onto the
+  trunk. The open draft goes on being 2a's — the same file, `manuscript 2a.fountain` — and its
+  next locks are 2b.1, 2b.2 (revisions stay flat), then the next free letters again.
+- **Every new branch takes the next free letters on the base of the draft it leaves**: from 2, 2a,
+  2a.1 or 2b.3 alike, 2a, then 2b, 2c, d, and on. **Each base has its own letters**: from 1.1 or
+  1.1a the next is 1.1a, 1.1b, never counted with base 2's.
+- **Free** means no draft has those letters on that base: none locked, none open, none named in
+  `drafts.md`, under any rule — so an older 2aa or 2a-2 (which holds 2a's letter) is skipped. After
+  2z the next is 2aa, or 2ab when an older 2aa is there.
+- **There is no last letter.** Nothing is refused for want of one.
+- **Names sort as a person counts them**, everywhere they are put in order — the tree, the lists,
+  what is next, `drafts.md`: numbers as numbers (1.9 before 1.10), shorter letters before longer
+  and then alphabetically (2z before 2aa, 2az before 2ba), a draft before its revisions and those
+  before its letters (2, 2.1, 2a). In that order a line's locks are the order they were made in.
+- **The tree carries the lineage.** A branch's `Branched from:` in `drafts.md` says where it forked
+  (ADR-0025); a new draft on a branch records the lock it came after, as `Follows: 2a.1` (ADR-0025,
+  amended with this), which keeps 2b on 2a's row. The cards stay as they are: name, note, day.
+- **Nothing is renamed.** Names made under the earlier rules still read, still draw and still count
+  as taken: an older `2aa` (a branch from 2a, by its name) is now simply the 27th letter name on
+  base 2, and is drawn from 2a when `drafts.md` says nothing else; an older `2a-2` is still 2a's
+  second draft, drawn on 2a's row, and its revision is still 2a-2.1. Only the next *new* name
+  changes: New Draft after a 2a-2 is the next free letters, never 2a-3. Opening an older project
+  writes nothing.

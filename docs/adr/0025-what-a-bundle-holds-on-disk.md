@@ -149,7 +149,8 @@ The Pilot/
 
 - **An open draft keeps one file for its life.** A branch's open draft is named for the branch
   (`manuscript 2a.fountain`), not for its next lock, so locking 2a, 2a.1 and 2a-2 never renames
-  or moves it. Moving between open drafts writes nothing but which one is in front: there is no
+  or moves it *(2b rather than 2a-2 since the last amendment below, 2026-11-29: the file is
+  still `manuscript 2a.fountain`)*. Moving between open drafts writes nothing but which one is in front: there is no
   swapping of files, so there is no half-swapped bundle after a crash. The trunk's stays
   `manuscript.fountain`, so a stranger double-clicking the obvious file gets the trunk, and every
   tool that already reads it — export, the projects list, ADR-0028's changed-elsewhere copy —
@@ -257,5 +258,47 @@ Branched from: 2a
 - **This is the one thing about the line of drafts not in a file name.** Losing `drafts.md` now
   costs, besides dates and notes, which draft a branch made since this amendment came from: the
   tree then draws it from its name's base (2b from 2). No draft is lost and none is renamed.
+  *(Since the next amendment, `Follows:` is a second such thing.)*
+- The rest stands: a `drafts.md` that will not read is never written over, and a section it does
+  not recognise is kept as it was found.
+
+## Amended 2026-11-29, last: `drafts.md` says what a new draft on a branch follows (Noah)
+
+ADR-0002's last amendment of the same day makes names simple: New Draft on branch 2a is **2b**,
+the next free letters on its base, where it used to be 2a-2. So 2b's name no longer says it was
+locked from 2a's open draft, and **the lock writes that into `drafts.md`**, under its own heading:
+
+```
+## 2a
+
+Branched from: 2
+Locked: 2026-11-22
+Comments: carried
+
+## 2a.1
+
+Locked: 2026-11-24
+Comments: carried
+
+## 2b
+
+Follows: 2a.1
+Locked: 2026-11-26
+Comments: not carried
+```
+
+- **`Follows: <name>`**, the lock it came after on the same open draft, written only by a New
+  Draft lock on a branch. Its revisions (2b.1) need nothing: they are 2b's. The Draft Tree draws
+  2b, and everything on it, on 2a's row, and the open draft is still `manuscript 2a.fountain`.
+  Only a draft's name is read as the field, and the labelled lines come before the note.
+- **Names are never renamed.** An older `2a-2` says it is 2a's by its hyphen, and needs no
+  `Follows:`; an older `2aa` is read from its name, as before. Neither is written in. Opening a
+  project writes nothing.
+- **Losing `drafts.md` now costs, besides the rest, which line a new draft on a branch is on.**
+  2b is then drawn as a branch of its own from its base (2), and 2a's open draft goes on from its
+  own last lock. Every name stays taken, so nothing lands on a draft already there, and no draft
+  is lost.
+- **Every name in it counts as taken** when the next letters on a base are worked out, as every
+  locked and open draft does.
 - The rest stands: a `drafts.md` that will not read is never written over, and a section it does
   not recognise is kept as it was found.
