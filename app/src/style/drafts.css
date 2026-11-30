@@ -1,0 +1,327 @@
+/*
+ * Drafts (ADR-0002): Lock this Draft, the Draft Tree, and the pill that says a
+ * locked draft is on the paper. `.new-project-dialog` and its parts dress the
+ * two dialogs, as they dress Edit Project Details; this is only what they add.
+ * **Every value here is a token** (ADR-0030).
+ */
+
+/* --- Lock this Draft…: the note, and its count ---------------------------- */
+
+/* Tall enough for the whole note, so it never scrolls (`--size-lock-note`):
+   four lines of words, and a fifth under them where the count sits. */
+.lock-draft .lock-draft__note {
+  display: block;
+  height: var(--size-lock-note);
+  padding: var(--space-tight) var(--space-panel) calc(var(--space-tight) + var(--leading-lock-note));
+  line-height: var(--leading-lock-note);
+  overflow-y: auto;
+  resize: none;
+}
+
+/* `used/max`, very dim and small, in the box's bottom right corner. */
+.lock-draft__count {
+  position: absolute;
+  right: var(--space-panel);
+  bottom: var(--space-tight);
+  font-size: var(--size-caption);
+  line-height: var(--leading-lock-note);
+  color: var(--colour-faint);
+  pointer-events: none;
+}
+
+/* --- The Draft Tree: a map of nodes --------------------------------------- */
+
+.new-project-dialog.draft-tree {
+  width: var(--measure-draft-tree);
+}
+
+/* The map and the card that comes up over it. No wider than the dialog: as a
+   grid item it would otherwise grow to the whole map, and the dialog scroll. */
+.draft-tree__body {
+  position: relative;
+  min-width: 0;
+}
+
+/* Past the dialog's room the map scrolls, either way, with no bar (app.css). A
+   shade darker than the dialog, with room round the tree, so the map stands
+   out from the chrome about it. */
+.draft-tree__scroll {
+  max-height: var(--size-draft-tree);
+  overflow: auto;
+  padding: var(--space-draft-tree);
+  background: var(--colour-draft-tree);
+  border: var(--rule-thin) solid var(--colour-border);
+  border-radius: var(--radius-slight);
+}
+
+/* A grid of cells, a column a draft and a row a line (`draftMap`): each node and
+   line is placed by its cell, `--draft-column` and `--draft-row`. */
+.draft-tree__map {
+  position: relative;
+  width: calc(var(--draft-columns) * var(--size-draft-column));
+  height: calc(var(--draft-rows) * var(--size-draft-row));
+}
+
+/* A line between two nodes, centre to centre, under them both. Along a line it
+   runs across; to a branch it drops down from the draft left, then across. */
+.draft-tree__link {
+  position: absolute;
+  box-sizing: border-box;
+  left: calc((var(--draft-column) + 0.5) * var(--size-draft-column));
+  top: calc((var(--draft-row) + 0.5) * var(--size-draft-row));
+  width: calc(var(--draft-span) * var(--size-draft-column));
+  height: 0;
+  border-top: var(--rule-thin) solid var(--colour-border-strong);
+}
+
+.draft-tree__link--fork {
+  height: calc(var(--draft-drop) * var(--size-draft-row) + var(--rule-thin));
+  border-top: 0;
+  border-left: var(--rule-thin) solid var(--colour-border-strong);
+  border-bottom: var(--rule-thin) solid var(--colour-border-strong);
+  border-bottom-left-radius: var(--radius-slight);
+}
+
+/* A node: its mark and its name, centred in its cell, on the map's own grey so
+   the lines stop at its edge. The border is there but clear, so the golden
+   outline moves nothing when it comes. */
+.draft-tree__node {
+  position: absolute;
+  left: calc((var(--draft-column) + 0.5) * var(--size-draft-column));
+  top: calc((var(--draft-row) + 0.5) * var(--size-draft-row));
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  gap: var(--space-tight);
+  min-height: var(--size-row);
+  padding: 0 var(--space-tight);
+  border: var(--rule-thin) solid transparent;
+  border-radius: var(--radius-slight);
+  background: var(--colour-draft-tree);
+  font: inherit;
+  font-size: var(--size-label);
+  line-height: var(--leading-label);
+  color: var(--colour-text);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.draft-tree__node:hover {
+  background: var(--colour-overlay);
+}
+
+/* Where the keys are: the golden outline, as on the Plan (`.plan__outline`). */
+.draft-tree__node:focus {
+  outline: none;
+  border-color: var(--colour-accent);
+}
+
+.draft-tree__node:disabled {
+  cursor: default;
+}
+
+/* A revision is a compact step on from its draft: smaller, and quieter. */
+.draft-tree__node--revision {
+  min-height: var(--size-draft-revision);
+  font-size: var(--size-caption);
+  color: var(--colour-muted);
+}
+
+/* The open draft being written in is gold. */
+.draft-tree__node[aria-current="true"] {
+  color: var(--colour-accent);
+}
+
+.draft-tree__icon {
+  width: var(--size-icon);
+  height: var(--size-icon);
+  flex: none;
+  color: var(--colour-faint);
+}
+
+/* The card a node's details are in, on hover or focus: Write-ist's own, never
+   the system's tooltip. Under the node, or over it near the dialog's foot. */
+.draft-tree__card {
+  position: absolute;
+  z-index: var(--layer-menu);
+  /* Where it was measured to go, in pixels (`showCard`). */
+  left: calc(var(--card-x, 0) * var(--size-pixel));
+  top: calc(var(--card-y, 0) * var(--size-pixel));
+  box-sizing: border-box;
+  width: max-content;
+  max-width: var(--measure-draft-card);
+  margin-top: var(--space-hair);
+  padding: var(--space-tight) var(--space-snug);
+  border: var(--rule-thin) solid var(--colour-border-strong);
+  border-radius: var(--radius-slight);
+  background: var(--colour-overlay);
+  box-shadow: var(--shadow-float);
+  font-size: var(--size-caption);
+  line-height: var(--leading-label);
+  pointer-events: none;
+}
+
+.draft-tree__card[hidden] {
+  display: none;
+}
+
+.draft-tree__card--above {
+  margin-top: calc(-1 * var(--space-hair));
+  transform: translateY(-100%);
+}
+
+/* Three steps of lightness, all easily read: the name brightest, the note, then the day. */
+.draft-tree__card-title,
+.draft-tree__card-note,
+.draft-tree__card-day {
+  margin: 0;
+  /* An empty line keeps its height, so every card has the same rhythm. */
+  min-height: var(--leading-label);
+  overflow-wrap: anywhere;
+}
+
+.draft-tree__card-title {
+  color: var(--colour-text);
+}
+
+.draft-tree__card-note {
+  color: var(--colour-muted);
+}
+
+.draft-tree__card-day {
+  color: var(--colour-faint);
+}
+
+/* An open draft's mark: a gold ring in the icon's room, filled for the one written in. */
+.draft-tree__dot {
+  display: grid;
+  place-items: center;
+  width: var(--size-icon);
+  height: var(--size-icon);
+  flex: none;
+}
+
+.draft-tree__dot::before {
+  content: "";
+  width: var(--size-draft-dot);
+  height: var(--size-draft-dot);
+  box-sizing: border-box;
+  border: var(--rule-thin) solid var(--colour-accent);
+  border-radius: 50%;
+}
+
+.draft-tree__dot--live::before {
+  background: var(--colour-accent);
+}
+
+/* You are here: beside the node written in, the chevron pointing at it. Out of
+   the node's own box, so the node stays centred on its cell. */
+.draft-tree__here {
+  position: absolute;
+  left: 100%;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  gap: var(--space-hair);
+  margin-left: var(--space-hair);
+  font-size: var(--size-caption);
+  color: var(--colour-accent);
+  pointer-events: none;
+}
+
+.draft-tree__here-icon {
+  width: var(--size-icon);
+  height: var(--size-icon);
+  flex: none;
+}
+
+/* --- The locked pill, beside the workspace bar ----------------------------- */
+
+/* The workspace bar's own shape (`.workspace-bar__pill`), floating just right
+   of it (`.workspace-bar__beside`): the lock and the name, then the two ways on. */
+.locked-draft {
+  position: relative;
+  pointer-events: auto;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-tight);
+  width: max-content;
+  height: var(--size-pill);
+  padding: 0 var(--space-roomy);
+  box-sizing: border-box;
+  background: var(--colour-raised);
+  border: var(--rule-thin) solid var(--colour-border-strong);
+  border-radius: var(--radius-float);
+  box-shadow: var(--shadow-float);
+  font-size: var(--size-label);
+  line-height: var(--leading-label);
+  white-space: nowrap;
+}
+
+.locked-draft__identity {
+  display: flex;
+  align-items: center;
+  gap: var(--space-tight);
+  color: var(--colour-text);
+  /* A click on the lock and the name opens the Draft Tree. */
+  cursor: pointer;
+}
+
+.locked-draft__icon {
+  width: var(--size-icon);
+  height: var(--size-icon);
+  flex: none;
+  color: var(--colour-faint);
+}
+
+.locked-draft__dot {
+  color: var(--colour-faint);
+}
+
+.locked-draft__action {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--colour-muted);
+  cursor: pointer;
+}
+
+/* Under the pointer, the gold (amended 2026-11-29). The keys' ring is the
+   application's own (`:focus-visible`), as on the workspace tabs: drawn for
+   Tab, never for focus the app puts there itself. */
+.locked-draft__action:focus-visible {
+  color: var(--colour-text);
+}
+
+.locked-draft__action:hover {
+  color: var(--colour-accent);
+}
+
+/* The Draft Tree's card (`.draft-tree__card`), under the pill's left end: the
+   name, the note and the day, in its three steps of lightness. */
+.locked-draft__card {
+  position: absolute;
+  z-index: var(--layer-menu);
+  top: 100%;
+  left: 0;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: var(--measure-draft-card);
+  margin-top: var(--space-hair);
+  padding: var(--space-tight) var(--space-snug);
+  border: var(--rule-thin) solid var(--colour-border-strong);
+  border-radius: var(--radius-slight);
+  background: var(--colour-overlay);
+  box-shadow: var(--shadow-float);
+  font-size: var(--size-caption);
+  line-height: var(--leading-label);
+  white-space: normal;
+  pointer-events: none;
+}
+
+.locked-draft__card[hidden] {
+  display: none;
+}

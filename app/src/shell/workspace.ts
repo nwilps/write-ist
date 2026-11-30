@@ -169,6 +169,13 @@ export interface Toolbox extends EarlierCalls {
     readonly setSaved: (state: SaveState) => void;
     /** The spellcheck pill: shown while this workspace's spellcheck is on. */
     readonly setSpellcheck: (on: boolean) => void;
+    /**
+     * A pill of the workspace's own, floating just right of the workspace bar,
+     * or none with `undefined`. The shell places it — a row lower when the
+     * window is too narrow for it there — and shows it only while this
+     * workspace is on screen; what is in it is the workspace's.
+     */
+    readonly setBesideBar: (pill: HTMLElement | undefined) => void;
   };
 
   /**

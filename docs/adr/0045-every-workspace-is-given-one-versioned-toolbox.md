@@ -59,7 +59,9 @@ written down anywhere a newcomer would find it.
     project (ADR-0009, ADR-0012).
   - `spelling` — the Editor's dictionary (ADR-0032): `check`, `misspelled`, `suggest`, `addWord`,
     and `available`. A word added anywhere is added everywhere.
-  - `pills` — `setStatus`, `setGoal`, `whenGoalsAsked`, `setSaved`, `setSpellcheck`.
+  - `pills` — `setStatus`, `setGoal`, `whenGoalsAsked`, `setSaved`, `setSpellcheck`, and
+    `setBesideBar` (added 2026-11-29): a pill of the workspace's own just right of the workspace
+    bar, which the shell places and shows only while that workspace is on screen.
   - `hotkeys` — `add({ id, label, chord, act })`: listed in View ▸ Hotkeys and Settings ▸ Hotkeys
     under the workspace's name, answered while it is on screen and no dialog is open. A key someone
     already has — a tab's Alt key, Escape, the Editor's commands, the menus' access keys, another

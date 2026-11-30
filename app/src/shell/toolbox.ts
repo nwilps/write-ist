@@ -26,6 +26,8 @@ export interface ToolboxParts {
   readonly host: HTMLElement;
   /** The calls the context had before the toolbox, as the shell makes them for this workspace. */
   readonly earlier: EarlierCalls & Pick<Toolbox, "project" | "report" | "leave" | "ledger" | "chooseCopyLocation" | "choosePdfLocation">;
+  /** The pill beside the workspace bar (`pills.setBesideBar`). */
+  readonly setBesideBar: (pill: HTMLElement | undefined) => void;
   /** Whether this workspace is the one on screen: its hotkeys answer only then. */
   readonly onScreen: () => boolean;
   /** The application's dictionary, if it has one. */
@@ -123,6 +125,7 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
       whenGoalsAsked: earlier.whenGoalsAsked,
       setSaved: earlier.setSaved,
       setSpellcheck: earlier.setSpellcheck,
+      setBesideBar: parts.setBesideBar,
     },
     hotkeys: {
       add: (hotkey) => {

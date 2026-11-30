@@ -134,6 +134,8 @@ interface Pills {
   goal: { readonly text: string; readonly kind: string; readonly state: string } | undefined;
   saved: SaveState;
   spellcheck: boolean;
+  /** Its pill beside the workspace bar (`pills.setBesideBar`), if it has one. */
+  beside: HTMLElement | undefined;
 }
 
 /** A workspace that has been put up, on screen or out of sight behind another. */
@@ -228,6 +230,7 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
     }
     saved.set(record.pills.saved);
     spelling.hidden = !record.pills.spellcheck;
+    bar.setBeside(record.pills.beside);
   };
   const onScreen = (record: Hosted): boolean => active === record;
   // A press on a pill is the on-screen workspace's to answer.
@@ -315,6 +318,10 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
       earlier: earlierFor(record),
       onScreen: () => onScreen(record),
       spellEngine: screen.spellEngine,
+      setBesideBar: (pill) => {
+        record.pills.beside = pill;
+        if (onScreen(record)) bar.setBeside(pill);
+      },
       appSettings: screen.workspaceSettings ?? (() => undefined),
       whenAppSettingsChanged: screen.whenSettingsChanged ?? (() => () => {}),
     });
@@ -328,7 +335,7 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
       host: element("div", { className: "workspace" }),
       mounted: undefined,
       dispose: () => {},
-      pills: { status: "", goal: undefined, saved: "saved", spellcheck: false },
+      pills: { status: "", goal: undefined, saved: "saved", spellcheck: false, beside: undefined },
       goalsAsked: new Set(),
       detailsAsked: new Set(),
       detailsChanged: new Set(),
@@ -447,6 +454,7 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
       return false;
     }
     window.removeEventListener("keydown", askedForTab, true);
+    bar.dispose();
     return true;
   };
   return { gestures, unmount, report, showWorkspaces: bar.show };
@@ -555,6 +563,12 @@ function first(workspaces: readonly WorkspaceManifest[]): WorkspaceManifest {
  * or in `shown` (`undefined` is every one). `show` draws them again when the
  * project's details change; the tab selected stays selected if it is still
  * shown, and otherwise the first is, and `drawn` is told which are shown now.
+ *
+ * **Beside it, a workspace's own pill** (`pills.setBesideBar`): just right of
+ * the tabs, the panels' gap between them, the tabs staying centred. Where the
+ * window leaves too little room for it there, it drops to a row of its own
+ * under the bar, centred, the same gap above it — never over the tabs and
+ * never off the window's edge.
  */
 function workspaceBar(
   offered: readonly WorkspaceManifest[],
@@ -568,8 +582,33 @@ function workspaceBar(
   /** The workspaces whose tabs are drawn, in order. */
   readonly shown: () => readonly WorkspaceManifest[];
   readonly show: (shown: readonly string[] | undefined) => void;
+  /** The pill beside the tabs, or none. */
+  readonly setBeside: (pill: HTMLElement | undefined) => void;
+  /** Stop watching the window's width. */
+  readonly dispose: () => void;
 } {
   const pill = element("div", { className: "workspace-bar__pill", role: "tablist" });
+  const beside = element("div", { className: "workspace-bar__beside", hidden: true });
+  const strip = element("div", { className: "workspace-bar" }, [pill, beside]);
+  // Beside the tabs if its cell has the room, and a row lower if not. Measured
+  // beside them each time, so a pill that fits again goes back.
+  const fit = (): void => {
+    strip.classList.remove("workspace-bar--stacked");
+    const shown = beside.firstElementChild as HTMLElement | null;
+    if (beside.hidden || shown === null) return;
+    strip.classList.toggle("workspace-bar--stacked", shown.offsetWidth > beside.clientWidth);
+  };
+  const watching = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(fit);
+  watching?.observe(strip);
+  const setBeside = (shown: HTMLElement | undefined): void => {
+    const was = beside.firstElementChild as HTMLElement | null;
+    if (was !== null) watching?.unobserve(was);
+    beside.replaceChildren(...(shown === undefined ? [] : [shown]));
+    beside.hidden = shown === undefined;
+    // Its own width changes too: a longer name, the fonts arriving.
+    if (shown !== undefined) watching?.observe(shown);
+    fit();
+  };
   let visible: readonly WorkspaceManifest[] = [];
   let tabs: HTMLButtonElement[] = [];
   let selected = 0;
@@ -601,10 +640,12 @@ function workspaceBar(
   };
   show(initially);
   return {
-    element: element("div", { className: "workspace-bar" }, [pill]),
+    element: strip,
     selected: () => selected,
     select,
     shown: () => visible,
     show,
+    setBeside,
+    dispose: () => watching?.disconnect(),
   };
 }

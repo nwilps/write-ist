@@ -918,6 +918,35 @@
   --measure-name-list-actions: 168px;
 }
 
+/* --- Drafts: Lock this Draft, the Draft Tree and the locked pill (ADR-0002) ------ */
+
+:root {
+  /** The Draft Tree: wider than a Settings section, so a trunk and its revisions fit across. */
+  --measure-draft-tree: 680px;
+  /** Its map, before it scrolls: as tall as a Settings section. */
+  --size-draft-tree: var(--size-settings-pane);
+  /** A cell of the map: a column a draft, a row a line of drafts. */
+  --size-draft-column: 84px;
+  --size-draft-row: 48px;
+  /** A revision's node, a step smaller than a draft's. */
+  --size-draft-revision: 20px;
+  /** The card of a node's details. */
+  --measure-draft-card: 240px;
+  /** An open draft's mark: a gold ring, filled for the one being written in. */
+  --size-draft-dot: 8px;
+  /** The map's ground: a shade darker than the dialog about it, so the tree stands out. */
+  --colour-draft-tree: var(--colour-base);
+  /** The room between the map's edge and the tree. */
+  --space-draft-tree: var(--space-loose);
+  /**
+   * Lock this Draft…'s note: four lines, room for all 120 characters
+   * (`NOTE_MAX`) even of the widest letters at the dialog's width, and a line
+   * under them for the dim count in the corner. Never scrolls.
+   */
+  --leading-lock-note: var(--leading-title-lines);
+  --size-lock-note: calc(var(--leading-lock-note) * 5 + var(--space-tight) * 2 + var(--rule-thin) * 2);
+}
+
 /*
  * Settings ▸ General ▸ Appearance's corners, set on the root by `applyAppearance`.
  * Sharp interface corners square every rounded thing but the paper, which
