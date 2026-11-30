@@ -183,6 +183,8 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
   /** The open draft being written in, or waiting while a locked one is read. */
   const live = (): OpenDraft => (showing === undefined ? TRUNK : showing.kind === "open" ? showing.open : showing.live);
   const readOnly = (): boolean => showing?.kind === "locked";
+  /** The file in the bundle a draft on the paper is read from: its own caret's key in `places.txt`. */
+  const fileOf = (target: Showing): string => (target.kind === "open" ? target.open.file : lockedDraftFile(target.draft.name));
 
   // View ▸ Zoom: the paper drawn at the level this run of the app last left it
   // (`paper-zoom.ts`), its size measured from the window as it is now, and
@@ -430,23 +432,28 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
   };
   // The day turns over without a keystroke: the pill is refreshed each minute.
   const goalClock = setInterval(() => session?.showGoal(), GOAL_REFRESH_MS);
-  // Where the caret is, kept in app data so reopening the project puts the
-  // writer back there (`src/project/places.ts`). After a rest, and on leaving.
+  // Where the caret is, kept in app data so reopening the project, or going
+  // back to a draft, puts the writer back there (`src/project/places.ts`):
+  // one place for each draft's file, the open drafts' and the locked ones the
+  // writer has read (amended 2026-11-29). After a rest, and on leaving.
   let placeRest: ReturnType<typeof setTimeout> | undefined;
-  let placeKept: string | undefined;
+  // What each file's place was when it went on the paper, or was last kept: a
+  // caret that has not moved from it is not written, so a draft only glanced
+  // at is given no place of its own.
+  const placesKept = new Map<string, string>();
   const keepPlace = async (): Promise<void> => {
     clearTimeout(placeRest);
     placeRest = undefined;
     const places = context.places();
-    // Where the writer is writing, never where they are reading.
-    if (places === undefined || session === undefined || showing?.kind !== "open") return;
+    if (places === undefined || session === undefined || showing === undefined) return;
+    const file = fileOf(showing);
     const place = caretPlaceOf(session.state.doc, session.state.selection.head);
     if (place === undefined) return;
     const key = JSON.stringify(place);
-    if (key === placeKept) return;
+    if (key === placesKept.get(file)) return;
     try {
-      await places.remember(context.project.marker.projectId, place);
-      placeKept = key;
+      await places.remember(context.project.marker.projectId, place, file);
+      placesKept.set(file, key);
     } catch {
       // Only where the caret was, never a word: the project opens at the top
       // of its script next time, and the file that would not read is left as
@@ -571,7 +578,7 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
   // bar (amended 2026-11-29), never by a bar across the window: its name, and
   // the two ways on from it. The day it was locked and its note are on a card
   // under the name, on hover or when the keys are on it, as in the Draft Tree.
-  const lockedPill = lockedDraftPill({ back: () => void returnToLive(), branch: () => void branchHere() });
+  const lockedPill = lockedDraftPill({ back: () => void returnToLive(), branch: () => void branchHere(), openTree: () => openTree() });
   const drawLockedPill = (): void => {
     if (showing?.kind !== "locked") {
       context.pills?.setBesideBar?.(undefined);
@@ -586,16 +593,19 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
    * one to read. Answers whether it is there; when it is not, the writer has
    * been told, and nothing was written.
    */
-  const openPaper = async (target: Showing, place: CaretPlace | undefined): Promise<boolean> => {
+  const openPaper = async (target: Showing): Promise<boolean> => {
     page.prepend(reading);
-    const file = target.kind === "open" ? target.open.file : lockedDraftFile(target.draft.name);
+    const file = fileOf(target);
     let read: Awaited<ReturnType<typeof readManuscript>>;
     let details: Awaited<ReturnType<typeof readDetails>>;
+    let place: CaretPlace | undefined;
     try {
-      [read, details] = await Promise.all([
+      [read, details, place] = await Promise.all([
         readManuscript(context.filesystem, context.project, context.report, file),
         // The project's own formatting (`details.md`); never throws.
         readDetails(context.filesystem, context.project.path),
+        // Where the caret was left in this draft; nothing when it never was. Never throws.
+        recallPlace(context, file),
       ]);
     } catch (error) {
       reading.remove();
@@ -644,24 +654,32 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
     showing = target;
     reading.remove();
 
-    // Back where the writer left the caret, if that place is still in this
-    // script; otherwise the top of the script, where the session started it.
+    // Back where the writer left the caret in this draft, if that place is
+    // still in this script; otherwise the very start of its first line.
     const resumed = place === undefined ? undefined : selectionAtPlace(writing.state.doc, place);
-    if (resumed !== undefined) writing.apply(writing.state.tr.setSelection(resumed));
-    if (!locked) placeKept = place === undefined ? undefined : JSON.stringify(place);
+    const start = selectionAtPlace(writing.state.doc, { element: 0, offset: 0, elements: 0 });
+    const opensAt = resumed ?? start;
+    if (opensAt !== undefined) writing.apply(writing.state.tr.setSelection(opensAt));
+    const opened = caretPlaceOf(writing.state.doc, writing.state.selection.head);
+    if (opened === undefined) placesKept.delete(file);
+    else placesKept.set(file, JSON.stringify(opened));
 
     // #48 / #49 — page count from the model, never the DOM. Open and reload
     // take a full paginate; each edit re-packs from the affected page onward.
     view = new EditorView(page, {
       state: writing.state,
-      // A locked draft takes no typing at all (ADR-0002): no caret, no input.
-      // The session refuses any change that reaches it some other way.
-      editable: () => !locked,
+      // A locked draft takes no typing at all (ADR-0002, amended 2026-11-29),
+      // but it has a caret, to read with and to come back to: the paper stays
+      // a place the keys can be, and every way of writing into it is refused
+      // here. The session refuses any change that reaches it some other way,
+      // and ProseMirror draws the paper again over anything the webview put
+      // in it.
+      ...(locked ? REFUSE_INPUT : {}),
       dispatchTransaction: (transaction) => {
         writing.apply(transaction);
         view?.updateState(writing.state);
         shown(writing);
-        if (!locked && (transaction.docChanged || transaction.selectionSet)) restPlace();
+        if (transaction.docChanged || transaction.selectionSet) restPlace();
       },
       // The explicit save ADR-0028 pairs with autosave, and the other keys
       // the Editor answers while the paper has focus — all from the command
@@ -693,7 +711,12 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
       // The webview's own spellcheck is off: spelling is Write-ist's, on
       // demand, from the dictionaries inside the application (ADR-0032).
       // The project's own formatting is the stylesheet's to draw, by these.
-      attributes: { class: `manuscript${locked ? " manuscript--locked" : ""}`, spellcheck: "false", ...formattingAttributes(formatting) },
+      attributes: {
+        class: `manuscript${locked ? " manuscript--locked" : ""}`,
+        spellcheck: "false",
+        ...(locked ? { "aria-readonly": "true" } : {}),
+        ...formattingAttributes(formatting),
+      },
     });
     // Typing and the arrows keep the caret clear of the fades (`caret-margin.ts`).
     const editing = view;
@@ -701,7 +724,8 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
     fitCaretRoom = (): void => editing.setProps(caretScrolling(measureCaretRoom(editing.dom, scale)));
     fitCaretRoom();
     // The writer can start typing at once, unless a menu opened while the
-    // script was being read has the keys.
+    // script was being read has the keys. Another draft put on the paper takes
+    // the keys back from wherever they were (`switchTo`).
     const active = document.activeElement;
     if (active === null || active === document.body) editing.focus();
     // And the caret it opened at is on screen: where the writer left it, in
@@ -742,21 +766,28 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
   };
 
   /**
-   * Put another draft on the paper, at the place the writer is now if it is in
-   * that draft too. If the new one will not read, the one before comes back.
+   * Put another draft on the paper, with the caret where the writer left it in
+   * that draft, or at the start of its first line when they never had it
+   * there. If the new one will not read, the one before comes back, at the
+   * place just kept for it.
+   *
+   * **The keys land on the paper**, whatever had them: the Draft Tree's node,
+   * the pill's button, or the File row a closing dialog hands them back to.
+   * Put there by the app, not by Tab, so no ring is drawn anywhere — the
+   * caret says where they are (amended 2026-11-29).
    */
   const switchTo = async (target: Showing): Promise<boolean> => {
     if (switching || gone) return false;
     switching = true;
     try {
       const previous = showing;
-      const place = session === undefined ? undefined : caretPlaceOf(session.state.doc, session.state.selection.head);
       if (!(await closePaper())) return false;
-      if (await openPaper(target, place)) return true;
-      if (previous !== undefined && !gone) await openPaper(previous, place);
+      if (await openPaper(target)) return true;
+      if (previous !== undefined && !gone) await openPaper(previous);
       return false;
     } finally {
       switching = false;
+      if (!gone && !hidden && into.querySelector("dialog[open]") === null) view?.focus();
     }
   };
 
@@ -885,10 +916,9 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
     } catch {
       // The folder would not list; the manuscript's own read says so if it matters.
     }
-    const place = await recallPlace(context);
     if (gone) return;
-    if (!(await openPaper({ kind: "open", open: first }, place)) && first !== TRUNK && !gone) {
-      await openPaper({ kind: "open", open: TRUNK }, place);
+    if (!(await openPaper({ kind: "open", open: first })) && first !== TRUNK && !gone) {
+      await openPaper({ kind: "open", open: TRUNK });
     }
   })();
 
@@ -969,14 +999,29 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
   };
 }
 
-/** Where the caret was left in this project, or `undefined` when nothing is kept or it will not read. */
-async function recallPlace(context: WorkspaceContext): Promise<CaretPlace | undefined> {
+/** Where the caret was left in one of this project's drafts, or `undefined` when nothing is kept or it will not read. */
+async function recallPlace(context: WorkspaceContext, file: string): Promise<CaretPlace | undefined> {
   try {
-    return await context.places()?.recall(context.project.marker.projectId);
+    return await context.places()?.recall(context.project.marker.projectId, file);
   } catch {
     return undefined;
   }
 }
+
+/** Every way of writing into the paper the webview has, refused, for a locked draft. */
+const REFUSE_INPUT = {
+  handleDOMEvents: {
+    // Typing, deleting, Enter, pasting, dropping, dictation: each is asked for
+    // here first, and asked for nothing.
+    beforeinput: (_view: EditorView, event: Event) => {
+      event.preventDefault();
+      return true;
+    },
+  },
+  handleTextInput: () => true,
+  handlePaste: () => true,
+  handleDrop: () => true,
+} as const;
 
 /**
  * The clipboard as the paste rules (#47) take it: the model's own HTML when it

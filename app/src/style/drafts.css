@@ -265,7 +265,8 @@
   align-items: center;
   gap: var(--space-tight);
   color: var(--colour-text);
-  cursor: default;
+  /* A click on the lock and the name opens the Draft Tree. */
+  cursor: pointer;
 }
 
 .locked-draft__icon {
@@ -288,10 +289,15 @@
   cursor: pointer;
 }
 
-/* The keys' ring is the application's own (`:focus-visible`), as on the workspace tabs. */
-.locked-draft__action:hover,
+/* Under the pointer, the gold (amended 2026-11-29). The keys' ring is the
+   application's own (`:focus-visible`), as on the workspace tabs: drawn for
+   Tab, never for focus the app puts there itself. */
 .locked-draft__action:focus-visible {
   color: var(--colour-text);
+}
+
+.locked-draft__action:hover {
+  color: var(--colour-accent);
 }
 
 /* The Draft Tree's card (`.draft-tree__card`), under the pill's left end: the

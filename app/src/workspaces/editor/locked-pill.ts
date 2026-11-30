@@ -11,6 +11,10 @@
  * The lock and the name are a stop for the keys too, before the two buttons,
  * and the card comes up while the keys are on them, as a node's does in the
  * tree; a screen reader hears it as their description.
+ *
+ * **The lock and the name open the Draft Tree** (amended 2026-11-29): a click
+ * on them, or Enter or Space while the keys are on them. The two buttons do
+ * only what they say.
  */
 import { createElement, Lock } from "lucide";
 import type { LockedDraft } from "../../../../src/project/drafts.ts";
@@ -23,13 +27,29 @@ export interface LockedPill {
   readonly show: (draft: LockedDraft) => void;
 }
 
-export function lockedDraftPill({ back, branch }: { readonly back: () => void; readonly branch: () => void }): LockedPill {
+export function lockedDraftPill({
+  back,
+  branch,
+  openTree,
+}: {
+  readonly back: () => void;
+  readonly branch: () => void;
+  readonly openTree: () => void;
+}): LockedPill {
   const icon = createElement(Lock, { class: "locked-draft__icon" });
   icon.setAttribute("aria-hidden", "true");
   const name = element("span", { className: "locked-draft__name" });
   const card = element("div", { className: "locked-draft__card", role: "tooltip", id: "locked-draft-card", hidden: true });
-  const identity = element("span", { className: "locked-draft__identity", tabIndex: 0 }, [icon, name]);
+  const identity = element("span", { className: "locked-draft__identity", tabIndex: 0, role: "button" }, [icon, name]);
   identity.setAttribute("aria-describedby", card.id);
+  identity.setAttribute("aria-haspopup", "dialog");
+  identity.addEventListener("click", openTree);
+  identity.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.repeat) return;
+    event.preventDefault();
+    openTree();
+  });
 
   // On hover, or while the keys are on it; either one keeps it up.
   let hovered = false;

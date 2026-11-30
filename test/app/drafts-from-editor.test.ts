@@ -18,6 +18,8 @@ import { mountShell, type MountedShell } from "../../app/src/shell/shell.ts";
 import { MANUSCRIPT_FILE, type Project } from "../../src/project/bundle.ts";
 import { createProject } from "../../src/project/create.ts";
 import { DRAFTS_INDEX, parseDraftIndex } from "../../src/project/drafts.ts";
+import { openPlaces, PLACES_FILE, type Places } from "../../src/project/places.ts";
+import { caretPlaceOf, selectionAtPlace } from "../../src/screenplay/caret-place.ts";
 import { shownComments } from "../../src/screenplay/comment-editing.ts";
 import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
 import { fakeEngine } from "../support/spell-engine.ts";
@@ -40,14 +42,19 @@ vi.mock("prosemirror-view", async (actual) => {
 vi.mock("../../app/src/spell-tauri.ts", () => ({ tauriSpellEngine: fakeEngine() }));
 const { editorWorkspace } = await import("../../app/src/workspaces/editor/editor.ts");
 
-// jsdom has no modal dialog. Opening one focuses its first control, as the webview's does.
+// jsdom has no modal dialog. Opening one focuses its first control, and
+// closing it hands focus back to what had it before, as the webview's does.
+const openedFrom = new WeakMap<HTMLDialogElement, Element | null>();
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function () {
+    openedFrom.set(this, document.activeElement);
     this.setAttribute("open", "");
     this.querySelector<HTMLElement>("button:not(:disabled), input:not(:disabled)")?.focus();
   };
   HTMLDialogElement.prototype.close = function () {
     this.removeAttribute("open");
+    const was = openedFrom.get(this);
+    if (was instanceof HTMLElement && was.isConnected) was.focus();
     this.dispatchEvent(new Event("close"));
   };
 });
@@ -85,7 +92,7 @@ const text = (): string => view().state.doc.textContent;
 /** Type at the end of the script, in MAYA's speech, where nothing is capitalised. */
 const type = (words: string): void => view().dispatch(view().state.tr.insertText(` ${words}`, view().state.doc.content.size - 1));
 
-async function editing(): Promise<HTMLElement> {
+async function editing({ places }: { places?: Places } = {}): Promise<HTMLElement> {
   const into = document.createElement("div");
   document.body.append(into);
   const quiet = (): (() => void) => () => {};
@@ -98,7 +105,7 @@ async function editing(): Promise<HTMLElement> {
     whenSwitchedAway: quiet,
     whenSwitchedBack: quiet,
     ledger: () => undefined,
-    places: () => undefined,
+    places: () => places,
     spellEngine: fakeEngine(),
     chooseCopyLocation: async () => undefined,
     openSettings: () => {},
@@ -687,8 +694,10 @@ describe("the Draft Tree", () => {
     // The open draft's words were saved on the way.
     expect(read(MANUSCRIPT_FILE)).toContain("Later.");
     expect(text()).not.toContain("Later.");
-    expect(locked.editable).toBe(false);
-    expect(locked.dom.getAttribute("contenteditable")).toBe("false");
+    // Read-only, with a caret to read with (amended 2026-11-29): the keys are
+    // on the paper, and typing is refused (below).
+    expect(locked.dom.getAttribute("aria-readonly")).toBe("true");
+    expect(document.activeElement).toBe(locked.dom);
     const pill = lockedCard(into)!;
     // Not in the right-hand column, or any panel: beside the tabs, in the workspace bar.
     expect(pill.closest(".desk__column--right, .panel, .desk")).toBeNull();
@@ -917,5 +926,206 @@ describe("a locked draft on the paper", () => {
     // And the project opens in it next time.
     await editing();
     expect(text()).toContain("Branch words.");
+  });
+});
+
+describe("the caret when a draft goes on the paper (amended 2026-11-29)", () => {
+  let places: Places;
+  beforeEach(() => {
+    places = openPlaces(nodeFilesystem, join(temporary.path, "app data"));
+  });
+  const placesFile = (): string => {
+    const path = join(temporary.path, "app data", PLACES_FILE);
+    return existsSync(path) ? readFileSync(path, "utf8") : "";
+  };
+  const caretNow = () => caretPlaceOf(view().state.doc, view().state.selection.head);
+  /** Put the caret in an element of SCENE (a heading, an action, a cue, a speech), so far in. */
+  const caretTo = (element: number, offset: number): void =>
+    view().dispatch(view().state.tr.setSelection(selectionAtPlace(view().state.doc, { element, offset, elements: 4 })!));
+  const fileRow = (into: HTMLElement): HTMLButtonElement =>
+    [...into.querySelectorAll<HTMLButtonElement>(".panel__row")].find((row) => row.textContent!.startsWith("File"))!;
+
+  /** As the writer does it: File, Draft Tree…, then Draft 1 — the File row has the keys when the tree opens. */
+  async function readDraft1(into: HTMLElement): Promise<void> {
+    fileRow(into).focus();
+    const before = view();
+    await openTree(into);
+    nodeCalled("Draft 1, locked").click();
+    await newPaper(before);
+    await vi.waitFor(() => expect(dialog()).toBeNull());
+  }
+  async function returnToLive(into: HTMLElement): Promise<void> {
+    const before = view();
+    cardButton(into, "Return to live").click();
+    await newPaper(before);
+  }
+
+  it("opens a locked draft never read with the caret at the start of its first line, the keys on the paper and not on File", async () => {
+    const into = await editing({ places });
+    await lockAs(into, "first");
+    caretTo(3, 4);
+    await readDraft1(into);
+    // Not where the caret was in the open draft: this draft's own start.
+    expect(caretNow()).toEqual({ element: 0, offset: 0, elements: 4 });
+    expect(document.activeElement).toBe(view().dom);
+    expect(document.activeElement).not.toBe(fileRow(into));
+    // Only looked at, the caret never moved: no place is made up for it.
+    await returnToLive(into);
+    expect(placesFile()).not.toContain("drafts/1.fountain");
+  });
+
+  it("puts the caret back where the writer left it in each draft, the locked one read and the open one, on Return to live too", async () => {
+    const into = await editing({ places });
+    await lockAs(into, "first");
+    caretTo(1, 5);
+    await readDraft1(into);
+    caretTo(3, 2);
+
+    await returnToLive(into);
+    expect(caretNow()).toEqual({ element: 1, offset: 5, elements: 4 });
+    expect(document.activeElement).toBe(view().dom);
+    expect(lockedCard(into)).toBeNull();
+
+    await readDraft1(into);
+    expect(caretNow()).toEqual({ element: 3, offset: 2, elements: 4 });
+    expect(document.activeElement).toBe(view().dom);
+
+    // One line each in app data: the trunk's in the shape written before drafts, the locked draft's naming its file.
+    await returnToLive(into);
+    expect(placesFile().split("\n").filter(Boolean).sort()).toEqual(["id-ferry\t1\t5\t4", "id-ferry\t3\t2\t4\tdrafts/1.fountain"]);
+    // Nothing of it in the bundle.
+    expect(existsSync(at(PLACES_FILE))).toBe(false);
+  });
+
+  it("reads a places file from before drafts as the trunk's place, and never copies it into a locked draft", async () => {
+    mkdirSync(join(temporary.path, "app data"), { recursive: true });
+    writeFileSync(join(temporary.path, "app data", PLACES_FILE), "id-other\t0\t2\t9\nid-ferry\t3\t1\t4\n");
+    const into = await editing({ places });
+    await vi.waitFor(() => expect(caretNow()).toEqual({ element: 3, offset: 1, elements: 4 }));
+    await lockAs(into, "first");
+    await readDraft1(into);
+    expect(caretNow()).toEqual({ element: 0, offset: 0, elements: 4 });
+    await returnToLive(into);
+    expect(caretNow()).toEqual({ element: 3, offset: 1, elements: 4 });
+    // The other project's line is left as it was.
+    expect(placesFile()).toContain("id-other\t0\t2\t9\n");
+  });
+
+  it("Branch from here lands the keys on the paper, at the start of the new draft", async () => {
+    const into = await editing({ places });
+    await lockAs(into, "first");
+    await readDraft1(into);
+    caretTo(3, 2);
+    const before = view();
+    cardButton(into, "Branch from here").click();
+    await newPaper(before);
+    expect(read("manuscript 1a.fountain")).toBe(SCENE);
+    expect(caretNow()).toEqual({ element: 0, offset: 0, elements: 4 });
+    expect(document.activeElement).toBe(view().dom);
+  });
+
+  it("takes no typing on a locked draft, though the caret is in it: every input the webview asks for is refused", async () => {
+    const into = await editing({ places });
+    await lockAs(into, "first");
+    // On an open draft, the webview's input goes ahead.
+    const writing = new Event("beforeinput", { bubbles: true, cancelable: true });
+    view().dom.dispatchEvent(writing);
+    expect(writing.defaultPrevented).toBe(false);
+
+    await readDraft1(into);
+    const doc = view().state.doc;
+    const asked = new Event("beforeinput", { bubbles: true, cancelable: true });
+    view().dom.dispatchEvent(asked);
+    expect(asked.defaultPrevented).toBe(true);
+    // A paste, a drop and text the webview read back from the paper are taken by the Editor and come to nothing.
+    expect(view().someProp("handleTextInput", (refuse) => refuse(view(), 1, 1, "x", () => view().state.tr))).toBe(true);
+    expect(view().someProp("handlePaste", (refuse) => refuse(view(), new Event("paste") as ClipboardEvent, view().state.doc.slice(1, 3)))).toBe(true);
+    expect(view().someProp("handleDrop", (refuse) => refuse(view(), new Event("drop") as DragEvent, view().state.doc.slice(1, 3), false))).toBe(true);
+    // Enter, Backspace and a letter, from the keys: nothing changes.
+    for (const key of ["Enter", "Backspace", "x"]) {
+      view().dom.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    }
+    expect(view().state.doc).toBe(doc);
+    expect(read("drafts/1.fountain")).toBe(SCENE);
+  });
+});
+
+describe("the locked pill's lock and name (amended 2026-11-29)", () => {
+  async function reading(into: HTMLElement): Promise<HTMLElement> {
+    await lockAs(into, "first", { note: "First pass, for Sam." });
+    const before = view();
+    await openTree(into);
+    nodeCalled("Draft 1, locked").click();
+    await newPaper(before);
+    await vi.waitFor(() => expect(dialog()).toBeNull());
+    return lockedCard(into)!.querySelector<HTMLElement>(".locked-draft__identity")!;
+  }
+  async function closeTree(): Promise<void> {
+    dialog()!.close();
+    await vi.waitFor(() => expect(dialog()).toBeNull());
+  }
+
+  it("opens the Draft Tree on a click, and on Enter or Space while the keys are on it", async () => {
+    const into = await editing();
+    const identity = await reading(into);
+    expect(identity.getAttribute("role")).toBe("button");
+
+    identity.click();
+    await vi.waitFor(() => expect(dialog()?.getAttribute("aria-label")).toBe("Draft Tree"));
+    await closeTree();
+    // Closed, the keys go back to the paper.
+    expect(document.activeElement).toBe(view().dom);
+
+    for (const key of ["Enter", " "]) {
+      identity.focus();
+      const pressed = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+      identity.dispatchEvent(pressed);
+      expect(pressed.defaultPrevented, `"${key}"`).toBe(true);
+      await vi.waitFor(() => expect(dialog()?.getAttribute("aria-label")).toBe("Draft Tree"));
+      await closeTree();
+    }
+    // Another key on it does nothing.
+    identity.focus();
+    identity.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true, cancelable: true }));
+    await new Promise((settled) => setTimeout(settled, 20));
+    expect(dialog()).toBeNull();
+  });
+
+  it("keeps its card on hover, and the two buttons never open the tree", async () => {
+    const into = await editing();
+    const identity = await reading(into);
+    const hover = lockedCard(into)!.querySelector<HTMLElement>(".locked-draft__card")!;
+    identity.dispatchEvent(new MouseEvent("mouseenter"));
+    expect(hover.hidden).toBe(false);
+    expect(hover.textContent).toContain("First pass, for Sam.");
+    identity.dispatchEvent(new MouseEvent("mouseleave"));
+    expect(hover.hidden).toBe(true);
+
+    const before = view();
+    cardButton(into, "Return to live").click();
+    await newPaper(before);
+    expect(dialog()).toBeNull();
+    expect(lockedCard(into)).toBeNull();
+  });
+});
+
+describe("the gold, on hover and for Tab (amended 2026-11-29)", () => {
+  const style = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "app", "src", "style");
+  const strip = (name: string): string => readFileSync(join(style, name), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const rule = (file: string, selector: string): string =>
+    [...strip(file).matchAll(new RegExp(`(?:^|\\})\\s*${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\{([^}]*)\\}`, "gm"))].map((match) => match[1]).join("\n");
+
+  it("lights Return to live and Branch from here in the accent under the pointer", () => {
+    expect(rule("drafts.css", ".locked-draft__action:hover")).toContain("color: var(--colour-accent)");
+    expect(rule("drafts.css", ".locked-draft__action:hover")).not.toMatch(/#[0-9a-f]{3,8}\b|rgb/i);
+  });
+
+  it("draws the keys' ring only for :focus-visible, in the accent token, and no ring of its own on File or the pill", () => {
+    const ring = rule("app.css", ":focus-visible");
+    expect(ring).toContain("outline: var(--focus-width) solid var(--colour-accent)");
+    expect(ring).toContain("outline-offset: var(--focus-offset)");
+    for (const file of ["panels.css", "menus.css", "drafts.css", "editor.css"]) {
+      expect(strip(file), file).not.toMatch(/(\.panel__row|\.locked-draft[\w-]*):focus(?!-visible)[^{]*\{[^}]*outline:\s*(?!none)/);
+    }
   });
 });

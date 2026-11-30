@@ -103,7 +103,9 @@ Built as Noah approved it. Where this conflicts with the text above, this wins.
   from 2a is 2b, not 2aa.)*
 - **Branch from here** is on a locked draft read on the paper. It makes the branch's open draft,
   starting as a copy of that locked draft, and the writer is writing in it at once. Nothing types
-  a branch into being: a locked draft on the paper takes no keystrokes at all.
+  a branch into being: a locked draft on the paper takes no keystrokes at all. *(Amended
+  2026-11-29, last section below: it has a caret, which the arrows move, but nothing typed,
+  pasted or dropped changes it.)*
 - **Undo and the lock.** The open draft never stops at a lock, so its undo history carries on
   through one: Ctrl+Z after a lock changes the open draft, never the locked copy — and straight
   after an unticked *Carry comments forward* it brings the comments back. Moving to another draft
@@ -241,3 +243,29 @@ change; **the naming rules above do not.**
   of lightness, a missing one an empty line. The lock and the name are a stop for the keys too,
   before the two buttons, and the card comes up while the keys are on them.
 - **An open draft has no such pill.** It has no name until it is locked, so nothing names it.
+
+## Amended 2026-11-29: the caret lands on the paper, and the pill's name opens the tree (Noah)
+
+Opening a locked draft left the keys on the File row, ringed in gold, because a locked draft's
+paper could not take them. Noah's decisions:
+
+- **A locked draft has a caret.** The keys land on the paper whenever a draft goes on it — a
+  locked one opened from the Draft Tree, Return to live, Branch from here — and when the Draft
+  Tree or the lock dialog closes. Read-only stays read-only: the arrows move the caret, and
+  typing, deleting, Enter, pasting and dropping change nothing.
+- **Each draft keeps its own caret.** The caret goes back where the writer last left it *in that
+  draft* — the trunk's open draft, a branch's, or a locked draft they have read — and to the start
+  of its first line when they never moved it there. It is no longer carried from one draft into
+  the next. The places stay in `places.txt` in app data, never in the bundle (ADR-0009,
+  ADR-0012): the trunk's line is the one-per-project line written before drafts, so an older file
+  still reads as each project's trunk, and any other draft's line names its file in a fifth field.
+  A draft only looked at, the caret never moved, is given no line. A file that will not read is
+  never written over (ADR-0008 rule 3).
+- **No ring the writer did not ask for.** The gold ring (`:focus-visible`, `--colour-accent`) is
+  for where Tab puts the keys. Focus the app moves itself goes to the paper, which draws no ring;
+  the caret says where the keys are. The ring on File was that same token gold, not a stray
+  colour: it showed because the closing dialog handed the keys back to File and the locked paper
+  could not take them.
+- **The lock and the name on the pill open the Draft Tree**: a click, or Enter or Space while the
+  keys are on them. Their card still comes up on hover and focus. *Return to live* and *Branch
+  from here* do only what they say, and turn gold (`--colour-accent`) under the pointer.
