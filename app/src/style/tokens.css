@@ -918,7 +918,7 @@
   --measure-name-list-actions: 168px;
 }
 
-/* --- Drafts: Lock this Draft, the Draft Tree and the locked card (ADR-0002) ------ */
+/* --- Drafts: Lock this Draft, the Draft Tree and the locked pill (ADR-0002) ------ */
 
 :root {
   /** The Draft Tree: wider than a Settings section, so a trunk and its revisions fit across. */
@@ -938,6 +938,13 @@
   --colour-draft-tree: var(--colour-base);
   /** The room between the map's edge and the tree. */
   --space-draft-tree: var(--space-loose);
+  /**
+   * Lock this Draft…'s note: four lines, room for all 120 characters
+   * (`NOTE_MAX`) even of the widest letters at the dialog's width, and a line
+   * under them for the dim count in the corner. Never scrolls.
+   */
+  --leading-lock-note: var(--leading-title-lines);
+  --size-lock-note: calc(var(--leading-lock-note) * 5 + var(--space-tight) * 2 + var(--rule-thin) * 2);
 }
 
 /*

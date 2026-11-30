@@ -52,6 +52,12 @@
  * The workspace bar: a pill at top centre, floating over the paper's top
  * margin (the desk design, §2.3). It does not scroll with the paper, and the
  * strip it is centred in lets clicks through to the paper around the pill.
+ *
+ * Three columns, the tabs in the middle one: a workspace's own pill
+ * (`.workspace-bar__beside`) starts the right-hand one, the panels' gap from
+ * the tabs, and the tabs stay centred whether it is there or not. Too wide
+ * for that column, it takes a row of its own under the tabs, centred, the
+ * same gap above it (`workspace-bar--stacked`, `shell.ts`).
  */
 .workspace-bar {
   position: absolute;
@@ -59,9 +65,33 @@
   left: 0;
   right: 0;
   z-index: 1;
-  display: flex;
-  justify-content: center;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  column-gap: var(--space-panel-gap);
+  row-gap: var(--space-panel-gap);
+  padding: 0 var(--space-desk-edge);
   pointer-events: none;
+}
+
+.workspace-bar > .workspace-bar__pill {
+  grid-column: 2;
+}
+
+.workspace-bar__beside {
+  grid-column: 3;
+  grid-row: 1;
+  min-width: 0;
+  display: flex;
+}
+
+.workspace-bar__beside[hidden] {
+  display: none;
+}
+
+.workspace-bar--stacked .workspace-bar__beside {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  justify-content: center;
 }
 
 .workspace-bar__pill {

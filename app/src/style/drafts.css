@@ -1,9 +1,33 @@
 /*
- * Drafts (ADR-0002): Lock this Draft, the Draft Tree, and the card that says a
+ * Drafts (ADR-0002): Lock this Draft, the Draft Tree, and the pill that says a
  * locked draft is on the paper. `.new-project-dialog` and its parts dress the
  * two dialogs, as they dress Edit Project Details; this is only what they add.
  * **Every value here is a token** (ADR-0030).
  */
+
+/* --- Lock this Draft…: the note, and its count ---------------------------- */
+
+/* Tall enough for the whole note, so it never scrolls (`--size-lock-note`):
+   four lines of words, and a fifth under them where the count sits. */
+.lock-draft .lock-draft__note {
+  display: block;
+  height: var(--size-lock-note);
+  padding: var(--space-tight) var(--space-panel) calc(var(--space-tight) + var(--leading-lock-note));
+  line-height: var(--leading-lock-note);
+  overflow-y: auto;
+  resize: none;
+}
+
+/* `used/max`, very dim and small, in the box's bottom right corner. */
+.lock-draft__count {
+  position: absolute;
+  right: var(--space-panel);
+  bottom: var(--space-tight);
+  font-size: var(--size-caption);
+  line-height: var(--leading-lock-note);
+  color: var(--colour-faint);
+  pointer-events: none;
+}
 
 /* --- The Draft Tree: a map of nodes --------------------------------------- */
 
@@ -212,40 +236,86 @@
   flex: none;
 }
 
-/* --- The locked card, at the head of the right-hand column ------------------ */
+/* --- The locked pill, beside the workspace bar ----------------------------- */
 
+/* The workspace bar's own shape (`.workspace-bar__pill`), floating just right
+   of it (`.workspace-bar__beside`): the lock and the name, then the two ways on. */
 .locked-draft {
+  position: relative;
+  pointer-events: auto;
+  flex: none;
+  display: flex;
+  align-items: center;
   gap: var(--space-tight);
-}
-
-.locked-draft__title {
-  margin: 0;
-  padding: 0 var(--space-row-label);
+  width: max-content;
+  height: var(--size-pill);
+  padding: 0 var(--space-roomy);
+  box-sizing: border-box;
+  background: var(--colour-raised);
+  border: var(--rule-thin) solid var(--colour-border-strong);
+  border-radius: var(--radius-float);
+  box-shadow: var(--shadow-float);
   font-size: var(--size-label);
-  font-weight: var(--weight-bold);
   line-height: var(--leading-label);
+  white-space: nowrap;
+}
+
+.locked-draft__identity {
+  display: flex;
+  align-items: center;
+  gap: var(--space-tight);
   color: var(--colour-text);
+  cursor: default;
 }
 
-.locked-draft__line {
-  margin: 0;
-  padding: 0 var(--space-row-label);
+.locked-draft__icon {
+  width: var(--size-icon);
+  height: var(--size-icon);
+  flex: none;
   color: var(--colour-faint);
-  overflow-wrap: anywhere;
 }
 
-.locked-draft__actions {
-  display: grid;
-  gap: var(--space-hair);
+.locked-draft__dot {
+  color: var(--colour-faint);
 }
 
 .locked-draft__action {
-  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--colour-muted);
   cursor: pointer;
 }
 
+/* The keys' ring is the application's own (`:focus-visible`), as on the workspace tabs. */
+.locked-draft__action:hover,
 .locked-draft__action:focus-visible {
-  outline: none;
-  background: var(--colour-overlay);
   color: var(--colour-text);
+}
+
+/* The Draft Tree's card (`.draft-tree__card`), under the pill's left end: the
+   name, the note and the day, in its three steps of lightness. */
+.locked-draft__card {
+  position: absolute;
+  z-index: var(--layer-menu);
+  top: 100%;
+  left: 0;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: var(--measure-draft-card);
+  margin-top: var(--space-hair);
+  padding: var(--space-tight) var(--space-snug);
+  border: var(--rule-thin) solid var(--colour-border-strong);
+  border-radius: var(--radius-slight);
+  background: var(--colour-overlay);
+  box-shadow: var(--shadow-float);
+  font-size: var(--size-caption);
+  line-height: var(--leading-label);
+  white-space: normal;
+  pointer-events: none;
+}
+
+.locked-draft__card[hidden] {
+  display: none;
 }

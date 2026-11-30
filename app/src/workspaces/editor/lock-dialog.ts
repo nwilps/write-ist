@@ -6,10 +6,16 @@
  * **The choice is made here, after the writing, never before it.** The first
  * lock on a line has one name and asks nothing. After that the writer chooses
  * Revision or New Draft, and the dialog says the exact name either one locks
- * as — in the sentence above and on the button — so nothing is guessed.
+ * as — in its one line, *Lock as 1.1?*, and on the button — so nothing is
+ * guessed. Nothing else is said: no sentence about what locking does
+ * (amended 2026-11-29, Noah: quieter).
  *
  * After a draft's last revision, .99, there is no Revision to offer: the lock
  * is a New Draft, said by name, with nothing to choose (amended 2026-11-29).
+ *
+ * The note is a box tall enough for all `NOTE_MAX` characters at once, with
+ * a dim `used/max` in its corner; typing and pasting stop at the cap,
+ * quietly, and a line break pasted in is a space, the note being one line.
  *
  * *Carry comments forward* (ADR-0018, amended): on for a revision and off for
  * a new draft, changed whenever the choice is, and the writer's to flip
@@ -45,6 +51,9 @@ export interface LockDialogOptions {
   readonly closed: () => void;
 }
 
+/** How many lines the note's box shows: enough for `NOTE_MAX` characters of the widest letters. */
+const NOTE_LINES = 4;
+
 /** The two choices, by the value the drop-down keeps. */
 type Kind = "revision" | "new";
 
@@ -55,14 +64,14 @@ export function openLockDialog(into: HTMLElement, { names, lock, closed }: LockD
 
   const kind = dialogSelect({
     id: "lock-kind",
-    label: "Lock as",
+    label: "Draft or Revision",
     choices:
       names.kind === "choose"
         ? [
-            { value: "revision", label: `Revision · Draft ${names.revision}` },
-            { value: "new", label: `New Draft · Draft ${names.newDraft}` },
+            { value: "revision", label: `Revision · ${names.revision}` },
+            { value: "new", label: `Draft · ${names.newDraft}` },
           ]
-        : [{ value: names.kind === "new" ? "new" : "revision", label: `Draft ${names.name}` }],
+        : [{ value: names.kind === "new" ? "new" : "revision", label: names.name }],
     onChange: () => {
       // Each choice has its own default; the writer may still flip it after.
       carry.set(chosen() === "revision");
@@ -75,36 +84,41 @@ export function openLockDialog(into: HTMLElement, { names, lock, closed }: LockD
   // On for a revision, and for a first lock: everything carries by default (ADR-0018). Off for a new draft.
   carry.set(chosen() === "revision");
 
-  const note = element("input", {
+  const note = element("textarea", {
     id: "lock-note",
-    className: "new-project-dialog__input",
-    type: "text",
+    className: "new-project-dialog__input lock-draft__note",
     placeholder: "Optional",
-    autocomplete: "off",
+    rows: NOTE_LINES,
     spellcheck: false,
   });
-  // At most NOTE_MAX, quietly: typing stops there.
+  // At most NOTE_MAX, quietly: typing and pasting stop there.
   note.maxLength = NOTE_MAX;
+  const used = element("span", { className: "lock-draft__count", ariaHidden: "true" });
+  const count = (): void => void (used.textContent = `${note.value.length}/${NOTE_MAX}`);
+  note.addEventListener("input", () => {
+    // One line: a break pasted in is a space, and the caret stays where it was.
+    if (/[\r\n]/.test(note.value)) {
+      const at = note.selectionStart;
+      note.value = note.value.replace(/\r\n?|\n/g, " ").slice(0, NOTE_MAX);
+      note.setSelectionRange(at, at);
+    }
+    count();
+  });
+  count();
 
   const lead = element("p", { className: "project-dialog__line project-dialog__line--lead" });
-  const message = element("div", { className: "project-dialog__message" }, [
-    lead,
-    element("p", {
-      className: "project-dialog__line",
-      textContent: "The locked copy never changes. You go on writing in this draft, which stays open.",
-    }),
-  ]);
+  const message = element("div", { className: "project-dialog__message" }, [lead]);
 
   const shown = confirmDialog(into, {
     label: "Lock this Draft",
     body: [
       message,
-      ...(choosing ? [field("Lock as", kind.control, [chevron(), kind.tray])] : []),
+      ...(choosing ? [field("Draft or Revision", kind.control, [chevron(), kind.tray])] : []),
       element("div", { className: "settings__switch" }, [
         element("label", { htmlFor: carry.control.id, className: "new-project-dialog__label", textContent: "Carry comments forward" }),
         carry.control,
       ]),
-      field("Note", note),
+      field("Note", note, [used]),
     ],
     stops: [...(choosing ? [kind.control] : []), carry.control, note],
     confirm: "Lock",
@@ -116,12 +130,12 @@ export function openLockDialog(into: HTMLElement, { names, lock, closed }: LockD
   });
   shown.modal.classList.add("lock-draft");
 
-  /** The name, said exactly, in the sentence and on the button. */
+  /** The name, said exactly, in the line and on the button: `1.1`, never `Draft 1.1`. */
   function redraw(): void {
     const name = nameFor(chosen());
-    lead.textContent = `This draft is kept, as it is now, as Draft ${name}.`;
+    lead.textContent = `Lock as ${name}?`;
     const label = [...shown.confirm.children].find((part) => !part.hasAttribute("aria-hidden"));
-    if (label !== undefined) label.textContent = `Lock as Draft ${name}`;
+    if (label !== undefined) label.textContent = `Lock as ${name}`;
   }
   redraw();
 

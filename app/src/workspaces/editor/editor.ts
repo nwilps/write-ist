@@ -35,9 +35,9 @@
  * The paper shows one draft at a time (ADR-0002, amended 2026-11-26): an open
  * one, written in, or a locked one, read and never changed. Moving between
  * them closes the paper — the open draft saved first, as on leaving — and
- * opens it again on the other file. A locked draft is shown with a small card
- * in the right-hand column, never a bar across the top, and nothing typed
- * reaches it. What is on disk is `src/project/drafts.ts`'s.
+ * opens it again on the other file. A locked draft is said by a small pill
+ * beside the workspace bar (amended 2026-11-29), never a bar across the top,
+ * and nothing typed reaches it. What is on disk is `src/project/drafts.ts`'s.
  *
  * ## It will not come down over a save it could not finish
  *
@@ -68,7 +68,8 @@ import {
 import { exportScreenplay } from "../../../../src/screenplay/import.ts";
 import { clearComments } from "../../../../src/screenplay/comment-editing.ts";
 import { openLockDialog, type LockChoice } from "./lock-dialog.ts";
-import { dayWords, openDraftTree } from "./draft-tree-dialog.ts";
+import { openDraftTree } from "./draft-tree-dialog.ts";
+import { lockedDraftPill } from "./locked-pill.ts";
 import type { CourierPrimeFaces } from "../../../../src/pdf/render.ts";
 import {
   manuscriptSession,
@@ -566,31 +567,18 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
   window.addEventListener("keydown", asksForSearch, true);
   stopListeningForSearch = () => window.removeEventListener("keydown", asksForSearch, true);
 
-  // A locked draft on the paper is said by a card at the head of the right-hand
-  // column, the panels' own surface, never by a bar across the window: what it
-  // is, when it was locked, its note, and the two ways on from it.
-  const lockedCard = element("section", { className: "panel locked-draft", ariaLabel: "Locked draft" });
-  const drawLockedCard = (): void => {
+  // A locked draft on the paper is said by a pill just right of the workspace
+  // bar (amended 2026-11-29), never by a bar across the window: its name, and
+  // the two ways on from it. The day it was locked and its note are on a card
+  // under the name, on hover or when the keys are on it, as in the Draft Tree.
+  const lockedPill = lockedDraftPill({ back: () => void returnToLive(), branch: () => void branchHere() });
+  const drawLockedPill = (): void => {
     if (showing?.kind !== "locked") {
-      lockedCard.remove();
+      context.pills?.setBesideBar?.(undefined);
       return;
     }
-    const { draft } = showing;
-    const action = (label: string, act: () => void): HTMLButtonElement => {
-      const button = element("button", { type: "button", className: "panel__row locked-draft__action", textContent: label });
-      button.addEventListener("click", act);
-      return button;
-    };
-    lockedCard.replaceChildren(
-      element("h2", { className: "locked-draft__title", textContent: `Locked · Draft ${draft.name}` }),
-      ...(draft.locked === undefined ? [] : [element("p", { className: "locked-draft__line", textContent: dayWords(draft.locked) })]),
-      ...(draft.note === undefined ? [] : [element("p", { className: "locked-draft__line locked-draft__note", textContent: draft.note })]),
-      element("div", { className: "locked-draft__actions" }, [
-        action("Return to live", () => void returnToLive()),
-        action("Branch from here", () => void branchHere()),
-      ]),
-    );
-    panels.right.prepend(lockedCard);
+    lockedPill.show(showing.draft);
+    context.pills?.setBesideBar?.(lockedPill.element);
   };
 
   /**
@@ -725,7 +713,7 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
     else scrollCaretIntoView(editing);
     panels.attach(view);
     commentLayer.attach(view, locked);
-    drawLockedCard();
+    drawLockedPill();
     shown(writing);
     writing.showCounts();
     writing.showGoal();
@@ -794,12 +782,12 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
     }
     return undefined;
   };
-  /** The locked card's Return to live: back to the open draft, where the writer was. */
+  /** The locked pill's Return to live: back to the open draft, where the writer was. */
   const returnToLive = async (): Promise<void> => {
     if (showing?.kind !== "locked") return;
     await switchTo({ kind: "open", open: showing.live });
   };
-  /** The locked card's Branch from here: a new open draft from this one (2a), written in at once. */
+  /** The locked pill's Branch from here: a new open draft from this one (2a), written in at once. */
   const branchHere = async (): Promise<void> => {
     if (showing?.kind !== "locked" || switching) return;
     const from = showing.draft.name;

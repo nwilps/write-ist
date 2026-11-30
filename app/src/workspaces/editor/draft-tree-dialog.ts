@@ -72,11 +72,13 @@ export function nodeName(node: MapNode): string {
  * card has the same rhythm. An open draft has only its name.
  */
 export function nodeDetails(node: MapNode): { title: string; note: string; day: string } {
-  if (node.kind === "locked") {
-    const { draft } = node;
-    return { title: `Draft ${draft.name}`, note: draft.note ?? "", day: draft.locked === undefined ? "" : `Locked ${dayWords(draft.locked)}` };
-  }
+  if (node.kind === "locked") return lockedDetails(node.draft);
   return { title: `Open draft${node.after === undefined ? ` ${node.first}` : ""}`, note: "", day: "" };
+}
+
+/** A locked draft's card, here and on the pill beside the workspace bar: its name, its note and the day. */
+export function lockedDetails(draft: LockedDraft): { title: string; note: string; day: string } {
+  return { title: `Draft ${draft.name}`, note: draft.note ?? "", day: draft.locked === undefined ? "" : `Locked ${dayWords(draft.locked)}` };
 }
 
 /** Which way an arrow key goes on the map. */

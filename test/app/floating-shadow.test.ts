@@ -30,6 +30,7 @@ describe("the shadow on floating surfaces", () => {
     ["editor.css", ".workspace-bar__pill"],
     ["editor.css", ".pills > .pill"],
     ["panels.css", ".panel"],
+    ["drafts.css", ".locked-draft"],
   ])("%s gives %s the shared shadow", (file, selector) => {
     expect(rule(file, selector)).toContain("box-shadow: var(--shadow-float)");
   });

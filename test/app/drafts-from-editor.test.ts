@@ -1,8 +1,8 @@
 /**
  * Drafts from the Editor (ADR-0002, ADR-0018, amended 2026-11-26): File ▸ Lock
  * this Draft… and File ▸ Draft Tree…, a locked draft read on the paper with its
- * card beside it, Return to live, Branch from here, and moving between open
- * drafts without losing a word.
+ * pill beside the workspace bar, Return to live, Branch from here, and moving
+ * between open drafts without losing a word.
  *
  * The real shell and Editor, wired as `main.ts` wires them, over an invented
  * screenplay in a temporary folder.
@@ -120,7 +120,12 @@ const confirmLabel = (): string =>
 const carry = () => dialog()!.querySelector<HTMLButtonElement>("#lock-carry")!;
 const carried = (): boolean => carry().getAttribute("aria-checked") === "true";
 const kindField = () => dialog()!.querySelector<HTMLButtonElement>("#lock-kind");
-const noteBox = () => dialog()!.querySelector<HTMLInputElement>("#lock-note")!;
+const noteBox = () => dialog()!.querySelector<HTMLTextAreaElement>("#lock-note")!;
+/** The dialog's one line, the name it locks as: "Lock as 1.1?". */
+const lockTitle = (): string => dialog()!.querySelector(".project-dialog__line--lead")!.textContent!;
+/** Every line of words above the fields. */
+const lockLines = (): string[] => [...dialog()!.querySelectorAll(".project-dialog__message > *")].map((line) => line.textContent!);
+const noteCount = (): string => dialog()!.querySelector(".lock-draft__count")!.textContent!;
 
 async function openLock(into: HTMLElement): Promise<void> {
   fileItem(into, "Lock this Draft…")!.click();
@@ -225,14 +230,59 @@ describe("the File menu", () => {
 });
 
 describe("Lock this Draft…", () => {
-  it("first locks as Draft 1, saying so on the button, and asks nothing else", async () => {
+  it("first locks as 1, asking only Lock as 1?, saying so on the button, and asks nothing else", async () => {
     const into = await editing();
     await openLock(into);
-    expect(confirmLabel()).toBe("Lock as Draft 1");
-    expect(dialog()!.textContent).toContain("as Draft 1.");
+    // One line, the name it locks as, and no paragraph about what locking does.
+    expect(lockLines()).toEqual(["Lock as 1?"]);
+    expect(dialog()!.textContent).not.toMatch(/never changes|kept, as it is now|stays open/);
+    expect(confirmLabel()).toBe("Lock as 1");
     expect(kindField()).toBeNull();
+    expect(dialog()!.textContent).not.toContain("Draft or Revision");
     expect(carried()).toBe(true);
     expect(noteBox().maxLength).toBe(120);
+  });
+
+  it("gives the note a box for all 120 characters, a dim used/max in its corner, and a quiet cap", async () => {
+    const into = await editing();
+    await openLock(into);
+    const note = noteBox();
+    expect(note.tagName).toBe("TEXTAREA");
+    expect(note.rows).toBe(4);
+    expect(noteCount()).toBe("0/120");
+    // The count is inside the note's own box, after it.
+    expect(dialog()!.querySelector(".lock-draft__count")!.parentElement).toBe(note.parentElement);
+    const typeInto = (words: string): void => {
+      note.value = words;
+      note.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    typeInto("First pass.");
+    expect(noteCount()).toBe("11/120");
+    // A line break pasted in is a space: the note is one line.
+    typeInto("First pass,\nfor Sam.");
+    expect(note.value).toBe("First pass, for Sam.");
+    expect(noteCount()).toBe("20/120");
+    // The cap is the field's own: typing and pasting stop at NOTE_MAX, nothing said.
+    expect(note.maxLength).toBe(120);
+    typeInto("W".repeat(120));
+    expect(noteCount()).toBe("120/120");
+    expect(dialog()!.querySelector(".new-project__problem")!.textContent).toBe("");
+    await confirm();
+    expect(parseDraftIndex(read(DRAFTS_INDEX)).records.get("1")?.note).toBe("W".repeat(120));
+  });
+
+  it("sizes the note's box in tokens to four lines and a line for the count, never scrolling (ADR-0030)", () => {
+    const style = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "app", "src", "style");
+    const tokens = readFileSync(join(style, "tokens.css"), "utf8");
+    const sheet = readFileSync(join(style, "drafts.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const rule = (selector: string): string => new RegExp(`${selector.replace(/[.]/g, "\\.")}\\s*\\{([^}]*)\\}`).exec(sheet)?.[1] ?? "";
+    expect(tokens).toMatch(/--size-lock-note: calc\(var\(--leading-lock-note\) \* 5 \+ var\(--space-tight\) \* 2 \+ var\(--rule-thin\) \* 2\);/);
+    expect(rule(".lock-draft .lock-draft__note")).toMatch(/height: var\(--size-lock-note\);/);
+    expect(rule(".lock-draft .lock-draft__note")).toMatch(/line-height: var\(--leading-lock-note\);/);
+    expect(rule(".lock-draft__count")).toMatch(/color: var\(--colour-faint\);/);
+    expect(rule(".lock-draft__count")).toMatch(/font-size: var\(--size-caption\);/);
+    // No numbers of its own, and no min(), max() or clamp() inside a calc().
+    for (const body of [rule(".lock-draft .lock-draft__note"), rule(".lock-draft__count")]) expect(body).not.toMatch(/\d+px|min\(|max\(|clamp\(/);
   });
 
   it("locks the words on screen, saved first, with the note, and the writer goes on in the open draft", async () => {
@@ -258,24 +308,28 @@ describe("Lock this Draft…", () => {
     expect(read("drafts/1.fountain")).not.toContain("More.");
   });
 
-  it("then asks Revision or New Draft, the name on the button following, and Carry comments forward its default", async () => {
+  it("then asks Draft or Revision, the line and the button following, and Carry comments forward its default", async () => {
     const into = await editing();
     await lockAs(into, "first");
     await openLock(into);
-    expect(kindField()!.textContent).toContain("Revision · Draft 1.1");
-    expect(confirmLabel()).toBe("Lock as Draft 1.1");
+    expect(dialog()!.querySelector('label[for="lock-kind"]')!.textContent).toBe("Draft or Revision");
+    expect([...dialog()!.querySelectorAll('[role="option"]')].map((option) => option.textContent)).toEqual(["Revision · 1.1", "Draft · 2"]);
+    expect(kindField()!.textContent).toContain("Revision · 1.1");
+    expect(lockLines()).toEqual(["Lock as 1.1?"]);
+    expect(confirmLabel()).toBe("Lock as 1.1");
     expect(carried()).toBe(true);
 
-    choose("New Draft · Draft 2");
-    expect(confirmLabel()).toBe("Lock as Draft 2");
-    expect(dialog()!.textContent).toContain("as Draft 2.");
+    choose("Draft · 2");
+    expect(lockTitle()).toBe("Lock as 2?");
+    expect(confirmLabel()).toBe("Lock as 2");
     expect(carried()).toBe(false);
     // The writer's either way.
     carry().click();
     expect(carried()).toBe(true);
 
-    choose("Revision · Draft 1.1");
-    expect(confirmLabel()).toBe("Lock as Draft 1.1");
+    choose("Revision · 1.1");
+    expect(lockTitle()).toBe("Lock as 1.1?");
+    expect(confirmLabel()).toBe("Lock as 1.1");
     expect(carried()).toBe(true);
     carry().click();
     expect(carried()).toBe(false);
@@ -287,7 +341,8 @@ describe("Lock this Draft…", () => {
     const into = await editing();
     await openLock(into);
     // .99 is still a revision to choose.
-    expect(kindField()!.textContent).toContain("Revision · Draft 1.99");
+    expect(kindField()!.textContent).toContain("Revision · 1.99");
+    expect(lockTitle()).toBe("Lock as 1.99?");
     await confirm();
     expect(existsSync(at("drafts/1.99.fountain"))).toBe(true);
 
@@ -295,8 +350,8 @@ describe("Lock this Draft…", () => {
     expect(kindField()).toBeNull();
     expect(dialog()!.querySelectorAll('[role="option"]')).toHaveLength(0);
     expect(dialog()!.textContent).not.toContain("Revision");
-    expect(confirmLabel()).toBe("Lock as Draft 2");
-    expect(dialog()!.textContent).toContain("as Draft 2.");
+    expect(lockLines()).toEqual(["Lock as 2?"]);
+    expect(confirmLabel()).toBe("Lock as 2");
     expect(carried()).toBe(false);
     // Still the writer's to flip.
     carry().click();
@@ -316,18 +371,19 @@ describe("Lock this Draft…", () => {
     const into = await editing();
     await openLock(into);
     expect([...dialog()!.querySelectorAll('[role="option"]')].map((option) => option.textContent)).toEqual([
-      "Revision · Draft 2a.1",
-      "New Draft · Draft 2b",
+      "Revision · 2a.1",
+      "Draft · 2b",
     ]);
-    choose("New Draft · Draft 2b");
-    expect(confirmLabel()).toBe("Lock as Draft 2b");
+    choose("Draft · 2b");
+    expect(lockTitle()).toBe("Lock as 2b?");
+    expect(confirmLabel()).toBe("Lock as 2b");
     await confirm();
     expect(existsSync(at("drafts/2b.fountain"))).toBe(true);
     expect(read(DRAFTS_INDEX)).toMatch(/## 2b\n\nFollows: 2a\nLocked: /);
     await openLock(into);
-    expect(kindField()!.textContent).toContain("Revision · Draft 2b.1");
-    choose("New Draft · Draft 2c");
-    expect(confirmLabel()).toBe("Lock as Draft 2c");
+    expect(kindField()!.textContent).toContain("Revision · 2b.1");
+    choose("Draft · 2c");
+    expect(confirmLabel()).toBe("Lock as 2c");
   });
 
   it("unticked, takes the comments out of the open draft only: the locked copy keeps them", async () => {
@@ -554,7 +610,7 @@ describe("the Draft Tree", () => {
     press("Enter");
     await newPaper(live);
     await vi.waitFor(() => expect(dialog()).toBeNull());
-    expect(lockedCard(into)!.querySelector(".locked-draft__title")!.textContent).toBe("Locked · Draft 2");
+    expect(lockedCard(into)!.querySelector(".locked-draft__name")!.textContent).toBe("Draft 2");
   });
 
   it("keeps You are here on the open draft written in while a locked draft is read", async () => {
@@ -616,7 +672,7 @@ describe("the Draft Tree", () => {
     expect(steps[2]).toBeGreaterThan(3);
   });
 
-  it("opens a locked draft read-only on the paper, from Enter on its node, with a card beside it and no bar", async () => {
+  it("opens a locked draft read-only on the paper, from Enter on its node, with a pill beside the workspace bar", async () => {
     const into = await editing();
     await lockAs(into, "first", { note: "First pass." });
     type("Later.");
@@ -633,12 +689,22 @@ describe("the Draft Tree", () => {
     expect(text()).not.toContain("Later.");
     expect(locked.editable).toBe(false);
     expect(locked.dom.getAttribute("contenteditable")).toBe("false");
-    const card = lockedCard(into)!;
-    expect(card.closest(".desk__column--right")).not.toBeNull();
-    expect(card.querySelector(".locked-draft__title")!.textContent).toBe("Locked · Draft 1");
-    expect(card.textContent).toContain("First pass.");
-    expect([...card.querySelectorAll("button")].map((button) => button.textContent)).toEqual(["Return to live", "Branch from here"]);
+    const pill = lockedCard(into)!;
+    // Not in the right-hand column, or any panel: beside the tabs, in the workspace bar.
+    expect(pill.closest(".desk__column--right, .panel, .desk")).toBeNull();
+    expect(pill.parentElement!.classList).toContain("workspace-bar__beside");
+    expect(pill.parentElement!.previousElementSibling!.classList).toContain("workspace-bar__pill");
+    expect(into.querySelectorAll(".locked-draft")).toHaveLength(1);
+    // Lock · Draft 1 · Return to live · Branch from here, and nothing more on the pill itself.
+    expect(pill.firstElementChild!.querySelector("svg")!.innerHTML).toBe(createElement(Lock).innerHTML);
+    const words = [...pill.children].filter((part) => !part.classList.contains("locked-draft__card")).map((part) => part.textContent);
+    expect(words).toEqual(["Draft 1", "·", "Return to live", "·", "Branch from here"]);
+    expect([...pill.querySelectorAll("button")].map((button) => button.textContent)).toEqual(["Return to live", "Branch from here"]);
     expect(into.querySelector(".locked-draft-bar, header.locked")).toBeNull();
+    expect(pill.querySelector("[title]")).toBeNull();
+    // The note and the day are on its card, not on the pill.
+    const hover = pill.querySelector<HTMLElement>(".locked-draft__card")!;
+    expect(hover.hidden).toBe(true);
   });
 
   it("moves to another open draft, saving the words in the one before", async () => {
@@ -672,7 +738,7 @@ describe("the Draft Tree", () => {
     await openTree(into);
     [...dialog()!.querySelectorAll("button")].find((button) => button.textContent!.includes("Lock this Draft…"))!.click();
     await vi.waitFor(() => expect(dialog()?.getAttribute("aria-label")).toBe("Lock this Draft"));
-    expect(confirmLabel()).toBe("Lock as Draft 1");
+    expect(confirmLabel()).toBe("Lock as 1");
   });
 });
 
@@ -684,6 +750,109 @@ describe("a locked draft on the paper", () => {
     nodeCalled("Draft 1, locked").click();
     await newPaper(before);
   }
+
+  it("shows the name, the note and the day only on a card under the lock and the name, on hover or from the keys", async () => {
+    const into = await editing();
+    await lockAs(into, "first", { note: "First pass, for Sam." });
+    const before = view();
+    await openTree(into);
+    nodeCalled("Draft 1, locked").click();
+    await newPaper(before);
+    const pill = lockedCard(into)!;
+    const identity = pill.querySelector<HTMLElement>(".locked-draft__identity")!;
+    const hover = pill.querySelector<HTMLElement>(".locked-draft__card")!;
+    const lines = (): string[] => (hover.hidden ? [] : [...hover.children].map((line) => line.textContent!));
+    const day = parseDraftIndex(read(DRAFTS_INDEX)).records.get("1")!.locked!;
+    const dayShown = new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+    // Not on the pill itself.
+    expect(pill.textContent!.replace(hover.textContent!, "")).not.toMatch(/First pass|Locked/);
+
+    identity.dispatchEvent(new MouseEvent("mouseenter"));
+    expect(lines()).toEqual(["Draft 1", "First pass, for Sam.", `Locked ${dayShown}`]);
+    // The Draft Tree's three steps of lightness, and nothing of comments or branches.
+    expect([...hover.children].map((line) => line.className)).toEqual(["draft-tree__card-title", "draft-tree__card-note", "draft-tree__card-day"]);
+    expect(hover.textContent).not.toMatch(/Branched from|Comments|Return|Branch from here/);
+    identity.dispatchEvent(new MouseEvent("mouseleave"));
+    expect(hover.hidden).toBe(true);
+    // A press on a button is not the identity side: no card.
+    pill.querySelector<HTMLButtonElement>(".locked-draft__action")!.dispatchEvent(new MouseEvent("mouseenter"));
+    expect(hover.hidden).toBe(true);
+
+    // From the keys: the lock and the name are a stop of their own, before the two buttons.
+    expect(identity.tabIndex).toBe(0);
+    const stops = [...pill.querySelectorAll<HTMLElement>("[tabindex='0'], button")];
+    expect(stops.map((stop) => stop.textContent)).toEqual(["Draft 1", "Return to live", "Branch from here"]);
+    identity.focus();
+    expect(lines()[0]).toBe("Draft 1");
+    expect(identity.getAttribute("aria-describedby")).toBe(hover.id);
+    identity.blur();
+    expect(hover.hidden).toBe(true);
+  });
+
+  it("keeps an empty note an empty line on the card, with no words put in its place", async () => {
+    const into = await editing();
+    await reading(into);
+    const pill = lockedCard(into)!;
+    pill.querySelector(".locked-draft__identity")!.dispatchEvent(new MouseEvent("mouseenter"));
+    const lines = [...pill.querySelector(".locked-draft__card")!.children].map((line) => line.textContent);
+    expect(lines).toHaveLength(3);
+    expect(lines[0]).toBe("Draft 1");
+    expect(lines[1]).toBe("");
+    expect(lines[2]).toMatch(/^Locked \w{3} \d{1,2}, \d{4}$/);
+  });
+
+  it("drops to a row of its own under the bar when the window has no room beside it, and goes back when it has", async () => {
+    // jsdom lays nothing out: say how wide the pill is and how much room the bar leaves it.
+    let room = 100;
+    const widths = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains("locked-draft") ? 300 : 0;
+    });
+    const rooms = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains("workspace-bar__beside") ? room : 0;
+    });
+    try {
+      const into = await editing();
+      await reading(into);
+      const strip = into.querySelector(".workspace-bar")!;
+      expect(strip.classList).toContain("workspace-bar--stacked");
+      // Room again: beside the tabs.
+      room = 400;
+      let before = view();
+      cardButton(into, "Return to live").click();
+      await newPaper(before);
+      expect(into.querySelector(".workspace-bar__beside")!.hasAttribute("hidden")).toBe(true);
+      before = view();
+      await openTree(into);
+      nodeCalled("Draft 1, locked").click();
+      await newPaper(before);
+      expect(strip.classList).not.toContain("workspace-bar--stacked");
+    } finally {
+      widths.mockRestore();
+      rooms.mockRestore();
+    }
+  });
+
+  it("is the workspace bar's shape, the panels' gap from it, in tokens (ADR-0030)", () => {
+    const style = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "app", "src", "style");
+    const strip = (name: string): string => readFileSync(join(style, name), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const rule = (file: string, selector: string): string =>
+      [...strip(file).matchAll(new RegExp(`(?:^|\\})\\s*${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\{([^}]*)\\}`, "gm"))].map((match) => match[1]).join("\n");
+    const bar = rule("editor.css", ".workspace-bar__pill");
+    const pill = rule("drafts.css", ".locked-draft");
+    for (const shape of ["height: var(--size-pill)", "padding: 0 var(--space-roomy)", "background: var(--colour-raised)", "border: var(--rule-thin) solid var(--colour-border-strong)", "border-radius: var(--radius-float)", "box-shadow: var(--shadow-float)"]) {
+      expect(bar).toContain(shape);
+      expect(pill).toContain(shape);
+    }
+    // Beside the tabs by the gap between the paper and a panel, and the same gap above it when it drops a row.
+    expect(rule("editor.css", ".workspace-bar")).toContain("column-gap: var(--space-panel-gap)");
+    expect(rule("editor.css", ".workspace-bar")).toContain("row-gap: var(--space-panel-gap)");
+    expect(rule("editor.css", ".workspace-bar__beside")).toContain("grid-column: 3");
+    expect(rule("editor.css", ".workspace-bar--stacked .workspace-bar__beside")).toContain("grid-row: 2");
+    // The card is the Draft Tree's.
+    expect(rule("drafts.css", ".locked-draft__card")).toContain("background: var(--colour-overlay)");
+    expect(rule("drafts.css", ".locked-draft__card")).toContain("max-width: var(--measure-draft-card)");
+    for (const body of [pill, rule("drafts.css", ".locked-draft__card"), rule("editor.css", ".workspace-bar")]) expect(body).not.toMatch(/\d+px|calc\([^;]*(min|max|clamp)\(/);
+  });
 
   it("takes no typing, no paste, no command: nothing edits it and nothing branches", async () => {
     const into = await editing();
