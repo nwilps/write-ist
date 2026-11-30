@@ -11,7 +11,7 @@
 import { fountainCopyOf } from "../screenplay/fountain-copy.ts";
 import type { ScreenplayDocument } from "../screenplay/document.ts";
 import type { Project } from "./bundle.ts";
-import { draftFileAt } from "./drafts.ts";
+import { draftFileAt, DRAFTS_INDEX_REFUSAL, isDraftsIndexAt } from "./drafts.ts";
 import type { Filesystem } from "./filesystem.ts";
 
 /** The name offered in the save dialog: the project's own, with `.fountain`. */
@@ -25,7 +25,8 @@ export function suggestedCopyName(project: Project): string {
  *
  * Refuses the project's own drafts (`draftFileAt`): a "copy" over an open
  * draft would be a save that dropped the writer's comments (ADR-0020), and a
- * locked draft is never written again (ADR-0002).
+ * locked draft is never written again (ADR-0002). Refuses the project's
+ * `drafts.md` too, which holds the drafts' names and notes.
  */
 export async function saveFountainCopy(
   filesystem: Filesystem,
@@ -43,5 +44,6 @@ export async function saveFountainCopy(
   if (draft?.kind === "locked") {
     throw new Error(`That is Draft ${draft.name}, which is locked and never written over. Choose another place.`);
   }
+  if (isDraftsIndexAt(project, destination)) throw new Error(`${DRAFTS_INDEX_REFUSAL} Choose another place.`);
   await filesystem.writeFile(destination, fountainCopyOf(document));
 }

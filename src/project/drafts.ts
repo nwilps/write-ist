@@ -196,6 +196,19 @@ export function draftFileAt(project: Project, path: string): DraftFile | undefin
   return parseDraftName(name) === undefined ? undefined : { kind: "locked", name };
 }
 
+/**
+ * Whether `path` is the project's own `drafts.md`, there yet or not. Not a
+ * draft (`draftFileAt` says `undefined` for it), but an export over it would
+ * cost the writer their lock dates and notes, so an export refuses it as it
+ * refuses a draft (Noah, on #168). Compared as `draftFileAt` compares.
+ */
+export function isDraftsIndexAt(project: Project, path: string): boolean {
+  return path === `${project.path.replace(/\/+$/, "")}/${DRAFTS_INDEX}`;
+}
+
+/** What an export says when it is pointed at the project's `drafts.md`, before "Choose another place". */
+export const DRAFTS_INDEX_REFUSAL = `That is ${DRAFTS_INDEX}, where this project keeps its drafts' names and notes.`;
+
 // --- The index ---------------------------------------------------------------------
 
 /** What `drafts.md` says about one locked draft. */

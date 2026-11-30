@@ -18,7 +18,7 @@ import type { ScreenplayDocument } from "../screenplay/document.ts";
 import { DEFAULT_FORMATTING, type Formatting } from "../screenplay/formatting.ts";
 import { renderPdf, type CourierPrimeFaces } from "../pdf/render.ts";
 import type { Project } from "./bundle.ts";
-import { draftFileAt } from "./drafts.ts";
+import { draftFileAt, DRAFTS_INDEX_REFUSAL, isDraftsIndexAt } from "./drafts.ts";
 import type { Filesystem } from "./filesystem.ts";
 
 /** The name offered in the save dialog: the project's own, with `.pdf`. */
@@ -33,7 +33,7 @@ export function suggestedPdfName(project: Project): string {
  * while the writer is choosing where the file goes. Headings and transitions
  * print regular unless `emphasis` asks for bold — this export's choice, never
  * the project's (`formatting.ts`). Never over one of the project's own drafts
- * (`draftFileAt`, ADR-0002).
+ * (`draftFileAt`, ADR-0002), nor over its `drafts.md`.
  */
 export async function exportPdf(
   filesystem: Filesystem,
@@ -52,6 +52,7 @@ export async function exportPdf(
   if (draft?.kind === "locked") {
     throw new Error(`That is Draft ${draft.name}, which is locked and never written over. Choose another place for the PDF.`);
   }
+  if (isDraftsIndexAt(project, destination)) throw new Error(`${DRAFTS_INDEX_REFUSAL} Choose another place for the PDF.`);
   const all = pdfPagesOf(document, formatting, emphasis);
   const problem = range === undefined ? undefined : pageRangeProblem(range, all.pages.length);
   if (problem !== undefined) throw new Error(problem);

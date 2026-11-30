@@ -583,6 +583,25 @@ describe("exportScript", () => {
     }
   });
 
+  it("refuses the project's drafts.md, in either format, asking for another place (Noah, on #168)", async () => {
+    const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+    const font = new Uint8Array(readFileSync(join(root, "app", "public", "fonts", "CourierPrime-Regular.ttf")));
+    const faces = async () => ({ regular: font, bold: font, italic: font, boldItalic: font });
+    for (const format of writable) {
+      const writeFile = vi.fn();
+      await expect(
+        exportScript(format, {
+          filesystem: { writeFile } as never,
+          project,
+          places: places("/p/drafts.md"),
+          document: () => parse(source),
+          faces,
+        }),
+      ).rejects.toThrow(/^That is drafts\.md, where this project keeps its drafts' names and notes\. Choose another place/);
+      expect(writeFile).not.toHaveBeenCalled();
+    }
+  });
+
   it("lists Final Draft with no writer: it asks nowhere, reads nothing and writes nothing", async () => {
     const fdx = EXPORT_FORMATS.find((format) => format.id === "fdx")!;
     expect(fdx).toMatchObject({ label: "Final Draft (.fdx)", writable: false, pageRange: false });
