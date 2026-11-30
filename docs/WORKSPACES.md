@@ -1,36 +1,216 @@
 # Making a workspace
 
-A **workspace** is one of the full screens a writer switches between with the bar at the top:
-the Editor, Notes, Plan. This page is for someone making a new one. It is short on purpose.
+A guide for anyone building a new workspace in Write-ist, including someone who does not write
+code for a living. It starts in plain words, walks through making a small one, and keeps the
+full reference underneath for when you need it.
 
-The idea: **Write-ist already does the hard parts** — saving safely, remembering where the writer
-was, spellcheck, the pills at the bottom, keyboard shortcuts, settings, menus, "are you sure?"
-dialogs. A workspace does not build any of those again. It is handed a **toolbox** when it opens,
-and each of those things is one call on it.
+The rules behind it are [ADR-0045](adr/0045-every-workspace-is-given-one-versioned-toolbox.md)
+(the toolbox, and its 2026-11-30 amendment: one place store) and
+[ADR-0005](adr/0005-surfaces-are-engines-formats-are-manifests.md) (surfaces, formats and
+workspaces). Where this guide and the code disagree, the code is right and this guide is a bug.
 
-The rules behind this are in [ADR-0045](adr/0045-every-workspace-is-given-one-versioned-toolbox.md).
+**Contents**
 
-## The three steps
+1. [What a workspace is](#1-what-a-workspace-is)
+2. [A walkthrough: a toy workspace from the template](#2-a-walkthrough-a-toy-workspace-from-the-template)
+3. [The toolbox, call by call](#3-the-toolbox-call-by-call)
+4. [Where the line is](#4-where-the-line-is)
+5. [Planned — not built yet](#5-planned--not-built-yet)
 
-1. **Copy the template.** Copy `app/src/workspaces/_template/` to `app/src/workspaces/<your-id>/`.
-   It is a small working workspace with a comment on every toolbox call.
-2. **Fill in the manifest** — the few lines that say what your workspace is (below).
-3. **Add it to the list.** One line in `app/src/workspaces/registry.ts`. That is the only file
-   outside your folder you touch.
+---
 
-Your workspace then has a tab, an Alt key, a row in the Hotkeys list, a switch in Edit Project
-Details and in New Project Defaults (so a writer can turn it off), and its settings drawn in the
-right places — without anyone editing those screens.
+## 1. What a workspace is
 
-**One rule:** import from `app/src/toolbox/index.ts` and nothing else of the application's. If you
-find you need something the toolbox does not have, that is a question for the toolbox (add a call
-there), not a reason to reach around it. A test (`test/app/toolbox.test.ts`) checks.
+A **workspace** is one of the full screens a writer switches between with the bar at the top of
+the window. Today there are three:
 
-If your workspace has a file format of its own (Plan's cards, say), put the code that reads and
-writes it in `src/<your-id>/`, where it can be tested without a window. That code takes the
-toolbox's `files` rather than the disk (see `src/notes/notes-folder.ts`).
+- **The Editor** — where the screenplay is written, on the paper. It is always on.
+- **Notes** — plain-text notes in tabs, one `.md` file each in the project's `notes/` folder.
+- **Plan** — cards on a grid, kept in the project's `plan.md`.
 
-## The manifest
+Only one is on screen at a time. The others stay open out of sight, so when the writer comes
+back their place, selection and undo history are where they left them.
+
+### The big idea: the toolbox
+
+Write-ist already does the hard, boring, easy-to-get-wrong parts: saving safely, noticing when
+another program changed a file, remembering where the writer was, spellcheck, the small pills
+along the bottom, keyboard shortcuts, settings, its own menus, and "are you sure?" dialogs.
+
+A workspace does **not** build any of those again. When it opens, it is handed one object, the
+**toolbox**, and each of those jobs is a call on it. Saving a file is `toolbox.files.open(…)`.
+Remembering the scroll position is `toolbox.memory.keep(…)`. A confirm is
+`toolbox.dialogs.confirm(…)`. The toolbox is the workspace's only door into the rest of the
+application.
+
+### What a workspace can do today
+
+- Keep its work in **its own files** in the project folder — the ones it names in its manifest,
+  and no others — with safe saves, autosave and the save pill done for it.
+- Remember **where the writer was** (a scroll, a caret, which tabs were open), kept in the
+  application's own data, never in the project.
+- Use the **same spellcheck dictionary** as the Editor.
+- Say what the **pills** at the bottom say (a count, a goal), and put a pill of its own beside the
+  workspace bar.
+- Add **keyboard shortcuts**, which then appear in View ▸ Hotkeys under its name.
+- Open Write-ist's **own menus** and **confirm dialogs**, in its own words.
+- Declare **settings switches**, which the application draws for it in Settings, Edit Project
+  Details and New Project Defaults.
+- Read and edit the **project's details** (name, type, target page count).
+- Get a **tab, an Alt key, and an on/off switch** per project, without anyone touching those
+  screens.
+
+### What a workspace can't do today
+
+- **Reach past the toolbox.** It imports `app/src/toolbox/index.ts` and nothing else of the
+  application's. A test holds Notes, Plan and the template to that.
+- **Touch files it did not declare** — not the manuscript, not another workspace's files. The
+  toolbox refuses before the disk is asked.
+- **Be installed by a writer.** A workspace is a folder in this repository, added to a list in
+  code and built with the application. There is no loading from elsewhere, no install button, no
+  signing and no permission sandbox yet (see [Planned](#5-planned--not-built-yet)).
+- **Be a new surface.** A workspace sits beside the Editor; it does not replace the screenplay
+  engine the Editor runs on.
+
+---
+
+## 2. A walkthrough: a toy workspace from the template
+
+We'll make **Snacks**: a toy workspace that keeps a list of snacks in a file called `snacks.md`.
+It is a toy — not a feature anyone has asked for — chosen because it needs nothing but the
+template already does. It uses an invented project; nothing here needs a real screenplay or the
+test corpus.
+
+This walkthrough was tried for real before it was written down: with these steps the type check
+passes and the toolbox tests pass.
+
+### Step 1 — Copy the template
+
+Copy the folder `app/src/workspaces/_template/` to `app/src/workspaces/snacks/`. Inside the
+copy:
+
+- rename `template.ts` to `snacks.ts`;
+- delete the copied `README.md` (it describes the template, not your workspace).
+
+The template is a small, working workspace: a box of text kept in one file, saved by itself, its
+scroll remembered, its length in the counts pill, a shortcut and a right-click menu of its own, and
+a confirm before it is emptied. Every toolbox call in it has a comment saying what it does.
+
+### Step 2 — Fill in the manifest
+
+The **manifest** is the few lines at the top of `snacks.ts` that say what your workspace is. Change
+the template's values to yours:
+
+```ts
+import { Cookie, Eraser } from "lucide";           // was FileText: pick any Lucide icon (ADR-0035)
+// …
+const FILE = "snacks.md";                          // was "scratch.md"
+
+export const snacksWorkspace: WorkspaceManifest = { // was templateWorkspace
+  id: "snacks",       // lower case, never shown, never changed afterwards
+  name: "Snacks",     // what the tab says
+  key: "7",           // Alt+7 opens it. 1, 2 and 3 are the Editor, Notes and Plan
+  icon: Cookie,
+  files: [FILE],      // what in the project folder is yours; a name ending "/" is a folder
+  mount,
+};
+```
+
+Then, if you like, change the words the writer sees: the `noun` given to `files.open` ("your
+snacks"), the counts pill (`` `${text.length} characters` ``), the menu item and the confirm's
+wording. Those are all in the same file, each beside a comment.
+
+**The `id` matters.** Your settings and the writer's places are kept under it. Changing it later
+loses them, so pick it once.
+
+### Step 3 — Add it to the list
+
+Open `app/src/workspaces/registry.ts`. Import your manifest and add it to the end of `WORKSPACES`:
+
+```ts
+import { snacksWorkspace } from "./snacks/snacks.ts";
+
+export const WORKSPACES: readonly WorkspaceManifest[] = [editorWorkspace, notesWorkspace, planWorkspace, snacksWorkspace];
+```
+
+That is the only line of the application outside your folder that changes. From it, your workspace
+gets a tab with its icon, Alt+7, a row in the Hotkeys lists, an on/off switch in Edit Project
+Details and in New Project Defaults, and (if you declare any) its settings drawn in the right
+places.
+
+### Step 4 — Check it
+
+1. **Ask the toolbox test to watch your folder.** `test/app/toolbox.test.ts` checks that a
+   workspace imports nothing but the toolbox and uses only the grouped calls — but only for the
+   folders it names. Add yours to its list:
+
+   ```ts
+   ...["notes", "plan", "_template", "snacks"].flatMap(…)
+   ```
+
+2. **Run `npm run typecheck` and `npm test`.** Expect some failures that are not bugs in your
+   workspace: a few tests name the three workspaces there are today, and a fourth changes the
+   answer. In the walkthrough these were nine tests in three files —
+   `test/app/workspace-bar.test.ts` (the tabs, Alt+1 to Alt+3, stepping between tabs, which files
+   are declared), `test/app/notes-and-plan.test.ts` (turning Notes or Plan off and on), and
+   `test/app/keyboard-shortcuts-dialog.test.ts` (the Hotkeys dialog fitting one page, which now
+   has one more row). Updating them is part of adding a workspace; say in the pull request which
+   ones you changed and why. **Never change an expected value just to make it pass** — if a
+   number moved and you cannot say why, one of the two is a bug.
+
+3. **Open the app** (`npm run app`), open a project, and press Alt+7.
+
+### Step 5 — Make it yours
+
+Now change what `mount` draws. Keep these habits from the template:
+
+- **Read before you write.** Read the file with `toolbox.files.read`, then `open` it. If it will
+  not read, `report` it and stop: a file that would not read is never written over.
+- **Say "changed" when the writer types** (`file.changed()`); the toolbox saves after a pause.
+- **Say "moved" when the writer moves** (`toolbox.memory.moved(…)`), and `keep` on the way out.
+- **Clean up in `unmount`:** the last save, the last place, every listener you added. See
+  [Mounting and cleanup](#mounting-and-cleanup).
+- **Style with tokens.** A stylesheet sits beside your file (`snacks.css`, imported at the top of
+  `snacks.ts`), and every colour, size and space in it is a token from
+  `app/src/style/tokens.css` (ADR-0030). `notes.css` is a good one to read.
+- **Your own file format goes in `src/snacks/`**, if you have one, where a test can reach it
+  without a window. It takes the toolbox's `files`, not the disk (see `src/notes/notes-folder.ts`
+  and `src/plan/`).
+
+### Taking it out again
+
+Remove its line from `registry.ts` and delete its folder. Writers' `snacks.md` files are left
+exactly where they are: nothing in Write-ist deletes a workspace's files when it goes.
+
+---
+
+## 3. The toolbox, call by call
+
+This is the contract. A call that is not listed here is not part of it. Notes
+(`app/src/workspaces/notes/notes.ts`) and the template are the worked examples; the types live in
+`app/src/shell/workspace.ts` and the toolbox is built, one per workspace, in
+`app/src/shell/toolbox.ts`.
+
+### What you import — `app/src/toolbox/index.ts`
+
+The one module a workspace imports from the application. It holds:
+
+- **The contract:** `TOOLBOX_VERSION`, `Toolbox`, `WorkspaceManifest`, `MountedWorkspace`,
+  `WorkspaceHotkey`, `WorkspaceSetting`, `GoalPill`, `SaveState`, `DetailsRequest`,
+  `SettingsRequest`.
+- **What the calls take and answer:** `FileWork`, `OpenFile`, `FolderEntry`, `WorkspaceFiles`,
+  `FileSaveState`, `WorkspaceFileRead`, `WorkspacePlace`, `ProjectDetails`, `Project`,
+  `PlainSpellEngine`, `WordAt`, `ConfirmSpec`, `ContextMenu`, `ContextMenuSpec`, `MenuItem`,
+  `MenuAside`, `MenuDivider`, `MenuEntry`.
+- **The small pieces every screen is drawn with:**
+  - `element(tag, properties, …children)` — make an element, as every screen does;
+  - `chordMatches(chord, event)`, `chordHint(chord)`, `isCapturedKey(event)` — whether a key press
+    is a chord, how a chord is written beside a menu item, and whether a text field has the keys;
+  - `message(error)` — an error's own words, for the end of a sentence about the writer's file.
+
+Icons come from `lucide` directly (ADR-0035).
+
+### The manifest — `WorkspaceManifest`
 
 ```ts
 export const notesWorkspace: WorkspaceManifest = {
@@ -45,63 +225,133 @@ export const notesWorkspace: WorkspaceManifest = {
 
 Optional:
 
-- `alwaysOn: true` — shown in every project and never switched off (only the Editor is).
+- `alwaysOn: true` — shown in every project and never switched off. Only the Editor is.
 - `showsProjectName: false` — hide the project's name pill at the bottom left while yours is on
   screen, if you need the room (Plan does).
 - `showsPaperFade: false` — don't draw the paper's fades at the window's top and bottom edges
-  while yours is on screen. They are for the Editor's paper; a workspace with no paper under them
-  turns them off (Notes and Plan do).
-- `settings: [...]` — switches of your own (see **Settings** below).
+  while yours is on screen. They are for the Editor's paper; Notes and Plan turn them off.
+- `settings: [...]` — switches of your own (see [Settings](#settings--toolboxsettings)).
 
-`mount(into, toolbox)` draws into `into` and answers a few things the application asks of it:
-`unmount` (save, and answer `false` if the save failed so nothing is lost), and optionally `hide`,
-`show`, `focus` and `relocate`. The template shows all of them.
+Turning a workspace off for a project hides its tab and takes it down (saving first, as closing
+does). Its declared files are **never touched**: turning it on again finds them as they were.
 
-## Every toolbox call
+### Mounting and cleanup
 
-Notes is the worked example throughout (`app/src/workspaces/notes/notes.ts`).
+```ts
+function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace { … }
+```
+
+`mount(into, toolbox)` is called **once**, the first time the writer chooses your tab. Draw into
+`into`; everything you may use is in `toolbox`. Answer an object that says how the application
+can talk to you:
+
+| Answer       | Required | When it is called, and what to do |
+| ------------ | -------- | --------------------------------- |
+| `unmount()`  | yes      | The project is closing, or the writer turned you off. Do the last save, keep the place, and take away what you added. Answer `true` once your work is on disk; answer **`false` if the save failed** — you then stay up, with the trouble said, so the writer's words are never thrown away. |
+| `hide()`     | no       | The writer chose another tab. You stay mounted, out of sight. Save what is waiting, keep the place, stop answering keys. |
+| `show()`     | no       | Back on screen after `hide`. Take the keys again. |
+| `focus()`    | no       | Give the keys back, when one of the application's menus closes. |
+| `relocate(move)` | no   | The project is being renamed, which moves its folder. Run `move` at a moment you are not writing, and go on writing where it went. An open file does this for you: `file.relocate(move)`. Any workspace that writes files should have it. |
+
+**Cleanup.** When you come down, the toolbox puts away what it can on its own: **your hotkeys are
+removed**, and **a place still waiting to be kept is dropped** (call `toolbox.memory.stop()`
+anyway, to say so). The rest is yours to undo in `unmount`:
+
+- every `when…` call answers a function that stops listening — call it (the template calls
+  `stopDetails()`);
+- every event listener you added yourself — `removeEventListener` it;
+- any timer of your own — clear it.
+
+The order the template uses: `await file.leave()` (and answer `false` if it failed), then
+`await keepPlace()`, then `toolbox.memory.stop()`, then remove listeners, then answer `true`.
+
+### Who you are — `version`, `workspace`, `project`
+
+```ts
+toolbox.version;               // 1 (TOOLBOX_VERSION)
+toolbox.workspace.id;          // "snacks" — your manifest's id
+toolbox.workspace.name;        // "Snacks" — handy as a menu's label
+toolbox.project.marker.name;   // which project is open
+```
+
+`project` is the project **as it is now**: a rename moves the folder while you stay up, so read it
+when you need it rather than keeping a copy.
 
 ### Files — `toolbox.files`
 
 Only the files and folders your manifest declares. Paths are inside the project's folder:
-`"notes/Ideas.md"`. Anything else is refused before the disk is touched.
+`"notes/Ideas.md"`. A path not declared — or not directly inside a declared folder — is refused
+before the disk is touched.
 
 ```ts
-const read = await toolbox.files.read("notes/Ideas.md");      // absent is "", unreadable rejects
-const file = toolbox.files.open("notes/Ideas.md", { noun: "your notes", text: () => text, reload: (found) => (text = found) }, read);
-file.changed();                                              // the writer typed: it saves itself after a pause
-await file.leave();                                          // the last save; false if it failed
-const entries = await toolbox.files.list("notes");           // what is in a declared folder
-await toolbox.files.create("notes/Untitled.md");             // only where nothing is
+toolbox.files.declared;                                      // your manifest's files, as declared
+toolbox.files.allows("notes/Ideas.md");                      // true: may I touch this path?
+await toolbox.files.exists("notes/Ideas.md");
+const read = await toolbox.files.read("notes/Ideas.md");     // read.text; an absent file reads as ""; unreadable rejects
+const file = toolbox.files.open("notes/Ideas.md", {
+  noun: "your notes",                                        // in the writer's words, for trouble
+  text: () => text,                                          // asked for at each save
+  reload: (found) => { text = found; },                      // changed by another program while nothing was typed here
+}, read);
+const entries = await toolbox.files.list("notes");           // [{ name, isFolder }, …]; an absent folder is empty
+await toolbox.files.makeFolder("notes");                     // a declared folder, if it is not there
+await toolbox.files.create("notes/Untitled.md");             // only where nothing is (optional text second)
 await toolbox.files.move("notes/Untitled.md", "notes/Ideas.md"); // never over another file
-await file.moveTo("notes/Ferry.md");                         // rename an open file between saves
-await toolbox.files.remove("notes/Ideas.md");                // for good — ask first (Dialogs)
+await toolbox.files.remove("notes/Ideas.md");                // one file in a declared folder, for good — ask first
 ```
 
-`open` brings everything with it: the safe save (nothing half-written), autosave after a pause, on
-switching away and on leaving, quiet handling of a file changed by another program (a copy is kept
-beside it), and the save pill at the bottom right. A file that would not read is never written over.
+**An open file** (`OpenFile`) is where the saving lives:
+
+```ts
+file.changed();                    // the writer changed it: unsaved, and saved after a pause
+file.unsaved();                    // true while there is something not yet on disk
+await file.save();                 // save now; never rejects — trouble is reported, work stays unsaved
+await file.leave();                // the last save, on leaving: true if it landed
+await file.settled();              // wait for a save under way to finish; starts none
+await file.moveTo("notes/Ferry.md"); // rename between saves, and go on saving there
+file.relocate(move);               // a project rename, run between saves
+file.file();                       // its path now
+file.discard();                    // stop saving for good: the file is about to be deleted
+```
+
+`open` brings everything with it: the safe save (written whole or not at all), autosave after a
+pause, on switching away and on leaving, quiet handling of a file changed by another program (a
+copy is kept beside it), and the save pill at the bottom right. **A file that would not read is
+never written over.** Line endings and a byte-order mark the file had are put back as they were.
 
 ### Place memory — `toolbox.memory`
 
-Where the writer was — a caret, a scroll, which tabs were open. Kept in the application's own
-data, never in the project.
+Where the writer was — a caret, a scroll, which tabs were open — so leaving and coming back puts
+them there. Kept in `workspace-places.txt` in the application's own data, under the project's id
+and your workspace's id, **never in the project** (ADR-0009, ADR-0012). It is the **one place
+store** for every workspace, the Editor's caret included (ADR-0045, amended 2026-11-30).
 
 ```ts
-const place = await toolbox.memory.recall();                  // or recall("Ideas") for one item
-toolbox.memory.openedAt(place);                               // where it opened: not moving from it writes nothing
-toolbox.memory.moved(() => ({ scroll: pad.scrollTop }));      // as the writer moves: kept once they rest (5 s)
-await toolbox.memory.keep({ scroll: pad.scrollTop });         // on hide and unmount: now, and only if it moved
-toolbox.memory.stop();                                        // coming down: drop a rest still waiting
+const place = await toolbox.memory.recall();                 // or recall("Ideas") for one item; never rejects
+toolbox.memory.openedAt(place);                              // where it opened: not moving from it writes nothing
+toolbox.memory.moved(() => ({ scroll: pad.scrollTop }));     // as the writer moves: kept once they rest (5 s)
+await toolbox.memory.keep({ scroll: pad.scrollTop });        // on hide and unmount: now, and only if it moved
+toolbox.memory.stop();                                       // coming down: drop a rest still waiting
 await toolbox.memory.remember({ anchor: 14, head: 14, scroll: 340 }, "Ideas"); // now, whatever it is
-await toolbox.memory.forget("Ideas", "Ferry");               // an item renamed (or just forget it)
+await toolbox.memory.forget("Ideas", "Ferry");               // an item renamed (or, with no second name, forgotten)
 ```
 
-A place is a few named whole numbers and short texts. Every call takes an optional `item` last —
-a note's name, a draft's file — to keep one place for each thing in the workspace. `moved`,
-`keep` and `openedAt` are the usual way: the waiting, and writing only a place that moved, are
-the toolbox's, the same for every workspace, the Editor's caret included. `keep` never rejects.
-`remember` answers `false` if there is nowhere to keep it yet.
+- **A place** (`WorkspacePlace`) is a few named whole numbers and short texts:
+  `{ scroll: 340, active: "Ideas" }`. What they mean is yours.
+- **An item.** Every call takes an optional `item` last — a note's name, a draft's file — to keep
+  one place for each thing in the workspace, beside the workspace's own.
+- **The usual way** is `recall`, `openedAt`, `moved` and `keep`. The five-second wait and "write
+  only a place that moved" are the toolbox's, the same for every workspace, so you keep no timer
+  of your own. A later `moved` replaces the one waiting; `forget(item, newName)` carries a waiting
+  one to the new name.
+- `keep` **never rejects**: losing a place costs the writer a scroll, never a word. `remember`
+  answers `false` if there is nowhere to keep it yet, and rejects (writing nothing) if the place
+  file will not read.
+
+The file is plain text, one line per place; its format is described at the top of
+`src/project/workspace-places.ts`. The Editor's older `places.txt` is read (never written) until
+its places have been carried across, and the earlier `places` call is now only a view onto the
+same store (`src/project/places.ts`). A new workspace uses neither.
 
 ### Spellcheck — `toolbox.spelling`
 
@@ -110,23 +360,27 @@ The same dictionary the Editor uses, offline. A word added here is added everywh
 ```ts
 if (toolbox.spelling.available) {
   const wrong = await toolbox.spelling.check(text);           // [{ word, start, end }, …]
+  const unknown = await toolbox.spelling.misspelled(["nihgt", "night"]); // ["nihgt"]
   const fixes = await toolbox.spelling.suggest("nihgt");
-  await toolbox.spelling.addWord("Quimby");
+  await toolbox.spelling.addWord("Quimby");                   // true if it was new
 }
 ```
 
-Show the spellcheck pill while yours is on: `toolbox.pills.setSpellcheck(true)`.
+When `available` is false there is no dictionary, and the other calls answer nothing. Show the
+spellcheck pill while yours is on: `toolbox.pills.setSpellcheck(true)`.
 
 ### Pills — `toolbox.pills`
 
-The small pills at the foot of the desk. The application draws them; you say what they say.
+The small pills at the foot of the desk. The application draws them; you say what they say. Each
+workspace's are its own, and the ones on screen are always the on-screen workspace's.
 
 ```ts
 toolbox.pills.setStatus("w. 1,204");                         // the counts pill; "" hides it
-toolbox.pills.setGoal({ text: "312 / 500", kind: "words", state: "short" }); // or undefined
-toolbox.pills.whenGoalsAsked(() => openMyGoals());
-toolbox.pills.setSaved("unsaved");                          // only if you do not use files.open
-toolbox.pills.setBesideBar(myPill);                         // a pill of your own beside the workspace bar; undefined takes it away
+toolbox.pills.setGoal({ text: "312 / 500", kind: "words", state: "short" }); // or undefined to hide
+const stopGoals = toolbox.pills.whenGoalsAsked(() => openMyGoals()); // the counts or Goal pill was pressed
+toolbox.pills.setSaved("unsaved");                           // only if you do not use files.open
+toolbox.pills.setSpellcheck(true);                           // shown while your spellcheck is on
+toolbox.pills.setBesideBar(myPill);                          // a pill of your own beside the workspace bar; undefined removes it
 ```
 
 The pill beside the bar is yours to fill and dress; the application floats it just right of the
@@ -136,27 +390,38 @@ screen.
 ### Hotkeys — `toolbox.hotkeys`
 
 ```ts
-toolbox.hotkeys.add({ id: "tidy", label: "Tidy Cards", chord: { key: "j", mod: true }, act: tidy });
+const takeAway = toolbox.hotkeys.add({ id: "tidy", label: "Tidy Cards", chord: { key: "j", mod: true }, act: tidy });
 ```
 
-`mod` is Ctrl (Cmd on a Mac). The key is listed in View ▸ Hotkeys and Settings ▸ Hotkeys under your
-workspace's name, and works while your workspace is on screen. If someone already has that key —
-or it is a bare letter, which is just typing — it is not added and `add` answers `undefined`.
-Nothing is shown to the writer: pick another key. The standard keys every program has (Ctrl+S,
-Ctrl+Z, the clipboard) you simply answer yourself, as Notes does; they are not listed twice.
+`mod` is Ctrl (Cmd on a Mac). The key is listed in View ▸ Hotkeys and Settings ▸ Hotkeys under
+your workspace's name, and works while your workspace is on screen and no dialog is open. `add`
+answers a function that takes the key away again; it goes by itself when you come down.
+
+If someone already has that key — a tab's Alt key, Escape, the Editor's commands, the menus'
+access keys, another workspace's — or it is a bare letter (that is just typing) or Ctrl+Alt with a
+character, it is **not** added and `add` answers `undefined`. Nothing is shown to the writer: pick
+another key. The standard keys every program has (Ctrl+S, Ctrl+Z, the clipboard) you simply answer
+yourself, as Notes does; they are not listed twice.
 
 ### Menus — `toolbox.menus`
 
-Write-ist draws its own menus; the system's never appear.
+Write-ist draws its own menus; the system's never appear (ADR-0034).
 
 ```ts
-toolbox.menus.open({ label: "Notes", items: [{ label: "Delete", icon: Trash2, act: remove }], x, y, restoreFocus: () => view.focus() });
+const menu = toolbox.menus.open({
+  label: "Notes",
+  items: [{ label: "Delete", icon: Trash2, act: remove }],
+  x, y,
+  restoreFocus: () => view.focus(),
+});
 ```
 
-Items can have an icon, a key hint, a tick (`checked`), be greyed (`unavailable`), have a small
-second action at their end (`aside`, Notes' delete), and be split by `{ divider: true }`. A picker
-of your own (Plan's colour palette) calls `toolbox.menus.claim(it)` when it opens and `release`
-when it closes, so only one menu is ever open.
+Items can have an `icon`, a key `hint` (use `chordHint`), a tick (`checked: () => boolean`), be
+greyed (`unavailable`), have a small second action at their end (`aside`, as Notes' delete does),
+and be split by `{ divider: true }`. `open` answers the menu, with `close()` and `isOpen()`.
+
+A picker of your own (Plan's colour palette) calls `toolbox.menus.claim(it)` when it opens and
+`toolbox.menus.release(it)` when it closes, so only one menu is ever open.
 
 ### Dialogs — `toolbox.dialogs`
 
@@ -176,12 +441,13 @@ toolbox.dialogs.confirm({
 ```
 
 `act` answers `undefined` when done (the dialog closes) or a sentence for the writer when it could
-not be (the dialog stays, with the sentence). Never use the browser's `confirm()` or `alert()`.
+not be done (the dialog stays, showing the sentence). Never use the browser's `confirm()` or
+`alert()`.
 
 ### Settings — `toolbox.settings`
 
 Declare switches in the manifest; the application draws them, in its own style, under your
-workspace's name, and keeps them in its own settings files.
+workspace's name, and keeps them in the files it already keeps settings in.
 
 ```ts
 settings: [
@@ -191,32 +457,59 @@ settings: [
 ```
 
 ```ts
-const wrap = await toolbox.settings.read("wrap");
-toolbox.settings.whenChanged(() => redraw());
-toolbox.settings.open({ into, closed: () => focus() });      // open the whole Settings dialog
+const wrap = await toolbox.settings.read("wrap");           // kept, or its default
+const stop = toolbox.settings.whenChanged(() => redraw());
+toolbox.settings.open({ into, closed: () => focus() });     // open the whole Settings dialog
 ```
 
-Notes and Plan have no settings yet; the test-only Sketch workspace uses both kinds.
+`place: "app"` is kept in `settings.json`; `place: "project"` is kept in the project's
+`details.md` as a line like `Setting snacks.guides: yes`. Switches only, today. Notes and Plan have
+no settings yet; the test-only Sketch workspace (`test/support/sketch-workspace.ts`) uses them.
+Reading an id you did not declare rejects.
 
 ### Project details — `toolbox.details`
 
+The open project's name, type, target page count and workspaces (Edit Project Details).
+
 ```ts
-const { targetPages } = await toolbox.details.read();
-toolbox.details.whenAsked(() => toolbox.details.edit({ into, carryOut: relocate, closed: focus })); // the name pill
-toolbox.details.whenChanged((details) => grid.resize(details.targetPages));
+const { targetPages } = await toolbox.details.read();       // never rejects: unreadable reads as the defaults
+const stopAsked = toolbox.details.whenAsked(() =>           // the writer clicked the project's name pill
+  toolbox.details.edit({ into, carryOut: (move) => file.relocate(move), closed: focus }));
+const stopChanged = toolbox.details.whenChanged((details) => grid.resize(details.targetPages));
+```
+
+### The window — `toolbox.window`
+
+```ts
+const stopAway = toolbox.window.whenSwitchedAway(() => void file.save()); // the writer went to another program
+const stopBack = toolbox.window.whenSwitchedBack(() => refresh());
 ```
 
 ### Everything else
 
 ```ts
-toolbox.report("Write-ist could not read the note “Ideas”, so nothing has been changed.");  // trouble, in the writer's words
-toolbox.window.whenSwitchedAway(() => file.save());           // the writer went to another program
-toolbox.leave.toHome();                                       // close the project
-toolbox.project.marker.name;                                  // which project is open (read it when needed)
-toolbox.version;                                              // 1
+toolbox.report("Write-ist could not read the note “Ideas”, so nothing has been changed."); // trouble, in the writer's words
+toolbox.leave.toHome();                    // close the project (saving it) and go Home
+toolbox.leave.toProjects();                // …or to the list of projects
+toolbox.ledger();                          // the writer's days (ADR-0017), or undefined while launch opens it
+await toolbox.chooseCopyLocation("Paper Boats.fountain"); // a save dialog: the chosen path, or undefined
+await toolbox.choosePdfLocation("Paper Boats.pdf");       // the same, for a PDF
 ```
 
-## Things a workspace never does
+`report` puts the trouble over your workspace; don't draw pop-ups or toasts of your own. Both
+`leave` calls close the project first, and stay put if saving fails.
+
+### The earlier calls — not for new workspaces
+
+The toolbox also carries the calls the Editor had before it existed (`EarlierCalls` in
+`app/src/shell/workspace.ts`): `filesystem` (the whole disk), `places`, `workspacePlaces`, and the
+flat `setStatus`, `setGoal`, `setSaved`, `setSpellcheck`, `whenSwitchedAway`, `whenSwitchedBack`,
+`whenGoalsAsked`, `whenDetailsAsked`, `whenDetailsChanged`, `editProjectDetails` and
+`openSettings`. Each flat one is the same as a grouped call above. They are part of version 1 and
+kept, because the Editor's manuscript still needs the whole disk. **A new workspace never uses
+them**; the toolbox test fails if Notes, Plan or the template do.
+
+### Things a workspace never does
 
 - Reach past the toolbox into the rest of the application.
 - Keep the writer's work anywhere but its declared files, or the writer's place anywhere but
@@ -228,11 +521,126 @@ toolbox.version;                                              // 1
 - Put a colour, size or spacing in code or CSS that is not a token from
   `app/src/style/tokens.css` (ADR-0030).
 
-## The toolbox is a promise
+### `TOOLBOX_VERSION` — the toolbox is a promise
 
-It has a version (`toolbox.version`, 1 today). New calls are added freely. A call is never removed
-or renamed casually: that takes a new version and a dated note in ADR-0045, because a workspace
-someone else wrote will be relying on it.
+The toolbox has a version: `TOOLBOX_VERSION`, also `toolbox.version`. **It is 1.** The rule
+(ADR-0045):
 
-Not built yet, and on the way: loading a workspace from outside this repository, keeping such a
-workspace in a sandbox where it can reach only its toolbox, and a way to install and trust one.
+1. **Adding is free.** A new call, a new group, a new optional field, a new kind of setting: no
+   version change. Say so in the pull request.
+2. **Removing or renaming a call, or changing what one promises** (what it answers, when it
+   rejects, what it may touch) raises the version and needs a dated amendment to ADR-0045. Nothing
+   is removed casually: a workspace someone else wrote will be relying on it.
+3. **This guide and the template move with it.** Every call is listed here with an example, and
+   the template uses the common ones. A call that is not in this guide is not part of the
+   contract.
+
+The four `memory` calls added on 2026-11-30 (`openedAt`, `moved`, `keep`, `stop`) were additions,
+so the version stayed 1.
+
+---
+
+## 4. Where the line is
+
+A new job will keep turning up — a new kind of file, a new way of marking text, a new export. The
+question each time is: **does it belong to the toolbox, or to the surface or workspace that needs
+it?**
+
+**The test: would a second surface or workspace want it?** If yes, it is a job, and the toolbox
+owns it, so the second one gets it for free and behaves the same. If it is only about one format's
+details, it stays with that surface.
+
+### The toolbox owns the jobs
+
+These are the same whatever is being written:
+
+| Job | What the toolbox owns | Built today? |
+| --- | --- | --- |
+| **Saving** | The safe save, autosave and its moments, outside changes, the save pill, never writing over a file that will not read. | **Yes** — `toolbox.files`. The Editor still saves its manuscript through the earlier `filesystem` call. |
+| **Places** | Where the writer was; the five-second rest; writing only a place that moved; one store. | **Yes** — `toolbox.memory`, for every workspace including the Editor. |
+| **Named things** | The name lists (the character list, the location list): keeping them, what the writer added or removed by hand, autocomplete from them. | **No.** The name lists are the Editor's own today. |
+| **Comments** | How a comment behaves: anchored to a span, held once on the document, resolving keeps the words, never in a count, a page or an export. | **No.** Comments live in the document model (`src/comments.ts`) and the Editor. |
+| **The export flow** | The Export As dialog, choosing where it goes, and the safety rules — never over the project's manuscript, a draft or `drafts.md`; written whole or not at all. | **Partly.** `chooseCopyLocation` and `choosePdfLocation` are toolbox calls; the dialog and the flow are the Editor's. |
+
+### Each surface supplies its format details
+
+These are about one format, and stay with its surface:
+
+- **Comment syntax.** Fountain writes a comment as `[[c:a1 remark]]…[[/c:a1]]`; prose as
+  `<!--c:a1 remark-->…<!--/c:a1-->`. The behaviour is shared; the delimiters are the surface's.
+- **Character and location detection.** Knowing that a line in capitals is a character cue, or
+  that `INT. KITCHEN – NIGHT` names a location, is the screenplay surface's
+  (`src/screenplay/names.ts`). A prose surface would find names its own way.
+- **Its own export formats.** The screenplay's PDF and clean Fountain copy are its rows
+  (`src/project/export-formats.ts`); a prose surface would bring its own.
+- **What a place is.** The toolbox keeps a place but does not know what a caret in a screenplay
+  is: the Editor works that out (`src/screenplay/caret-place.ts`) and hands it a few numbers.
+
+The place store is the worked example of this line: the toolbox owns the waiting, the comparing and
+the file; the surface supplies what the numbers mean.
+
+---
+
+## 5. Planned — not built yet
+
+> **None of this section exists yet.** It records the direction, so that work in this area
+> heads the same way. Nothing here is a promise of a date, and nothing here should be described
+> anywhere as built.
+
+### The Editor moves fully onto the toolbox, piece by piece
+
+The Editor is the one workspace still on the earlier calls: it reaches the manuscript through
+`filesystem`, the whole disk. It moves across one job at a time, each its own change with its own
+tests — places went first (2026-11-30). When nothing uses the earlier calls, they are retired in
+one amendment to ADR-0045 and one version change.
+
+### Screenplay and prose become surfaces that are just workspaces
+
+The goal is that a surface — the screenplay engine, the prose engine — is built the way a
+workspace is built: on the toolbox, with nothing special about it in the shell. The shell already
+must not contain the word `"screenplay"` (ADR-0005); this takes the idea to its end.
+
+### Prose is built only with the toolbox, as the proof
+
+The prose surface is not in the app yet (only its file model, in `src/prose/`). When it is built,
+it uses **only** the toolbox. If it needs something the toolbox lacks, the toolbox gains a call —
+which is exactly how we find out whether the toolbox is complete.
+
+### Eventually, writers can build their own surface types
+
+The far end of the road: a writer (or someone they trust) makes a surface of their own.
+
+> **Note:** this goes against ADR-0005 as written, which says user-defined *surfaces* "are not on
+> the table and should never be". It is recorded here as direction only. Before any work on it
+> starts, ADR-0005 needs a dated amendment that decides it — this guide does not.
+
+### Lessons from Obsidian
+
+Obsidian is the nearest example of a writing app that other people extend. What to copy, and what
+not to:
+
+- **Copy: the core jobs live in the app.** Obsidian's plugins call the app for files, settings and
+  commands instead of each doing its own. That is the toolbox.
+- **Copy: a wide, official set of calls.** Generous enough that a builder never needs to reach
+  around it. A reach-around is a sign a call is missing.
+- **Copy: versioning.** A builder must know which calls they can rely on. That is
+  `TOOLBOX_VERSION` and its rule.
+- **Copy: cleanup on unload.** Everything a plugin added is taken away when it is turned off.
+  Our `unmount`, and the hotkeys and place rest the toolbox removes itself, are the start of this.
+- **Don't copy: no permissions.** An Obsidian plugin can do anything the app can. In Write-ist,
+  **each workspace will declare what it needs through Tauri capabilities** — today there is one
+  capability file for the whole window (`src-tauri/capabilities/default.json`), and a manifest's
+  `files` is the first such declaration. And **workspaces made by someone else stay off until the
+  writer opts in.**
+
+### Runtime loading, install and signing are not built
+
+Today a workspace is a folder in this repository, added to a list in code and built with the
+application. Still to come, each its own decision (ADR-0045, *Not yet*):
+
+- **Runtime loading** — reading workspaces from somewhere other than the source, at launch.
+- **A permission sandbox** — a workspace from elsewhere runs where it can reach nothing but its
+  toolbox. Today only a test stops a workspace in this repository importing past it.
+- **Install and signing** — how a writer adds one, knows who made it, and takes it out cleanly.
+
+None of these should change a call. A workspace written against version 1 should run in each.
