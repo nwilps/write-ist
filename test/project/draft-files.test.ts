@@ -1,0 +1,119 @@
+/**
+ * The project's own drafts are never an export's destination (ADR-0002: a
+ * locked draft is never written again; ADR-0020: a copy over an open draft
+ * would be a save that dropped the writer's comments).
+ *
+ * `drafts.ts` answers "is this one of the project's drafts" once, and Export
+ * As PDF and Save a Copy both ask it. Before, each refused only
+ * `manuscript.fountain`, so a destination of `drafts/1.fountain` or
+ * `manuscript 2a.fountain` was written over.
+ *
+ * Real files in a temporary folder, over an invented screenplay.
+ */
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { CourierPrimeFaces } from "../../src/pdf/render.ts";
+import { MANUSCRIPT_FILE, type Project } from "../../src/project/bundle.ts";
+import { saveFountainCopy } from "../../src/project/copy.ts";
+import { createProject } from "../../src/project/create.ts";
+import {
+  branchFrom,
+  DRAFTS_INDEX,
+  draftFileAt,
+  localDay,
+  lockDraft,
+  lockedDraftFile,
+  TRUNK,
+} from "../../src/project/drafts.ts";
+import { exportPdf } from "../../src/project/export-pdf.ts";
+import { parse } from "../../src/screenplay/parse.ts";
+import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const font = (name: string): Uint8Array =>
+  new Uint8Array(readFileSync(join(root, "app", "public", "fonts", `CourierPrime-${name}.ttf`)));
+const faces: CourierPrimeFaces = {
+  regular: font("Regular"),
+  bold: font("Bold"),
+  italic: font("Italic"),
+  boldItalic: font("BoldItalic"),
+};
+
+const SCRIPT = "INT. FERRY - NIGHT\n\nThe engines [[c:a1 louder?]]hum[[/c:a1]].\n";
+
+let temporary: { path: string; remove: () => void };
+let project: Project;
+
+beforeEach(async () => {
+  temporary = temporaryDirectory();
+  project = await createProject({ filesystem: nodeFilesystem, newProjectId: () => "id-draft-files" }, join(temporary.path, "write-ist"), {
+    title: "Night Ferry",
+    type: "Feature",
+  });
+  await nodeFilesystem.writeFile(join(project.path, MANUSCRIPT_FILE), new TextEncoder().encode(SCRIPT));
+  // Draft 1, locked, and a branch from it (1a), so the project has every kind of draft file.
+  await lockDraft(nodeFilesystem, project, {
+    open: TRUNK,
+    name: "1",
+    bytes: new TextEncoder().encode(SCRIPT),
+    note: "",
+    carried: true,
+    today: localDay(new Date()),
+  });
+  await branchFrom(nodeFilesystem, project, "1");
+});
+afterEach(() => temporary.remove());
+
+const bytesAt = (relative: string): Buffer => readFileSync(join(project.path, relative));
+
+describe("a locked draft under drafts/", () => {
+  it("is not written over by Export As PDF", async () => {
+    const locked = join(project.path, lockedDraftFile("1"));
+    const before = bytesAt(lockedDraftFile("1"));
+
+    await expect(exportPdf(nodeFilesystem, project, parse(SCRIPT), faces, locked)).rejects.toThrow(/Draft 1/);
+
+    expect(bytesAt(lockedDraftFile("1")).equals(before)).toBe(true);
+  });
+
+  it("is not written over by Save a Copy", async () => {
+    const locked = join(project.path, lockedDraftFile("1"));
+    const before = bytesAt(lockedDraftFile("1"));
+
+    await expect(saveFountainCopy(nodeFilesystem, project, parse(SCRIPT), locked)).rejects.toThrow(/Draft 1/);
+
+    expect(bytesAt(lockedDraftFile("1")).equals(before)).toBe(true);
+  });
+});
+
+describe("an open draft on a branch", () => {
+  it("is refused as the manuscript is, by both", async () => {
+    const branch = "manuscript 1a.fountain";
+    const before = bytesAt(branch);
+
+    await expect(exportPdf(nodeFilesystem, project, parse(SCRIPT), faces, join(project.path, branch))).rejects.toThrow(/own manuscript/);
+    await expect(saveFountainCopy(nodeFilesystem, project, parse(SCRIPT), join(project.path, branch))).rejects.toThrow(/own manuscript/);
+
+    expect(bytesAt(branch).equals(before)).toBe(true);
+  });
+});
+
+describe("which files are the project's drafts (drafts.ts)", () => {
+  it("are the open drafts and the locked ones, and nothing else in or out of the project", () => {
+    const at = (relative: string) => draftFileAt(project, join(project.path, relative));
+    expect(at(MANUSCRIPT_FILE)).toEqual({ kind: "open", line: "" });
+    expect(at("manuscript 1a.fountain")).toEqual({ kind: "open", line: "1a" });
+    expect(at("drafts/1.fountain")).toEqual({ kind: "locked", name: "1" });
+    expect(at("drafts/1.1.fountain")).toEqual({ kind: "locked", name: "1.1" });
+    // Not a draft's: the index, a dated copy kept beside the manuscript, a workspace's file, a stray in drafts/.
+    expect(at(DRAFTS_INDEX)).toBeUndefined();
+    expect(at("manuscript changed elsewhere 2026-11-30 10.00.00.fountain")).toBeUndefined();
+    expect(at("plan.md")).toBeUndefined();
+    expect(at("drafts/read me.txt")).toBeUndefined();
+    // Outside the project, even under the same name.
+    expect(draftFileAt(project, join(temporary.path, MANUSCRIPT_FILE))).toBeUndefined();
+    expect(draftFileAt(project, join(`${project.path} 2`, MANUSCRIPT_FILE))).toBeUndefined();
+  });
+});

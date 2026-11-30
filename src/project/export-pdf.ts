@@ -17,8 +17,9 @@ import {
 import type { ScreenplayDocument } from "../screenplay/document.ts";
 import { DEFAULT_FORMATTING, type Formatting } from "../screenplay/formatting.ts";
 import { renderPdf, type CourierPrimeFaces } from "../pdf/render.ts";
-import { MANUSCRIPT_FILE, type Project } from "./bundle.ts";
-import { join, type Filesystem } from "./filesystem.ts";
+import type { Project } from "./bundle.ts";
+import { draftFileAt } from "./drafts.ts";
+import type { Filesystem } from "./filesystem.ts";
 
 /** The name offered in the save dialog: the project's own, with `.pdf`. */
 export function suggestedPdfName(project: Project): string {
@@ -31,7 +32,8 @@ export function suggestedPdfName(project: Project): string {
  * is checked against the pages being printed now, since the script can change
  * while the writer is choosing where the file goes. Headings and transitions
  * print regular unless `emphasis` asks for bold — this export's choice, never
- * the project's (`formatting.ts`).
+ * the project's (`formatting.ts`). Never over one of the project's own drafts
+ * (`draftFileAt`, ADR-0002).
  */
 export async function exportPdf(
   filesystem: Filesystem,
@@ -43,8 +45,12 @@ export async function exportPdf(
   formatting: Formatting = DEFAULT_FORMATTING,
   emphasis: PdfEmphasis = PLAIN_EMPHASIS,
 ): Promise<void> {
-  if (destination === join(project.path, MANUSCRIPT_FILE)) {
+  const draft = draftFileAt(project, destination);
+  if (draft?.kind === "open") {
     throw new Error("That is the project's own manuscript. Choose another place for the PDF.");
+  }
+  if (draft?.kind === "locked") {
+    throw new Error(`That is Draft ${draft.name}, which is locked and never written over. Choose another place for the PDF.`);
   }
   const all = pdfPagesOf(document, formatting, emphasis);
   const problem = range === undefined ? undefined : pageRangeProblem(range, all.pages.length);

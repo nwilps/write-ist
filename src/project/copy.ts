@@ -10,8 +10,9 @@
  */
 import { fountainCopyOf } from "../screenplay/fountain-copy.ts";
 import type { ScreenplayDocument } from "../screenplay/document.ts";
-import { MANUSCRIPT_FILE, type Project } from "./bundle.ts";
-import { join, type Filesystem } from "./filesystem.ts";
+import type { Project } from "./bundle.ts";
+import { draftFileAt } from "./drafts.ts";
+import type { Filesystem } from "./filesystem.ts";
 
 /** The name offered in the save dialog: the project's own, with `.fountain`. */
 export function suggestedCopyName(project: Project): string {
@@ -22,8 +23,9 @@ export function suggestedCopyName(project: Project): string {
 /**
  * Write the copy to `destination`, wherever the writer chose.
  *
- * Refuses the project's own manuscript: a "copy" over the file it is a copy
- * of would be a save that dropped the writer's comments (ADR-0020).
+ * Refuses the project's own drafts (`draftFileAt`): a "copy" over an open
+ * draft would be a save that dropped the writer's comments (ADR-0020), and a
+ * locked draft is never written again (ADR-0002).
  */
 export async function saveFountainCopy(
   filesystem: Filesystem,
@@ -31,11 +33,15 @@ export async function saveFountainCopy(
   document: ScreenplayDocument,
   destination: string,
 ): Promise<void> {
-  if (destination === join(project.path, MANUSCRIPT_FILE)) {
+  const draft = draftFileAt(project, destination);
+  if (draft?.kind === "open") {
     throw new Error(
       "That is the project's own manuscript. A copy there would leave out your comments " +
         "and cut material. Choose another place.",
     );
+  }
+  if (draft?.kind === "locked") {
+    throw new Error(`That is Draft ${draft.name}, which is locked and never written over. Choose another place.`);
   }
   await filesystem.writeFile(destination, fountainCopyOf(document));
 }
