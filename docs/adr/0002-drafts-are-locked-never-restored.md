@@ -269,3 +269,19 @@ paper could not take them. Noah's decisions:
 - **The lock and the name on the pill open the Draft Tree**: a click, or Enter or Space while the
   keys are on them. Their card still comes up on hover and focus. *Return to live* and *Branch
   from here* do only what they say, and turn gold (`--colour-accent`) under the pointer.
+
+## Amended 2026-11-30: one rule for a move that fails, and nothing exports over a draft
+
+Recorded with the architecture review's draft desk (`src/project/draft-desk.ts`). Not a new
+choice of Noah's: the conservative reading of what is above, made consistent.
+
+- **A move that fails leaves the writer where they were, and the project opens there next time.**
+  Moving to another open draft already did this. Branching from a locked draft did not: when the
+  new branch would not open, `drafts.md` still said the branch, so the project reopened in a draft
+  the writer never reached. It now says the open draft that waited, as moving does. The branch
+  made is kept, in the Draft Tree; nothing the writer has is deleted.
+- **A locked draft is never written over by an export either.** Export As (PDF and Fountain)
+  refused only `manuscript.fountain`, so a PDF or a copy saved as `drafts/1.fountain` replaced a
+  locked draft, and one saved as `manuscript 2a.fountain` replaced a branch's open draft.
+  `drafts.ts` now says once which files are the project's drafts (`draftFileAt`), and both
+  refuse every one of them.

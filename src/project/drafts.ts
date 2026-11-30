@@ -169,6 +169,33 @@ export function lockedDraftFile(name: string): string {
 /** The trunk's open draft: `manuscript.fountain`. */
 export const TRUNK: OpenDraft = { line: "", file: MANUSCRIPT_FILE };
 
+/** One of a project's drafts, as a file in its folder says: an open one, or a locked one. */
+export type DraftFile = { readonly kind: "open"; readonly line: string } | { readonly kind: "locked"; readonly name: string };
+
+/**
+ * **The one rule for which files are the project's drafts**: whether `path`
+ * is one, and which. An open draft — the trunk's `manuscript.fountain`, or a
+ * branch's `manuscript 2a.fountain` — or a locked one, `drafts/1.1.fountain`.
+ * `undefined` for anything else, in the project or out of it: `drafts.md`, a
+ * dated copy kept beside the manuscript, a workspace's file.
+ *
+ * Anything that writes a file the writer chose asks this first, so nothing but
+ * the save routine ever writes an open draft, and nothing at all writes a
+ * locked one (ADR-0002). Paths are compared as written, as the project's own
+ * are made (`join`).
+ */
+export function draftFileAt(project: Project, path: string): DraftFile | undefined {
+  const inside = `${project.path.replace(/\/+$/, "")}/`;
+  if (!path.startsWith(inside)) return undefined;
+  const file = path.slice(inside.length);
+  const line = lineOfOpenDraft(file);
+  if (line !== undefined) return { kind: "open", line };
+  const folder = `${DRAFTS_FOLDER}/`;
+  if (!file.startsWith(folder) || !file.endsWith(EXTENSION)) return undefined;
+  const name = file.slice(folder.length, -EXTENSION.length);
+  return parseDraftName(name) === undefined ? undefined : { kind: "locked", name };
+}
+
 // --- The index ---------------------------------------------------------------------
 
 /** What `drafts.md` says about one locked draft. */

@@ -382,6 +382,20 @@ saving, leaving and changes to the name lists. The Editor draws what it says. No
 in `src/project/save.ts`, which is only the save routine's memory of the disk and sits inside it.
 _Avoid_: controller, store
 
+**Draft desk**:
+What decides which draft is on the paper — an open draft written in, or a locked one read with the
+open one waiting — and every move between them: reading a locked draft, moving to another open
+draft, branching, locking. It has no window; the Editor is its paper. A move that fails leaves the
+writer where they were, and the project opens there next time.
+_Avoid_: draft manager, draft switcher, draft controller
+
+**Safe save**:
+The one routine every file the writer writes in is saved by — the open draft and each workspace's
+own files alike: read the file first, load a change made elsewhere or keep both, then replace the
+file whole, never over one it could not read (ADR-0008, ADR-0028, ADR-0031). Each kind of file
+says only what it holds.
+_Avoid_: save engine, writer, persistence, second save routine
+
 **Workspace bar**:
 The floating bar at the top of the screen listing the workspaces a project shows, in order.
 A format sets the default selection; the writer can add or remove any workspace the app

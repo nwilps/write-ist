@@ -106,3 +106,15 @@ file is saved atomically on its own, as ADR-0025 already requires.
   touches it. Rejected: it reverses ADR-0016, which kept relocation deliberately, and it would not
   work — other tools can open the default folder just as easily, and the default folder may already
   be synced. Relocation stays, behind a deliberate barrier; see ADR-0016.
+
+## Amended 2026-11-30: one safe save for every file
+
+*"There is a single routine"* now covers every file the writer writes in, not only the
+manuscript. A workspace's own file (`plan.md`, `notes/*.md`, through the toolbox's `files.open`,
+ADR-0045) had been given a second copy of the routine on 2026-11-22, and the two had begun to
+drift. Both are now the **safe save** (`src/project/safe-save.ts`): read first, load a change made
+elsewhere or keep both, write atomically, within the disk limit, one save at a time; autosave,
+the save pill and the last save on leaving sit over it. Each kind of file says only what it
+holds — how its work becomes bytes, how bytes found become its work, and whether no file is a
+blank page (a plan) or trouble (a manuscript). The words each says to the writer are its own, and
+unchanged. A new kind of file is a new description, never a new routine.

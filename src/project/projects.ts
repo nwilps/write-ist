@@ -11,7 +11,8 @@
  * scope for slice 1.
  */
 import { basename, join, type Filesystem } from "./filesystem.ts";
-import { MANUSCRIPT_FILE, MARKER_FILE, type Project } from "./bundle.ts";
+import { MARKER_FILE, type Project } from "./bundle.ts";
+import { TRUNK } from "./drafts.ts";
 import { parseMarker, type ProjectMarker } from "./marker.ts";
 
 // Lenient, and the only lenient decode in the application: nothing downstream
@@ -73,8 +74,10 @@ export async function listProjects(
       continue;
     }
     // The manuscript is what the writer writes, so its time is when the
-    // project was last edited; a rename touches only the marker.
-    const edited = await filesystem.modifiedAt(join(path, MANUSCRIPT_FILE));
+    // project was last edited; a rename touches only the marker. Which file
+    // that is, is `drafts.ts`'s to say: the trunk's open draft. (A branch's
+    // edits do not count yet; that would change the order, and is Noah's call.)
+    const edited = await filesystem.modifiedAt(join(path, TRUNK.file));
     projects.push({ project: { path, marker }, edited: edited?.getTime() });
   }
 
