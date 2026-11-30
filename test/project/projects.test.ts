@@ -108,6 +108,32 @@ describe("listing the default location", () => {
     expect(found.map((project) => project.marker.name)).toEqual(["bravo", "charlie", "Alpha"]);
   });
 
+  it("counts an edit on a branch as an edit: the newest open draft says when a project was last edited (Noah, on #168)", async () => {
+    const at = (path: string, file: string, when: string): void => utimesSync(join(path, file), new Date(when), new Date(when));
+    // Alpha's trunk is old, but its branch 1a was written today; Bravo's trunk is newer than that trunk, older than that branch.
+    const alpha = folder("Alpha", {
+      [MARKER_FILE]: markerFor("Alpha", "id-1"),
+      [MANUSCRIPT_FILE]: "A room.\n",
+      "manuscript 1a.fountain": "A room, again.\n",
+    });
+    at(alpha, MANUSCRIPT_FILE, "2026-03-01T10:00:00Z");
+    at(alpha, "manuscript 1a.fountain", "2026-11-30T09:00:00Z");
+    const bravo = folder("Bravo", { [MARKER_FILE]: markerFor("Bravo", "id-2"), [MANUSCRIPT_FILE]: "A room.\n" });
+    at(bravo, MANUSCRIPT_FILE, "2026-11-16T09:30:00Z");
+    // Charlie's only newer file is not an open draft: a dated copy kept beside the manuscript, and its drafts.md.
+    const charlie = folder("Charlie", {
+      [MARKER_FILE]: markerFor("Charlie", "id-3"),
+      [MANUSCRIPT_FILE]: "A room.\n",
+      "manuscript changed elsewhere 2026-11-30 10.00.00.fountain": "A room.\n",
+      "drafts.md": "# Drafts\n",
+    });
+    at(charlie, MANUSCRIPT_FILE, "2026-07-04T18:00:00Z");
+    at(charlie, "manuscript changed elsewhere 2026-11-30 10.00.00.fountain", "2026-11-30T10:00:00Z");
+    at(charlie, "drafts.md", "2026-11-30T10:00:00Z");
+
+    expect((await listed()).map((project) => project.marker.name)).toEqual(["Alpha", "Bravo", "Charlie"]);
+  });
+
   it("orders projects edited at the same moment by name without case", async () => {
     const when = new Date("2026-11-01T12:00:00Z");
     for (const [name, id] of [["charlie", "id-3"], ["Alpha", "id-1"], ["bravo", "id-2"]] as const) {
