@@ -89,12 +89,19 @@ data, never in the project.
 
 ```ts
 const place = await toolbox.memory.recall();                  // or recall("Ideas") for one item
-await toolbox.memory.remember({ anchor: 14, head: 14, scroll: 340 }, "Ideas");
+toolbox.memory.openedAt(place);                               // where it opened: not moving from it writes nothing
+toolbox.memory.moved(() => ({ scroll: pad.scrollTop }));      // as the writer moves: kept once they rest (5 s)
+await toolbox.memory.keep({ scroll: pad.scrollTop });         // on hide and unmount: now, and only if it moved
+toolbox.memory.stop();                                        // coming down: drop a rest still waiting
+await toolbox.memory.remember({ anchor: 14, head: 14, scroll: 340 }, "Ideas"); // now, whatever it is
 await toolbox.memory.forget("Ideas", "Ferry");               // an item renamed (or just forget it)
 ```
 
-A place is a few named whole numbers and short texts. `remember` answers `false` if there is
-nowhere to keep it yet.
+A place is a few named whole numbers and short texts. Every call takes an optional `item` last —
+a note's name, a draft's file — to keep one place for each thing in the workspace. `moved`,
+`keep` and `openedAt` are the usual way: the waiting, and writing only a place that moved, are
+the toolbox's, the same for every workspace, the Editor's caret included. `keep` never rejects.
+`remember` answers `false` if there is nowhere to keep it yet.
 
 ### Spellcheck — `toolbox.spelling`
 

@@ -72,11 +72,10 @@ import {
   type MountedWorkspace,
   type Toolbox,
   type WorkspaceManifest,
+  type WorkspacePlace,
 } from "../../toolbox/index.ts";
 import "./plan.css";
 
-/** How long the view rests before its place is kept. Leaving keeps it too. */
-const PLACE_REST_MS = 5_000;
 /** Two presses this close together on one square or card are a double-click. */
 const DOUBLE_MS = 400;
 
@@ -167,25 +166,14 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
   let pendingAcross: number | undefined;
 
   // --- Where the writer was: how far along the grid, and the outline. ---
-  let placeRest: ReturnType<typeof setTimeout> | undefined;
-  let placeKept: string | undefined;
+  // The toolbox waits for the writer to rest, and writes only a place that moved.
   let across = 0;
-  const keepPlace = async (): Promise<void> => {
-    clearTimeout(placeRest);
-    placeRest = undefined;
-    const now = { across: Math.round(across), ...(outline === undefined ? {} : { cell: outline.cell, lane: outline.lane }) };
-    const key = JSON.stringify(now);
-    if (session === undefined || key === placeKept) return;
-    try {
-      if (await toolbox.memory.remember(now)) placeKept = key;
-    } catch {
-      // Only where the view was: Plan opens at the start next time.
-    }
-  };
-  const restPlace = (): void => {
-    clearTimeout(placeRest);
-    placeRest = setTimeout(() => void keepPlace(), PLACE_REST_MS);
-  };
+  const placeNow = (): WorkspacePlace | undefined =>
+    session === undefined
+      ? undefined
+      : { across: Math.round(across), ...(outline === undefined ? {} : { cell: outline.cell, lane: outline.lane }) };
+  const keepPlace = (): Promise<void> => toolbox.memory.keep(placeNow());
+  const restPlace = (): void => toolbox.memory.moved(placeNow);
   board.addEventListener("scroll", () => {
     if (hidden) return;
     across = board.scrollLeft;
@@ -887,7 +875,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
       draw();
       const at = place?.["across"];
       if (typeof at === "number") {
-        placeKept = JSON.stringify(place);
+        toolbox.memory.openedAt(place);
         across = at;
         if (hidden) pendingAcross = at;
         else board.scrollLeft = at;
@@ -903,7 +891,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
 
   const takeDown = (): void => {
     gone = true;
-    clearTimeout(placeRest);
+    toolbox.memory.stop();
     window.removeEventListener("keydown", keys, true);
     desk.removeEventListener("contextmenu", quietMenu);
     for (const panel of panels.values()) panel.closePalette();

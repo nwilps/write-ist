@@ -18,7 +18,7 @@ import { mountShell, type MountedShell } from "../../app/src/shell/shell.ts";
 import { MANUSCRIPT_FILE, type Project } from "../../src/project/bundle.ts";
 import { createProject } from "../../src/project/create.ts";
 import { DRAFTS_INDEX, parseDraftIndex } from "../../src/project/drafts.ts";
-import { openPlaces, PLACES_FILE, type Places } from "../../src/project/places.ts";
+import { EARLIER_PLACES_FILE, openWorkspacePlaces, WORKSPACE_PLACES_FILE, type WorkspacePlaces } from "../../src/project/workspace-places.ts";
 import { caretPlaceOf, selectionAtPlace } from "../../src/screenplay/caret-place.ts";
 import { shownComments } from "../../src/screenplay/comment-editing.ts";
 import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
@@ -92,7 +92,7 @@ const text = (): string => view().state.doc.textContent;
 /** Type at the end of the script, in MAYA's speech, where nothing is capitalised. */
 const type = (words: string): void => view().dispatch(view().state.tr.insertText(` ${words}`, view().state.doc.content.size - 1));
 
-async function editing({ places }: { places?: Places } = {}): Promise<HTMLElement> {
+async function editing({ places }: { places?: WorkspacePlaces } = {}): Promise<HTMLElement> {
   const into = document.createElement("div");
   document.body.append(into);
   const quiet = (): (() => void) => () => {};
@@ -105,7 +105,8 @@ async function editing({ places }: { places?: Places } = {}): Promise<HTMLElemen
     whenSwitchedAway: quiet,
     whenSwitchedBack: quiet,
     ledger: () => undefined,
-    places: () => places,
+    places: () => undefined,
+    workspacePlaces: () => places,
     spellEngine: fakeEngine(),
     chooseCopyLocation: async () => undefined,
     openSettings: () => {},
@@ -930,12 +931,13 @@ describe("a locked draft on the paper", () => {
 });
 
 describe("the caret when a draft goes on the paper (amended 2026-11-29)", () => {
-  let places: Places;
+  // The one place store (ADR-0045, amended 2026-11-30): the Editor's caret is its item for each draft's file.
+  let places: WorkspacePlaces;
   beforeEach(() => {
-    places = openPlaces(nodeFilesystem, join(temporary.path, "app data"));
+    places = openWorkspacePlaces(nodeFilesystem, join(temporary.path, "app data"));
   });
   const placesFile = (): string => {
-    const path = join(temporary.path, "app data", PLACES_FILE);
+    const path = join(temporary.path, "app data", WORKSPACE_PLACES_FILE);
     return existsSync(path) ? readFileSync(path, "utf8") : "";
   };
   const caretNow = () => caretPlaceOf(view().state.doc, view().state.selection.head);
@@ -990,16 +992,22 @@ describe("the caret when a draft goes on the paper (amended 2026-11-29)", () => 
     expect(caretNow()).toEqual({ element: 3, offset: 2, elements: 4 });
     expect(document.activeElement).toBe(view().dom);
 
-    // One line each in app data: the trunk's in the shape written before drafts, the locked draft's naming its file.
+    // One line each in app data, the Editor's, each draft named by its file: the trunk's and the locked draft's.
     await returnToLive(into);
-    expect(placesFile().split("\n").filter(Boolean).sort()).toEqual(["id-ferry\t1\t5\t4", "id-ferry\t3\t2\t4\tdrafts/1.fountain"]);
-    // Nothing of it in the bundle.
-    expect(existsSync(at(PLACES_FILE))).toBe(false);
+    expect(placesFile().split("\n").filter(Boolean).sort()).toEqual([
+      'id-ferry\teditor\t"drafts/1.fountain"\telement=3\toffset=2\telements=4',
+      'id-ferry\teditor\t"manuscript.fountain"\telement=1\toffset=5\telements=4',
+    ]);
+    // Nothing of it in the bundle, and no second store beside it.
+    expect(existsSync(at(WORKSPACE_PLACES_FILE))).toBe(false);
+    expect(existsSync(at(EARLIER_PLACES_FILE))).toBe(false);
+    expect(existsSync(join(temporary.path, "app data", EARLIER_PLACES_FILE))).toBe(false);
   });
 
-  it("reads a places file from before drafts as the trunk's place, and never copies it into a locked draft", async () => {
+  it("reads the older places file, from before drafts, as the trunk's place, and never copies it into a locked draft", async () => {
     mkdirSync(join(temporary.path, "app data"), { recursive: true });
-    writeFileSync(join(temporary.path, "app data", PLACES_FILE), "id-other\t0\t2\t9\nid-ferry\t3\t1\t4\n");
+    const earlier = join(temporary.path, "app data", EARLIER_PLACES_FILE);
+    writeFileSync(earlier, "id-other\t0\t2\t9\nid-ferry\t3\t1\t4\n");
     const into = await editing({ places });
     await vi.waitFor(() => expect(caretNow()).toEqual({ element: 3, offset: 1, elements: 4 }));
     await lockAs(into, "first");
@@ -1007,8 +1015,10 @@ describe("the caret when a draft goes on the paper (amended 2026-11-29)", () => 
     expect(caretNow()).toEqual({ element: 0, offset: 0, elements: 4 });
     await returnToLive(into);
     expect(caretNow()).toEqual({ element: 3, offset: 1, elements: 4 });
-    // The other project's line is left as it was.
-    expect(placesFile()).toContain("id-other\t0\t2\t9\n");
+    // The older file is left as it was; the other project's place is still the other project's.
+    expect(readFileSync(earlier, "utf8")).toBe("id-other\t0\t2\t9\nid-ferry\t3\t1\t4\n");
+    expect(await places.recall("id-other", "editor", "manuscript.fountain")).toEqual({ element: 0, offset: 2, elements: 9 });
+    expect(await places.recall("id-ferry", "editor", "drafts/1.fountain")).toBeUndefined();
   });
 
   it("Branch from here lands the keys on the paper, at the start of the new draft", async () => {

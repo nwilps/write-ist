@@ -29,6 +29,7 @@ import { caretPlaceOf, type CaretPlace } from "../../src/screenplay/caret-place.
 import { readFixtureBytes } from "../support/files.ts";
 import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
 import { fakeEngine } from "../support/spell-engine.ts";
+import { forgetfulPlaces } from "../support/memory.ts";
 
 const paper = vi.hoisted(() => ({ view: undefined as unknown }));
 vi.mock("prosemirror-view", async (actual) => {
@@ -99,7 +100,8 @@ async function editing(place?: CaretPlace) {
     whenSwitchedAway: quiet,
     whenSwitchedBack: quiet,
     ledger: () => undefined,
-    places: () => ({ recall: async () => place, remember: async () => {} }) as never,
+    places: () => undefined,
+    workspacePlaces: () => forgetfulPlaces(place === undefined ? undefined : { ...place }),
     chooseCopyLocation: async () => undefined,
     choosePdfLocation: async () => undefined,
     openSettings: () => {},

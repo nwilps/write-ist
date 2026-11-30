@@ -550,7 +550,8 @@ Tree…** draws the trunk, revisions, branches and every open draft as a map of 
 amended 2026-11-29: name and mark on the node, the rest on a card on hover or focus) — several may be open at once,
 the trunk's in `manuscript.fountain` and each branch's in `manuscript 2a.fountain` — and moves
 between them, saving first. A locked draft opens on the paper read-only, with the caret on the paper
-(amended 2026-11-29: each draft keeps its own caret in `places.txt`, the start of its first line
+(amended 2026-11-29: each draft keeps its own caret — since 2026-11-30 in the one place store,
+`workspace-places.txt`, through `toolbox.memory` (ADR-0045, amended) — the start of its first line
 when it has none; no ring on File), and a pill just right of
 the workspace bar (Return to live, Branch from here, gold on hover; its day and note on a card on
 hover; a click, Enter or Space on its name opens the Draft Tree) rather

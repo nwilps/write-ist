@@ -14,6 +14,7 @@ import type { WorkspaceContext } from "../../app/src/shell/workspace.ts";
 import { readFixtureBytes } from "../support/files.ts";
 import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
 import { fakeEngine } from "../support/spell-engine.ts";
+import { forgetfulMemory } from "../support/memory.ts";
 
 // The Rust dictionary is not here; the fake stands in for it.
 vi.mock("../../app/src/spell-tauri.ts", () => ({ tauriSpellEngine: fakeEngine() }));
@@ -55,6 +56,7 @@ async function editing(): Promise<{ told: boolean[]; paper: HTMLElement; into: H
     leave: { toProjects: () => {}, toHome: () => {} },
     ledger: () => undefined,
     places: () => undefined,
+    memory: forgetfulMemory(),
     chooseCopyLocation: async () => undefined,
     choosePdfLocation: async () => undefined,
   } as unknown as WorkspaceContext;

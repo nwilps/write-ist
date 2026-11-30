@@ -10,7 +10,7 @@
  *
  * Real files in a temporary folder, over an invented screenplay.
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -97,6 +97,32 @@ describe("an open draft on a branch", () => {
     await expect(saveFountainCopy(nodeFilesystem, project, parse(SCRIPT), join(project.path, branch))).rejects.toThrow(/own manuscript/);
 
     expect(bytesAt(branch).equals(before)).toBe(true);
+  });
+});
+
+describe("the project's drafts.md (Noah, on #168)", () => {
+  it("is not written over by Export As PDF or Save a Copy, and the writer is told to choose another place", async () => {
+    const index = join(project.path, DRAFTS_INDEX);
+    const before = bytesAt(DRAFTS_INDEX);
+
+    await expect(exportPdf(nodeFilesystem, project, parse(SCRIPT), faces, index)).rejects.toThrow(
+      "That is drafts.md, where this project keeps its drafts' names and notes. Choose another place for the PDF.",
+    );
+    await expect(saveFountainCopy(nodeFilesystem, project, parse(SCRIPT), index)).rejects.toThrow(
+      "That is drafts.md, where this project keeps its drafts' names and notes. Choose another place.",
+    );
+
+    expect(bytesAt(DRAFTS_INDEX).equals(before)).toBe(true);
+  });
+
+  it("is refused even before the project has one, and only the project's own", async () => {
+    rmSync(join(project.path, DRAFTS_INDEX));
+    await expect(saveFountainCopy(nodeFilesystem, project, parse(SCRIPT), join(project.path, DRAFTS_INDEX))).rejects.toThrow(/drafts\.md/);
+    expect(existsSync(join(project.path, DRAFTS_INDEX))).toBe(false);
+    // A drafts.md somewhere else is only a file the writer chose.
+    const elsewhere = join(temporary.path, DRAFTS_INDEX);
+    await saveFountainCopy(nodeFilesystem, project, parse(SCRIPT), elsewhere);
+    expect(existsSync(elsewhere)).toBe(true);
   });
 });
 

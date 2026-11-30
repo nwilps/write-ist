@@ -12,7 +12,7 @@
  */
 import { basename, join, type Filesystem } from "./filesystem.ts";
 import { MARKER_FILE, type Project } from "./bundle.ts";
-import { TRUNK } from "./drafts.ts";
+import { lineOfOpenDraft, TRUNK } from "./drafts.ts";
 import { parseMarker, type ProjectMarker } from "./marker.ts";
 
 // Lenient, and the only lenient decode in the application: nothing downstream
@@ -25,7 +25,8 @@ const decoder = new TextDecoder("utf-8", { fatal: false });
 export interface ProjectsListing {
   /**
    * Every folder that is a project, **most recently edited first**: by when
-   * its `manuscript.fountain` was last written, newest at the top. Projects
+   * the newest of its open drafts — `manuscript.fountain`, or a branch's
+   * `manuscript 2a.fountain` — was last written, newest at the top. Projects
    * edited at the same moment go by name without case, and a project whose
    * time cannot be read is still listed, after the dated ones, by name.
    */
@@ -74,11 +75,11 @@ export async function listProjects(
       continue;
     }
     // The manuscript is what the writer writes, so its time is when the
-    // project was last edited; a rename touches only the marker. Which file
-    // that is, is `drafts.ts`'s to say: the trunk's open draft. (A branch's
-    // edits do not count yet; that would change the order, and is Noah's call.)
-    const edited = await filesystem.modifiedAt(join(path, TRUNK.file));
-    projects.push({ project: { path, marker }, edited: edited?.getTime() });
+    // project was last edited; a rename touches only the marker. Which files
+    // those are, is `drafts.ts`'s to say: every open draft, the trunk's and
+    // each branch's, so an edit on a branch counts as an edit (Noah, on #168).
+    // Locked drafts are never written, and `drafts.md` is not the writing.
+    projects.push({ project: { path, marker }, edited: await lastEdited(filesystem, path) });
   }
 
   projects.sort((one, other) => {
@@ -90,6 +91,24 @@ export async function listProjects(
     return one.project.marker.name.localeCompare(other.project.marker.name, "en", { sensitivity: "base" });
   });
   return { projects: projects.map((listed) => listed.project), unreadable: unreadable.sort() };
+}
+
+/** When the newest of a project's open drafts was written, or `undefined` when none has a time to read. */
+async function lastEdited(filesystem: Filesystem, path: string): Promise<number | undefined> {
+  let files: string[];
+  try {
+    files = (await filesystem.readDirectory(path))
+      .filter((entry) => !entry.isDirectory && lineOfOpenDraft(entry.name) !== undefined)
+      .map((entry) => entry.name);
+  } catch {
+    files = [TRUNK.file];
+  }
+  let newest: number | undefined;
+  for (const file of files) {
+    const edited = (await filesystem.modifiedAt(join(path, file)))?.getTime();
+    if (edited !== undefined && (newest === undefined || edited > newest)) newest = edited;
+  }
+  return newest;
 }
 
 /**

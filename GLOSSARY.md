@@ -370,6 +370,20 @@ pills, hotkeys, settings, menus and dialogs — and nothing else (ADR-0045). A p
 are added freely and removed or renamed only by a dated amendment. `docs/WORKSPACES.md` is the guide.
 _Avoid_: API, SDK, context, plugin host, services
 
+**Writer's place**:
+Where the writer was in a workspace of a project — the caret in each draft, the open notes and
+each note's caret and scroll, the Plan's scroll — so leaving and coming back puts them there.
+Kept in app data, never in the project, and never the writer's work: losing it costs a scroll,
+never a word. Kept only after the writer rests or leaves, and only when it moved.
+_Avoid_: cursor position, session state, bookmark
+
+**Place store**:
+The one file every workspace's places are kept in, `workspace-places.txt`, reached only through
+the toolbox's place memory (`toolbox.memory`), each workspace scoped to its own (ADR-0045, amended
+2026-11-30). The Editor's older `places.txt` is read until its places are carried over, and never
+written.
+_Avoid_: places file, cache, second store
+
 **Editor**:
 The workspace the open drafts are written in, and a locked one read, running the project's
 surface. A workspace like any other, not a frame around the others.

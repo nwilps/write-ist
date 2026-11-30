@@ -260,7 +260,10 @@ paper could not take them. Noah's decisions:
   ADR-0012): the trunk's line is the one-per-project line written before drafts, so an older file
   still reads as each project's trunk, and any other draft's line names its file in a fifth field.
   A draft only looked at, the caret never moved, is given no line. A file that will not read is
-  never written over (ADR-0008 rule 3).
+  never written over (ADR-0008 rule 3). *(Since 2026-11-30 the places are kept in the one place
+  store, `workspace-places.txt`, through the toolbox, each draft an item named by its file;
+  `places.txt` is still read, never written. What each draft keeps is unchanged. ADR-0045,
+  amended.)*
 - **No ring the writer did not ask for.** The gold ring (`:focus-visible`, `--colour-accent`) is
   for where Tab puts the keys. Focus the app moves itself goes to the paper, which draws no ring;
   the caret says where the keys are. The ring on File was that same token gold, not a stray

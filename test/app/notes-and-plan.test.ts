@@ -1275,6 +1275,75 @@ describe("Plan", () => {
       expect(panelOf(into, "c-2").style.getPropertyValue("--plan-position")).toBe("0");
     });
 
+    it("shows no panel of a deleted card after Undo and Redo, and each open panel shows its own card", async () => {
+      const into = await openPlan();
+      for (const id of ["c-1", "c-2", "c-3"]) selectCard(into, id);
+      panelOf(into, "c-3").querySelector<HTMLButtonElement>(".plan__delete")!.click();
+      const board = into.querySelector<HTMLElement>(".plan__board")!;
+      const press = (key: string, shiftKey = false) =>
+        board.dispatchEvent(new KeyboardEvent("keydown", { key, ctrlKey: true, shiftKey, bubbles: true, cancelable: true }));
+      /** Every panel drawn, on its way out or not, with the title it shows. */
+      const shown = () =>
+        [...slot(into).querySelectorAll<HTMLElement>(".plan__panel:not([data-leaving])")].map(
+          (panel) => `${panel.dataset["id"]}: ${panel.querySelector<HTMLInputElement>(".plan__panel-title")!.value}`,
+        );
+
+      // Undo: the card is back on the grid, and back in the file once saved; it is not reopened.
+      press("z");
+      expect(cardOf(into, "c-3")).not.toBeNull();
+      expect(places(into)).toEqual(["c-2", "c-1"]);
+      expect(shown().sort()).toEqual(["c-1: Card 1", "c-2: Card 2"]);
+      // Opened again, its panel is its own, in the first place.
+      selectCard(into, "c-3");
+      expect(places(into)).toEqual(["c-3", "c-2", "c-1"]);
+      expect(shown().sort()).toEqual(["c-1: Card 1", "c-2: Card 2", "c-3: Card 3"]);
+
+      // Undo the Undo (Ctrl+Y): the card is gone again, and so is its panel.
+      press("y");
+      expect(into.querySelector('.plan__card[data-id="c-3"]')).toBeNull();
+      expect(places(into)).toEqual(["c-2", "c-1"]);
+      expect(slot(into).querySelector('.plan__panel[data-id="c-3"]')).toBeNull();
+      expect(shown().sort()).toEqual(["c-1: Card 1", "c-2: Card 2"]);
+      expect(panelOf(into, "c-2").style.getPropertyValue("--plan-position")).toBe("0");
+
+      // Undo once more: the card is back, still not reopened.
+      press("z");
+      expect(cardOf(into, "c-3")).not.toBeNull();
+      expect(shown().sort()).toEqual(["c-1: Card 1", "c-2: Card 2"]);
+
+      // A title changed on an open panel, then undone from the grid: the panel shows the card's title as it is now.
+      const title = panelOf(into, "c-1").querySelector<HTMLInputElement>(".plan__panel-title")!;
+      title.value = "Renamed";
+      title.dispatchEvent(new Event("input", { bubbles: true }));
+      title.dispatchEvent(new Event("change", { bubbles: true }));
+      expect(cardOf(into, "c-1").textContent).toBe("Renamed");
+      press("z");
+      expect(cardOf(into, "c-1").textContent).toBe("Card 1");
+      expect(shown().sort()).toEqual(["c-1: Card 1", "c-2: Card 2"]);
+    });
+
+    it("takes the panel of a card made on the grid away when Undo takes the card", async () => {
+      const into = await openPlan();
+      selectCard(into, "c-1");
+      pressGrid(into, 5, 0);
+      pressGrid(into, 5, 0);
+      const title = into.querySelector<HTMLInputElement>(".plan__title-edit")!;
+      title.value = "Made";
+      title.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      const made = places(into)[0]!;
+      expect(places(into)).toEqual([made, "c-1"]);
+      const board = into.querySelector<HTMLElement>(".plan__board")!;
+      board.focus();
+      // Undo until the made card is gone from the grid: its panel goes with it, and c-1's stays its own.
+      for (let step = 0; step < 4 && into.querySelector(`.plan__card[data-id="${made}"]`) !== null; step++) {
+        board.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true, cancelable: true }));
+      }
+      expect(into.querySelector(`.plan__card[data-id="${made}"]`)).toBeNull();
+      expect(slot(into).querySelector(`.plan__panel[data-id="${made}"]`)).toBeNull();
+      expect(places(into)).toEqual(["c-1"]);
+      expect(panelOf(into, "c-1").querySelector<HTMLInputElement>(".plan__panel-title")!.value).toBe("Card 1");
+    });
+
     it("has a grip centred on each open card's top edge, and is dragged by it to a place, inserted there, not swapped", async () => {
       const into = await openPlan();
       for (const id of ["c-3", "c-2", "c-1"]) selectCard(into, id);

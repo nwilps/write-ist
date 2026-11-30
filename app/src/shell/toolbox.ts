@@ -17,7 +17,11 @@ import { claimMenu, releaseMenu } from "../menus/drop-menu.ts";
 import { showConfirm } from "../screens/confirm-dialog.ts";
 import { chordMatches, isCapturedKey } from "../screens/shortcuts.ts";
 import { addHotkey } from "./hotkeys.ts";
+import type { WorkspacePlace } from "../../../src/project/workspace-places.ts";
 import { TOOLBOX_VERSION, type EarlierCalls, type Toolbox, type WorkspaceManifest } from "./workspace.ts";
+
+/** How long the writer rests before their place is kept (`memory.moved`). Leaving keeps it too. */
+export const PLACE_REST_MS = 5_000;
 
 /** What the shell knows that the toolbox is built from. */
 export interface ToolboxParts {
@@ -72,6 +76,69 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
     return pass.misspelt(text);
   };
 
+  // --- Place memory: the one store, scoped to this workspace; the rest and the "only if it moved" are here. ---
+  /** What each item's place was when last kept or opened at, as text; the workspace's own under `undefined`. */
+  const kept = new Map<string | undefined, string>();
+  /** The rest that is waiting: whose place, and how to ask for it. */
+  let resting: { item: string | undefined; where: () => WorkspacePlace | undefined; timer: ReturnType<typeof setTimeout> } | undefined;
+  const stopResting = (): void => {
+    if (resting !== undefined) clearTimeout(resting.timer);
+    resting = undefined;
+  };
+  const remember = async (place: WorkspacePlace, item?: string): Promise<boolean> => {
+    const places = earlier.workspacePlaces();
+    if (places === undefined) return false;
+    await places.remember(projectId(), id, place, item);
+    kept.set(item, JSON.stringify(place));
+    return true;
+  };
+  const keep = async (place: WorkspacePlace | undefined, item?: string): Promise<void> => {
+    if (resting?.item === item) stopResting();
+    if (place === undefined || JSON.stringify(place) === kept.get(item)) return;
+    try {
+      await remember(place, item);
+    } catch {
+      // Only where the writer was, never a word: the file that would not read
+      // is left as it was, and the workspace opens at the top next time.
+    }
+  };
+  const memory: Toolbox["memory"] = {
+    recall: async (item) => {
+      try {
+        return await earlier.workspacePlaces()?.recall(projectId(), id, item);
+      } catch {
+        return undefined;
+      }
+    },
+    remember,
+    forget: async (item, movedTo) => {
+      const was = kept.get(item);
+      kept.delete(item);
+      if (movedTo !== undefined && was !== undefined) kept.set(movedTo, was);
+      if (resting?.item === item) {
+        if (movedTo === undefined) stopResting();
+        else resting.item = movedTo;
+      }
+      await earlier.workspacePlaces()?.forget(projectId(), id, item, movedTo);
+    },
+    openedAt: (place, item) => {
+      if (place === undefined) kept.delete(item);
+      else kept.set(item, JSON.stringify(place));
+    },
+    moved: (where, item) => {
+      stopResting();
+      const timer = setTimeout(() => {
+        // The item as it is now: a rename while resting (`forget`) moves the rest with it.
+        const waited = resting;
+        resting = undefined;
+        if (waited !== undefined) void keep(waited.where(), waited.item);
+      }, PLACE_REST_MS);
+      resting = { item, where, timer };
+    },
+    keep,
+    stop: stopResting,
+  };
+
   const settingOf = (setting: string) => {
     const found = manifest.settings?.find((each) => each.id === setting);
     if (found === undefined) throw new Error(`${setting} is not one of ${manifest.name}'s settings.`);
@@ -94,24 +161,7 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
       whenSwitchedAway: earlier.whenSwitchedAway,
       whenSwitchedBack: earlier.whenSwitchedBack,
     }),
-    memory: {
-      recall: async (item) => {
-        try {
-          return await earlier.workspacePlaces()?.recall(projectId(), id, item);
-        } catch {
-          return undefined;
-        }
-      },
-      remember: async (place, item) => {
-        const places = earlier.workspacePlaces();
-        if (places === undefined) return false;
-        await places.remember(projectId(), id, place, item);
-        return true;
-      },
-      forget: async (item, movedTo) => {
-        await earlier.workspacePlaces()?.forget(projectId(), id, item, movedTo);
-      },
-    },
+    memory,
     spelling: {
       available: engine !== undefined,
       check,
@@ -186,6 +236,7 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
   return {
     toolbox,
     dispose: () => {
+      stopResting();
       for (const remove of [...removals]) remove();
       if (listening) window.removeEventListener("keydown", pressed, true);
       listening = false;

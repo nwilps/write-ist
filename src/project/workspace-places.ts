@@ -1,19 +1,19 @@
 /**
- * Where the writer was in each workspace of each project — Notes' open tabs
- * and each note's caret and scroll, Plan's scroll — so leaving a project and
- * coming back puts them there.
- *
- * The manuscript's caret has its own file (`places.ts`), shaped round a place
- * in a screenplay. This is the same idea for every other workspace, with
- * nothing in it about what a workspace holds: a place is a few named values —
- * whole numbers, or short texts such as a tab's name — and what they mean is
- * the workspace's business. A workspace may keep one place of its own and one
- * for each **item** in it (each note, by name).
+ * **The writer's place, in every workspace of every project: the one place
+ * store** (ADR-0045, amended 2026-11-30). The Editor's caret in each draft,
+ * Notes' open tabs and each note's caret and scroll, Plan's scroll and
+ * outline — so leaving a project and coming back puts the writer there. A
+ * workspace reaches it only through its toolbox (`toolbox.memory`), scoped to
+ * itself; nothing in here knows what a workspace holds. A place is a few named
+ * values — whole numbers, or short texts such as a tab's name — and what they
+ * mean is the workspace's business. A workspace may keep one place of its own
+ * and one for each **item** in it (each note, by name; each of the Editor's
+ * drafts, by its file).
  *
  * **Not the writer's work, and not in the bundle** — the application's memory
- * of a session, in `appLocalDataDir()` beside the ledger and `places.txt`
- * (ADR-0016), keyed by the project's id (ADR-0015) and the workspace's id, so
- * a renamed project keeps its places. Never `localStorage` (ADR-0009).
+ * of a session, in `appLocalDataDir()` beside the ledger (ADR-0016), keyed by
+ * the project's id (ADR-0015) and the workspace's id, so a renamed project
+ * keeps its places. Never `localStorage` (ADR-0009, ADR-0012).
  *
  * ## Format
  *
@@ -34,6 +34,8 @@
  *
  * For example:
  *
+ *   id-paper-boats\teditor\t"manuscript.fountain"\telement=12\toffset=4\telements=310
+ *   id-paper-boats\teditor\t"drafts/1.fountain"\telement=0\toffset=0\telements=298
  *   id-paper-boats\tnotes\ttab-1="Ideas"\ttab-2="Ferry, at night"\tactive="Ideas"
  *   id-paper-boats\tnotes\t"Ideas"\tanchor=14\thead=14\tscroll=340
  *   id-paper-boats\tplan\tacross=120
@@ -41,16 +43,32 @@
  * Lines written before texts and items existed — numbers only, no item — are
  * this format already, and read as they always did.
  *
+ * ## The Editor's older file
+ *
+ * Until 2026-11-30 the Editor kept its caret in a file of its own,
+ * `places.txt`, one line per draft: `<projectId>\t<element>\t<offset>\t<elements>`
+ * and, for any draft but the trunk's, `\t<file>`. While this file holds no
+ * line of the Editor's, that file is read as the Editor's places — the trunk's
+ * line as `"manuscript.fountain"` — so nobody's caret is lost; the first place
+ * kept afterwards carries them all into this file, and from then on this file
+ * alone is read. `places.txt` is never written, and never removed.
+ *
  * Written whole, through the port's temp-flush-rename (ADR-0008 rule 5). **A
  * file that will not read is never written over** (ADR-0008 rule 3): the
  * workspace opens at the top and the file is left for whoever looks at it.
  * Losing a place costs the writer a scroll, never a word.
  */
+import { MANUSCRIPT_FILE } from "./bundle.ts";
 import type { Filesystem } from "./filesystem.ts";
 import { join } from "./filesystem.ts";
 
 /** The file's name inside `appLocalDataDir()`. */
 export const WORKSPACE_PLACES_FILE = "workspace-places.txt";
+
+/** The Editor's own file before there was one store, beside it; read, never written (see above). */
+export const EARLIER_PLACES_FILE = "places.txt";
+/** Whose places the older file holds: the Editor's manifest id. */
+const EARLIER_PLACES_WORKSPACE = "editor";
 
 /** A place: named whole numbers and texts, as the workspace that keeps it names them. */
 export type WorkspacePlace = Readonly<Record<string, number | string>>;
@@ -94,11 +112,25 @@ export function openWorkspacePlaces(filesystem: Filesystem, directory: string): 
   let queue: Promise<unknown> = Promise.resolve();
 
   async function read(): Promise<Map<string, WorkspacePlace>> {
-    if (!(await filesystem.exists(path))) return new Map();
-    const text = new TextDecoder("utf-8", { fatal: true }).decode(await filesystem.readFile(path));
-    const places = parseWorkspacePlaces(text);
+    const places = (await filesystem.exists(path))
+      ? parseWorkspacePlaces(new TextDecoder("utf-8", { fatal: true }).decode(await filesystem.readFile(path)))
+      : new Map<string, WorkspacePlace>();
     if (places === undefined) throw new Error(`${WORKSPACE_PLACES_FILE} is not a list of places Write-ist can read.`);
+    const editors = [...places.keys()].some((key) => key.split("\t")[1] === EARLIER_PLACES_WORKSPACE);
+    if (!editors) for (const [key, place] of await readEarlier()) places.set(key, place);
     return places;
+  }
+
+  /** The Editor's places in the older file, keyed as this file keys them; none when it is not there or will not read. */
+  async function readEarlier(): Promise<Map<string, WorkspacePlace>> {
+    try {
+      const earlier = join(directory, EARLIER_PLACES_FILE);
+      if (!(await filesystem.exists(earlier))) return new Map();
+      return parseEarlierPlaces(new TextDecoder("utf-8", { fatal: true }).decode(await filesystem.readFile(earlier))) ?? new Map();
+    } catch {
+      // Only places, and in a file this store never writes: the Editor opens at the top.
+      return new Map();
+    }
   }
 
   const change = (edit: (places: Map<string, WorkspacePlace>) => void): Promise<void> => {
@@ -132,6 +164,28 @@ export function openWorkspacePlaces(filesystem: Filesystem, directory: string): 
       });
     },
   };
+}
+
+/**
+ * The Editor's places in the older `places.txt`, keyed as this file keys them —
+ * the trunk's line, which names no file, as `"manuscript.fountain"` — or
+ * `undefined` when any line is not one.
+ */
+export function parseEarlierPlaces(text: string): Map<string, WorkspacePlace> | undefined {
+  const places = new Map<string, WorkspacePlace>();
+  for (const line of text.split("\n")) {
+    if (line === "") continue;
+    const fields = line.split("\t");
+    if (fields.length !== 4 && fields.length !== 5) return undefined;
+    const [id, element, offset, elements, file] = fields as [string, string, string, string, string | undefined];
+    if (id === "" || file === "" || ![element, offset, elements].every((field) => COUNT.test(field))) return undefined;
+    places.set(keyOf(id, EARLIER_PLACES_WORKSPACE, file ?? MANUSCRIPT_FILE), {
+      element: Number(element),
+      offset: Number(offset),
+      elements: Number(elements),
+    });
+  }
+  return places;
 }
 
 /** The places a file holds, keyed by project, workspace and item, or `undefined` when any line is not one. */
