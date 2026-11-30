@@ -122,20 +122,49 @@ export interface Toolbox extends EarlierCalls {
   /**
    * **Place memory** — where the writer was in this workspace of this project
    * (a caret, a scroll, which tabs), kept in `workspace-places.txt` in app
-   * data, never in the project (ADR-0009, ADR-0012). A place is a few named
-   * whole numbers and short texts; `item` keeps one for each thing in the
-   * workspace (each note, by name).
+   * data, never in the project (ADR-0009, ADR-0012). The one place store:
+   * every workspace's, the Editor's included (ADR-0045, amended 2026-11-30).
+   * A place is a few named whole numbers and short texts; `item` keeps one for
+   * each thing in the workspace (each note, by name; each of the Editor's
+   * drafts, by its file).
+   *
+   * Most workspaces need only `recall`, `openedAt`, `moved` and `keep`: say
+   * where it opened, say "the writer moved" as they do, and `keep` on the way
+   * out. The waiting, and writing only a place that moved, are the toolbox's.
    */
   readonly memory: {
     /** The place kept, or `undefined`. Never rejects. */
     readonly recall: (item?: string) => Promise<WorkspacePlace | undefined>;
     /**
-     * Keep it. Answers `false`, keeping nothing, when there is nowhere to keep
-     * it yet; rejects, writing nothing, when the file there will not read.
+     * Keep it, now and whatever it is. Answers `false`, keeping nothing, when
+     * there is nowhere to keep it yet; rejects, writing nothing, when the file
+     * there will not read.
      */
     readonly remember: (place: WorkspacePlace, item?: string) => Promise<boolean>;
     /** Forget an item's place, or move it to a new name. */
     readonly forget: (item: string, movedTo?: string) => Promise<void>;
+    /**
+     * Where the workspace, or one item, opened — a place recalled and used,
+     * or the start. Until the writer moves from it, `keep` writes nothing, so
+     * an item only looked at is given no place of its own. Added 2026-11-30.
+     */
+    readonly openedAt: (place: WorkspacePlace | undefined, item?: string) => void;
+    /**
+     * The writer moved, in the workspace or in one item. Once they have
+     * rested (five seconds with no other move) `where` is asked, and its
+     * answer kept as `keep` keeps it. A later move replaces the one waiting.
+     * Added 2026-11-30.
+     */
+    readonly moved: (where: () => WorkspacePlace | undefined, item?: string) => void;
+    /**
+     * Keep this place now — on switching away, closing an item, leaving — if
+     * it is not the one last kept or opened at. A rest waiting for the same
+     * item is dropped: this is newer. Never rejects: losing a place costs a
+     * scroll, never a word. Added 2026-11-30.
+     */
+    readonly keep: (place: WorkspacePlace | undefined, item?: string) => Promise<void>;
+    /** Drop a rest that is waiting, keeping nothing: the workspace is coming down. Added 2026-11-30. */
+    readonly stop: () => void;
   };
 
   /**
@@ -328,9 +357,11 @@ export interface EarlierCalls {
   /** `pills.setSpellcheck`. */
   readonly setSpellcheck: (on: boolean) => void;
   /**
-   * Where the writer was in each project's manuscript, kept in app data
-   * between sessions (`places.txt`) — the Editor's caret. Opened at launch,
-   * so a function, as the ledger is.
+   * Where the writer was in each draft of each project — the Editor's caret,
+   * unscoped. Since 2026-11-30 the same places `memory` keeps under the
+   * Editor's id (ADR-0045, amended), kept for version 1; nothing calls it,
+   * and the Editor uses `memory`. Opened at launch, so a function, as the
+   * ledger is.
    */
   readonly places: () => Places | undefined;
   /** Every workspace's places, unscoped. A new workspace uses `memory`. */

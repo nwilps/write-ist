@@ -511,3 +511,118 @@ describe("Sketch, a workspace registered only in this test, through its toolbox 
     expect(viewRows().join("\n")).not.toContain("Sketch");
   });
 });
+
+// --- One place store, owned by the toolbox ----------------------------------------
+
+describe("place memory: one store for every workspace, the Editor's caret included (ADR-0045, amended 2026-11-30)", () => {
+  const EDITOR = join(APP, "workspaces", "editor", "editor.ts");
+
+  it("is how the Editor keeps its caret: through its toolbox, never the earlier places calls, with no timer of its own", () => {
+    const editor = codeOf(EDITOR);
+    expect(editor).not.toMatch(/\bcontext\.(?:places|workspacePlaces)\b/);
+    expect(editor).toMatch(/\bcontext\.memory\.(?:recall|moved|keep|openedAt)\b/);
+    // The resting is the toolbox's: no workspace counts five seconds for itself any more.
+    for (const file of [EDITOR, ...HELD]) expect(codeOf(file), relative(root, file)).not.toMatch(/PLACE_REST_MS|placeRest/);
+    // Nothing opens a store of the Editor's own: there is one, opened once.
+    const opens = filesIn(APP).filter((file) => /\bopenWorkspacePlaces\(|\bopenPlaces\(/.test(codeOf(file)));
+    expect(opens.map((file) => relative(root, file))).toEqual(["app/src/main.ts"]);
+  });
+
+  /** Sketch's toolbox, its store watched for writes, and the clock in the test's hands. */
+  async function sketchMemory() {
+    const sketch = sketchWorkspace();
+    await openProject([...WORKSPACES, sketch.manifest]);
+    alt(sketch.manifest.key);
+    await sketch.probe.ready;
+    const writes = vi.spyOn(places, "remember");
+    writes.mockClear();
+    return { memory: sketch.probe.toolbox!.memory, writes };
+  }
+  const placesText = (): string => readFileSync(join(temporary.path, "app-data", "workspace-places.txt"), "utf8");
+
+  it("keeps a place once the writer has rested five seconds, the latest move only", async () => {
+    const { memory, writes } = await sketchMemory();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      let caret = 3;
+      memory.moved(() => ({ caret }));
+      await vi.advanceTimersByTimeAsync(4_000);
+      caret = 7;
+      memory.moved(() => ({ caret }));
+      await vi.advanceTimersByTimeAsync(4_999);
+      expect(writes).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+    } finally {
+      vi.useRealTimers();
+    }
+    await vi.waitFor(() => expect(writes).toHaveBeenCalledTimes(1));
+    await writes.mock.results[0]!.value;
+    expect(await memory.recall()).toEqual({ caret: 7 });
+  });
+
+  it("writes only a place that moved from where it opened or was last kept, each item apart", async () => {
+    const { memory, writes } = await sketchMemory();
+    memory.openedAt({ caret: 4 }, "a.md");
+    await memory.keep({ caret: 4 }, "a.md");
+    expect(writes).not.toHaveBeenCalled();
+    await memory.keep({ caret: 5 }, "a.md");
+    await memory.keep({ caret: 5 }, "a.md");
+    expect(writes).toHaveBeenCalledTimes(1);
+    // Another item, and the workspace's own place, are their own: neither has been kept yet.
+    await memory.keep({ caret: 5 }, "b.md");
+    await memory.keep({ caret: 5 });
+    expect(writes).toHaveBeenCalledTimes(3);
+    // A place gone (nothing to say) keeps nothing.
+    await memory.keep(undefined, "a.md");
+    expect(writes).toHaveBeenCalledTimes(3);
+    expect(await memory.recall("a.md")).toEqual({ caret: 5 });
+  });
+
+  it("drops the rest waiting for an item kept now, or forgotten, follows it to a new name, and drops any on stop", async () => {
+    const { memory, writes } = await sketchMemory();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      // Kept now: the rest waiting for the same item is not run later over it.
+      memory.moved(() => ({ caret: 1 }), "a.md");
+      await memory.keep({ caret: 2 }, "a.md");
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(writes).toHaveBeenCalledTimes(1);
+      // Renamed while resting: kept under the new name, not the old.
+      memory.moved(() => ({ caret: 3 }), "a.md");
+      await memory.forget("a.md", "c.md");
+      await vi.advanceTimersByTimeAsync(5_000);
+      await vi.waitFor(() => expect(writes).toHaveBeenCalledTimes(2));
+      expect(writes.mock.lastCall?.[3]).toBe("c.md");
+      // Forgotten while resting, or stopped: nothing is kept.
+      memory.moved(() => ({ caret: 4 }), "c.md");
+      await memory.forget("c.md");
+      memory.moved(() => ({ caret: 5 }));
+      memory.stop();
+      await vi.advanceTimersByTimeAsync(10_000);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(writes).toHaveBeenCalledTimes(2);
+    expect(await memory.recall("a.md")).toBeUndefined();
+    expect(await memory.recall("c.md")).toBeUndefined();
+  });
+
+  it("keeps the Editor's caret and every other workspace's place in one file, in app data, out of the project", async () => {
+    // The Editor's caret from before there was one store, in its older file.
+    mkdirSync(join(temporary.path, "app-data"), { recursive: true });
+    const earlier = join(temporary.path, "app-data", "places.txt");
+    writeFileSync(earlier, "id-paper-boats\t0\t3\t1\n");
+    const { memory } = await sketchMemory();
+    await memory.remember({ caret: 9 });
+    // Sketch's place, and the Editor's carried across beside it, the trunk's file its item; the older file as it was.
+    expect(placesText().split("\n").filter(Boolean).sort()).toEqual([
+      'id-paper-boats\teditor\t"manuscript.fountain"\telement=0\toffset=3\telements=1',
+      "id-paper-boats\tsketch\tcaret=9",
+    ]);
+    expect(readFileSync(earlier, "utf8")).toBe("id-paper-boats\t0\t3\t1\n");
+    // A workspace's memory is its own: Sketch's toolbox does not reach the Editor's places.
+    expect(await memory.recall("manuscript.fountain")).toBeUndefined();
+    expect(readdirSync(opened.path)).not.toContain("workspace-places.txt");
+    expect(readdirSync(opened.path)).not.toContain("places.txt");
+  });
+});

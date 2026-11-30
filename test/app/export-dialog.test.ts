@@ -15,6 +15,7 @@ import { EXPORT_FORMATS, exportScript } from "../../src/project/export-formats.t
 import { fountainCopyOf } from "../../src/screenplay/fountain-copy.ts";
 import { parse } from "../../src/screenplay/parse.ts";
 import { fakeEngine } from "../support/spell-engine.ts";
+import { forgetfulMemory } from "../support/memory.ts";
 
 vi.mock("../../app/src/spell-tauri.ts", () => ({ tauriSpellEngine: fakeEngine() }));
 const { editorWorkspace } = await import("../../app/src/workspaces/editor/editor.ts");
@@ -658,6 +659,7 @@ describe("Export As… in the Editor", () => {
       leave: { toProjects: () => {}, toHome: () => {} },
       ledger: () => undefined,
       places: () => undefined,
+      memory: forgetfulMemory(),
       chooseCopyLocation: async () => "/out/copy.fountain",
       choosePdfLocation: async () => undefined,
     } as unknown as WorkspaceContext;

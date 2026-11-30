@@ -56,7 +56,8 @@ written down anywhere a newcomer would find it.
     over (ADR-0008).
   - `memory` — `recall`, `remember`, `forget`: the writer's place (caret, scroll, tabs), kept in
     `workspace-places.txt` in app data under the project's id and the workspace's, never in the
-    project (ADR-0009, ADR-0012).
+    project (ADR-0009, ADR-0012). *(Amended 2026-11-30, below: `openedAt`, `moved`, `keep` and
+    `stop` added, and it is the one place store, the Editor's caret included.)*
   - `spelling` — the Editor's dictionary (ADR-0032): `check`, `misspelled`, `suggest`, `addWord`,
     and `available`. A word added anywhere is added everywhere.
   - `pills` — `setStatus`, `setGoal`, `whenGoalsAsked`, `setSaved`, `setSpellcheck`, and
@@ -164,3 +165,50 @@ None of these changes a call. A workspace written against version 1 should run i
   `files`, and a test fails if Notes, Plan or the template reach past the toolbox at all.
 - `test/app/toolbox.test.ts` is the proof: Notes and Plan unplugged, the application still works;
   a test-only workspace plugged in, every call works end to end.
+
+## Amended 2026-11-30: one place store, owned by the toolbox (Noah, YUG-11)
+
+Until now the writer's place was kept twice. The Editor's caret in each draft went to `places.txt`
+(`src/project/places.ts`); Notes' and Plan's places went to `workspace-places.txt`
+(`src/project/workspace-places.ts`), a copy of the first made on 22 November. Each of the three
+workspaces also carried its own copy of the same job: wait five seconds after the writer stops,
+compare the place with the last one written, and write only if it moved. The architecture review
+of 30 November (candidate 4) named this the next step for the toolbox.
+
+What changes:
+
+- **One store.** `workspace-places.txt` is the only file places are written to, for every
+  workspace. The Editor's caret is the Editor's place, kept under its manifest id, **one item for
+  each draft's file** — `"manuscript.fountain"`, `"manuscript 2a.fountain"`, `"drafts/1.fountain"` —
+  so each draft keeps its own place, as ADR-0002 (amended 2026-11-29) decided. Still app data,
+  never the bundle (ADR-0009, ADR-0012); still never written over when it will not read
+  (ADR-0008 rule 3).
+- **The older file is read, never written.** While `workspace-places.txt` holds no line of the
+  Editor's, `places.txt` is read as the Editor's places (its trunk line as `"manuscript.fountain"`),
+  so no writer loses their place; the first place kept afterwards carries them all across. It is
+  never written and never removed. One consequence of a single file: if it will not read, every
+  workspace opens at the top, the Editor included, where before only one of the two would have.
+- **The waiting and the comparing are the toolbox's.** `memory` gains four calls — added, so no
+  version change (the versioning rule, 1):
+  - `openedAt(place, item?)` — where the workspace or an item opened; until the writer moves from
+    it, nothing is written, so a draft only looked at is given no place of its own.
+  - `moved(where, item?)` — the writer moved; once they rest five seconds, `where()` is kept. A
+    later move replaces the one waiting; a rename (`forget(item, movedTo)`) carries it to the new
+    name.
+  - `keep(place, item?)` — keep now (switching away, closing an item, leaving), only if it moved;
+    drops the rest waiting for the same item; never rejects.
+  - `stop()` — drop a rest still waiting; the workspace is coming down. Taking the toolbox away
+    does it too.
+  Notes, Plan and the Editor use them, and none keeps a timer of its own any more.
+- **The surface supplies the format details.** The toolbox does not know what a caret in a
+  screenplay is. The Editor works out its place (`caretPlaceOf`) and reads one back
+  (`caretPlaceFrom`, `src/screenplay/caret-place.ts`), and says which draft's file is the item.
+- **`places` stays, as version 1.** It is one of the earlier calls, and removing it would raise the
+  version. It is now a view onto the same store under the Editor's id (`editorPlacesIn`,
+  `src/project/places.ts`), so anything that called it reads and writes the same places. Nothing
+  in Write-ist calls it. It retires with the other earlier calls, in one amendment and one version
+  change, once the Editor no longer needs `filesystem`.
+
+`TOOLBOX_VERSION` stays 1: no call was removed or renamed, and no call's promise changed.
+`test/app/toolbox.test.ts` holds the Editor to `memory` and to no timer of its own, and drives the
+four calls end to end.

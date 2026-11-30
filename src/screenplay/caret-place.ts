@@ -25,6 +25,17 @@ export interface CaretPlace {
   readonly elements: number;
 }
 
+/**
+ * A caret place as the toolbox's place memory gives it back — a few named
+ * values (`toolbox.memory`, ADR-0045) — or `undefined` when it is not one:
+ * the three whole numbers above, and nothing is made up for one missing.
+ */
+export function caretPlaceFrom(kept: Readonly<Record<string, number | string>> | undefined): CaretPlace | undefined {
+  const [element, offset, elements] = [kept?.["element"], kept?.["offset"], kept?.["elements"]];
+  const whole = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+  return whole(element) && whole(offset) && whole(elements) ? { element, offset, elements } : undefined;
+}
+
 /** The place of a caret at `head`, or `undefined` when it is not in an element. */
 export function caretPlaceOf(doc: EditorNode, head: number): CaretPlace | undefined {
   let at = 0;

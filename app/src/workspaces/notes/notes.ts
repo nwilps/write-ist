@@ -96,9 +96,6 @@ import {
 } from "../../toolbox/index.ts";
 import "./notes.css";
 
-/** How long the caret rests before its place is kept. Leaving keeps it too. */
-const PLACE_REST_MS = 5_000;
-
 /** The workspace's id, which its places in `workspace-places.txt` are kept under. */
 const NOTES = "notes";
 
@@ -149,8 +146,6 @@ interface OpenNote {
   saved: FileSaveState;
   /** Its word count, for the counts pill when it is in front. */
   status: string;
-  /** Its caret and scroll as last kept in app data, so an unchanged place is not written again. */
-  kept: string | undefined;
 }
 
 function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
@@ -202,39 +197,27 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
   };
 
   // --- Where the writer was: the tabs, and each note's caret and scroll, kept in app data. ---
-  let tabsKept: string | undefined;
+  // The toolbox waits for the writer to rest, and writes only a place that moved.
   const keepTabs = async (): Promise<void> => {
     if (!ready) return;
     const place: Record<string, number | string> = { open: open.length };
     open.forEach((note, index) => (place[`tab-${index + 1}`] = note.name));
     if (active !== undefined) place["active"] = active.name;
-    const key = JSON.stringify(place);
-    if (key === tabsKept) return;
-    try {
-      if (await toolbox.memory.remember(place)) tabsKept = key;
-    } catch {
-      // Only which tabs were open, never a word: Notes opens as it can next time.
-    }
+    await toolbox.memory.keep(place);
   };
 
-  let placeRest: ReturnType<typeof setTimeout> | undefined;
-  const keepPlace = async (note: OpenNote | undefined): Promise<void> => {
-    if (note === undefined) return;
+  /** A note's caret and scroll, as kept. */
+  const placeOf = (note: OpenNote): WorkspacePlace => {
     if (note === active && !hidden) note.scroll = pad.scrollTop;
     const { anchor, head } = note.session.caret();
-    const place = { anchor, head, scroll: Math.round(note.scroll) };
-    const key = JSON.stringify(place);
-    if (key === note.kept) return;
-    try {
-      if (await toolbox.memory.remember(place, note.name)) note.kept = key;
-    } catch {
-      // Only where the caret was, never a word: the note opens at the top next time.
-    }
+    return { anchor, head, scroll: Math.round(note.scroll) };
+  };
+  const keepPlace = async (note: OpenNote | undefined): Promise<void> => {
+    if (note !== undefined) await toolbox.memory.keep(placeOf(note), note.name);
   };
   const restPlace = (): void => {
-    clearTimeout(placeRest);
     const note = active;
-    placeRest = setTimeout(() => void keepPlace(note), PLACE_REST_MS);
+    if (note !== undefined) toolbox.memory.moved(() => (open.includes(note) ? placeOf(note) : undefined), note.name);
   };
   const scrolled = (): void => {
     if (hidden || active === undefined) return;
@@ -465,7 +448,6 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
       void active.session.save();
       void keepPlace(active);
     }
-    clearTimeout(placeRest);
     active = note;
     for (const each of open) {
       each.tab.setAttribute("aria-selected", String(each === note));
@@ -571,8 +553,10 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
         scroll: typeof scroll === "number" ? scroll : 0,
         saved: "saved",
         status: said,
-        kept: place === undefined ? undefined : JSON.stringify({ anchor, head, scroll }),
       };
+      // Where it opened, so a note not moved in is not written again.
+      const opened = Object.entries({ anchor, head, scroll }).filter((entry): entry is [string, number | string] => entry[1] !== undefined);
+      toolbox.memory.openedAt(place === undefined ? undefined : Object.fromEntries(opened), name);
       const made = note;
       tab.addEventListener("mousedown", (event) => {
         // A press on the tab is not a press on the page: the caret stays where it was.
@@ -710,7 +694,6 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     note.name = to;
     note.label.textContent = to;
     note.tab.querySelector(".notes-tab__close")?.setAttribute("aria-label", `Close ${to}`);
-    note.kept = undefined;
     try {
       await toolbox.memory.forget(from, to);
     } catch {
@@ -902,7 +885,7 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
 
   const takeDown = (): void => {
     gone = true;
-    clearTimeout(placeRest);
+    toolbox.memory.stop();
     pad.removeEventListener("contextmenu", onContextMenu);
     pad.removeEventListener("scroll", scrolled);
     bar.removeEventListener("contextmenu", quietMenu);

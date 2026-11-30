@@ -71,7 +71,7 @@ import {
 import { printedPageCount } from "../../../../src/screenplay/pdf-pages.ts";
 import { hiddenTitlePage, setTitlePage, titlePageOf } from "../../../../src/screenplay/title-page-editing.ts";
 import { pasteInto } from "../../../../src/screenplay/clipboard.ts";
-import { caretPlaceOf, selectionAtPlace, type CaretPlace } from "../../../../src/screenplay/caret-place.ts";
+import { caretPlaceFrom, caretPlaceOf, selectionAtPlace, type CaretPlace } from "../../../../src/screenplay/caret-place.ts";
 import { commandForKey, keyTakenAway, runCommand, type CommandHost } from "./commands.ts";
 import { contextMenuItems } from "./context-menu-items.ts";
 import { openContextMenu, type ContextMenu } from "../../menus/context-menu.ts";
@@ -113,13 +113,9 @@ import type {
   WorkspaceContext,
   WorkspaceManifest,
 } from "../../shell/workspace.ts";
+import type { WorkspacePlace } from "../../toolbox/index.ts";
 /** How often the Goal pill looks at the clock, to notice the day has turned over. */
 const GOAL_REFRESH_MS = 60_000;
-/**
- * How long the caret rests before its place is kept, so a crash costs at most
- * this much of where the writer was. Leaving the project keeps it too.
- */
-const PLACE_REST_MS = 5_000;
 /**
  * Add Comment's key. Ctrl+Alt+M, the other word processors' key, cannot be
  * one here: Ctrl and Alt with a letter is AltGr typing it (`ctrlAltAllowed`).
@@ -460,38 +456,30 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
   // The day turns over without a keystroke: the pill is refreshed each minute.
   const goalClock = setInterval(() => session?.showGoal(), GOAL_REFRESH_MS);
   // Where the caret is, kept in app data so reopening the project, or going
-  // back to a draft, puts the writer back there (`src/project/places.ts`):
-  // one place for each draft's file, the open drafts' and the locked ones the
-  // writer has read (amended 2026-11-29). After a rest, and on leaving.
-  let placeRest: ReturnType<typeof setTimeout> | undefined;
-  // What each file's place was when it went on the paper, or was last kept: a
-  // caret that has not moved from it is not written, so a draft only glanced
-  // at is given no place of its own.
-  const placesKept = new Map<string, string>();
-  const keepPlace = async (): Promise<void> => {
-    clearTimeout(placeRest);
-    placeRest = undefined;
-    const places = context.places();
-    const showing = desk.showing();
-    if (places === undefined || session === undefined || showing === undefined) return;
-    // The file a draft on the paper is read from: its own caret's key in `places.txt`.
-    const file = fileOnPaper(showing);
+  // back to a draft, puts the writer back there: the toolbox's place memory
+  // (ADR-0045, amended 2026-11-30), one item for each draft's file — the open
+  // drafts' and the locked ones the writer has read (amended 2026-11-29). The
+  // toolbox waits for the writer to rest and writes only a place that moved,
+  // so a draft only glanced at is given no place of its own. What a place in a
+  // screenplay is, is the screenplay's (`caret-place.ts`).
+  /** Where the caret is in the draft on the paper now, as the toolbox keeps it. */
+  const placeOnPaper = (): WorkspacePlace | undefined => {
+    if (session === undefined) return undefined;
     const place = caretPlaceOf(session.state.doc, session.state.selection.head);
-    if (place === undefined) return;
-    const key = JSON.stringify(place);
-    if (key === placesKept.get(file)) return;
-    try {
-      await places.remember(context.project.marker.projectId, place, file);
-      placesKept.set(file, key);
-    } catch {
-      // Only where the caret was, never a word: the project opens at the top
-      // of its script next time, and the file that would not read is left as
-      // it was rather than written over.
-    }
+    return place === undefined ? undefined : { ...place };
+  };
+  /** The file of the draft on the paper: its place's item. */
+  const itemOnPaper = (): string | undefined => {
+    const showing = desk.showing();
+    return showing === undefined ? undefined : fileOnPaper(showing);
+  };
+  const keepPlace = async (): Promise<void> => {
+    const item = itemOnPaper();
+    if (item !== undefined) await context.memory.keep(placeOnPaper(), item);
   };
   const restPlace = (): void => {
-    clearTimeout(placeRest);
-    placeRest = setTimeout(() => void keepPlace(), PLACE_REST_MS);
+    const item = itemOnPaper();
+    if (item !== undefined) context.memory.moved(placeOnPaper, item);
   };
 
   // What the command table (`commands.ts`) runs against: the menus, the keys
@@ -636,7 +624,7 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
         // The project's own formatting (`details.md`); never throws.
         readDetails(context.filesystem, context.project.path),
         // Where the caret was left in this draft; nothing when it never was. Never throws.
-        recallPlace(context, file),
+        context.memory.recall(file).then(caretPlaceFrom),
       ]);
     } catch (error) {
       reading.remove();
@@ -702,8 +690,7 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
     const opensAt = resumed ?? start;
     if (opensAt !== undefined) writing.apply(writing.state.tr.setSelection(opensAt));
     const opened = caretPlaceOf(writing.state.doc, writing.state.selection.head);
-    if (opened === undefined) placesKept.delete(file);
-    else placesKept.set(file, JSON.stringify(opened));
+    context.memory.openedAt(opened === undefined ? undefined : { ...opened }, file);
 
     // #48 / #49 — page count from the model, never the DOM. Open and reload
     // take a full paginate; each edit re-packs from the affected page onward.
@@ -875,7 +862,7 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
       // text to take down. The read's own continuation sees this and stops.
       if (session === undefined) {
         gone = true;
-        clearTimeout(placeRest);
+        context.memory.stop();
         clearInterval(goalClock);
         stopListeningForGoals();
         stopListeningForDetails();
@@ -900,7 +887,7 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
       await keepPlace();
 
       gone = true;
-      clearTimeout(placeRest);
+      context.memory.stop();
       window.removeEventListener("resize", redrawZoom);
       document.removeEventListener("scroll", holdCentred, true);
       clearInterval(goalClock);
@@ -921,15 +908,6 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
       return true;
     },
   };
-}
-
-/** Where the caret was left in one of this project's drafts, or `undefined` when nothing is kept or it will not read. */
-async function recallPlace(context: WorkspaceContext, file: string): Promise<CaretPlace | undefined> {
-  try {
-    return await context.places()?.recall(context.project.marker.projectId, file);
-  } catch {
-    return undefined;
-  }
 }
 
 /** Every way of writing into the paper the webview has, refused, for a locked draft. */

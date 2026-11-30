@@ -85,9 +85,13 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
       toolbox.report(`Write-ist could not read ${FILE}, so nothing has been changed. ${message(error)}`);
       return;
     }
-    // Where the writer was, kept in app data, never in the project.
+    // Where the writer was, kept in app data, never in the project. Say where it
+    // opened, so a place not moved from is not written again.
     const place = await toolbox.memory.recall();
-    if (typeof place?.["scroll"] === "number") box.scrollTop = place["scroll"];
+    if (typeof place?.["scroll"] === "number") {
+      box.scrollTop = place["scroll"];
+      toolbox.memory.openedAt(place);
+    }
   })();
 
   box.addEventListener("input", () => {
@@ -135,13 +139,11 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     toolbox.details.edit({ into, carryOut: (move) => (file === undefined ? move() : file.relocate(move)), closed: () => box.focus() });
   });
 
-  const keepPlace = async (): Promise<void> => {
-    try {
-      await toolbox.memory.remember({ scroll: Math.round(box.scrollTop) });
-    } catch {
-      // Only a place: it opens at the top next time.
-    }
-  };
+  // Say the writer moved; the toolbox keeps the place once they rest, and only if it moved.
+  const where = () => ({ scroll: Math.round(box.scrollTop) });
+  const onScroll = (): void => toolbox.memory.moved(where);
+  box.addEventListener("scroll", onScroll);
+  const keepPlace = (): Promise<void> => toolbox.memory.keep(where());
 
   return {
     focus: () => box.focus(),
@@ -157,7 +159,9 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     unmount: async () => {
       if (file !== undefined && !(await file.leave())) return false;
       await keepPlace();
+      toolbox.memory.stop();
       box.removeEventListener("contextmenu", onMenu);
+      box.removeEventListener("scroll", onScroll);
       stopDetails();
       return true;
     },

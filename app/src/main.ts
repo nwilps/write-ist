@@ -69,10 +69,11 @@ import { askToImportProject, IMPORT_PICKER } from "./screens/import-project.ts";
 import { answerKey, type Gesture, type KeyPress } from "./screens/shortcuts.ts";
 import { message } from "./screens/trouble.ts";
 import { mountShell, type MountedShell } from "./shell/shell.ts";
+import { editorWorkspace } from "./workspaces/editor/editor.ts";
 import { WORKSPACES } from "./workspaces/registry.ts";
 import type { Project } from "../../src/project/bundle.ts";
 import { openLedger } from "../../src/project/ledger.ts";
-import { openPlaces, type Places } from "../../src/project/places.ts";
+import { editorPlacesIn, type Places } from "../../src/project/places.ts";
 import { openWorkspacePlaces, type WorkspacePlaces } from "../../src/project/workspace-places.ts";
 import {
   defaultLedgerDirectory,
@@ -168,17 +169,19 @@ function useSettings(next: Settings): void {
 }
 
 /**
- * Where the writer left the caret in each project, in app data beside the
- * ledger. Undefined until the folder is known, and if it never is, every
- * project simply opens at the top of its script.
+ * Where the writer was in every workspace of every project — the Editor's
+ * caret in each draft, Notes' tabs, Plan's scroll — in app data beside the
+ * ledger: the one place store, which each workspace reaches through its
+ * toolbox (ADR-0045, amended 2026-11-30). Undefined until the folder is known,
+ * and if it never is, every project simply opens at the top.
  */
-let places: Places | undefined;
-/** Where the writer was in every other workspace (Notes, Plan), beside it. */
 let workspacePlaces: WorkspacePlaces | undefined;
+/** The toolbox's earlier `places` call, kept for version 1: the Editor's places in that same store. */
+let places: Places | undefined;
 void defaultLedgerDirectory().then(
   (directory) => {
-    places = openPlaces(tauriFilesystem, directory);
     workspacePlaces = openWorkspacePlaces(tauriFilesystem, directory);
+    places = editorPlacesIn(workspacePlaces, editorWorkspace.id);
   },
   () => {},
 );
