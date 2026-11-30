@@ -52,22 +52,11 @@ import { Selection, TextSelection } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { EXPORT_FORMATS, exportScript } from "../../../../src/project/export-formats.ts";
 import { MANUSCRIPT_FILE } from "../../../../src/project/bundle.ts";
-import {
-  branchFrom,
-  CannotChangeDrafts,
-  chooseOpenDraft,
-  localDay,
-  lockDraft,
-  lockedDraftFile,
-  lockNames,
-  readDrafts,
-  TRUNK,
-  type LockedDraft,
-  type OpenDraft,
-} from "../../../../src/project/drafts.ts";
+import { lockNames, readDrafts } from "../../../../src/project/drafts.ts";
+import { draftDesk, fileOnPaper, type OnPaper } from "../../../../src/project/draft-desk.ts";
 import { exportScreenplay } from "../../../../src/screenplay/import.ts";
 import { clearComments } from "../../../../src/screenplay/comment-editing.ts";
-import { openLockDialog, type LockChoice } from "./lock-dialog.ts";
+import { openLockDialog } from "./lock-dialog.ts";
 import { openDraftTree } from "./draft-tree-dialog.ts";
 import { lockedDraftPill } from "./locked-pill.ts";
 import type { CourierPrimeFaces } from "../../../../src/pdf/render.ts";
@@ -135,11 +124,6 @@ const PLACE_REST_MS = 5_000;
  */
 const ADD_COMMENT: Chord = { key: "m", mod: true };
 
-/** What the paper shows: an open draft, written in, or a locked one, read with the open one waiting. */
-type Showing =
-  | { readonly kind: "open"; readonly open: OpenDraft }
-  | { readonly kind: "locked"; readonly draft: LockedDraft; readonly live: OpenDraft };
-
 export const editorWorkspace: WorkspaceManifest = {
   id: "editor",
   name: "Editor",
@@ -176,15 +160,55 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
   // window keys, and its zoom measured again when it comes back.
   let hidden = false;
   let zoomStale = false;
-  // Which draft is on the paper, once one is; and whether the paper is being
-  // changed over to another, which nothing else may start meanwhile.
-  let showing: Showing | undefined;
-  let switching = false;
-  /** The open draft being written in, or waiting while a locked one is read. */
-  const live = (): OpenDraft => (showing === undefined ? TRUNK : showing.kind === "open" ? showing.open : showing.live);
-  const readOnly = (): boolean => showing?.kind === "locked";
-  /** The file in the bundle a draft on the paper is read from: its own caret's key in `places.txt`. */
-  const fileOf = (target: Showing): string => (target.kind === "open" ? target.open.file : lockedDraftFile(target.draft.name));
+  // Which draft is on the paper, and every move to another, are the draft
+  // desk's (`src/project/draft-desk.ts`); this is its paper.
+  /**
+   * The draft desk, over this paper. Another draft goes on the paper with the
+   * caret where the writer left it in that draft, or at the start of its first
+   * line when they never had it there.
+   *
+   * **The keys land on the paper** after a move, whatever had them: the Draft
+   * Tree's node, the pill's button, or the File row a closing dialog hands them
+   * back to. Put there by the app, not by Tab, so no ring is drawn anywhere —
+   * the caret says where they are (amended 2026-11-29).
+   */
+  const desk = draftDesk(
+    {
+      filesystem: context.filesystem,
+      project: () => context.project,
+      report: context.report,
+      gone: () => gone,
+    },
+    {
+      // The paper's own steps are further down.
+      read: (target) => readPaper(target),
+      close: () => closePaper(),
+      // Its latest words, a card's included, before it is copied aside.
+      save: async () => {
+        const writing = session;
+        if (writing === undefined) return false;
+        cards?.flush();
+        await writing.save();
+        return !writing.unsaved();
+      },
+      bytes: () => exportScreenplay(session!.manuscript()),
+      clearComments: () => {
+        const writing = session;
+        const editing = view;
+        if (writing === undefined || editing === undefined) return;
+        const cleared = clearComments(editing.state);
+        if (cleared !== null) {
+          editing.dispatch(cleared);
+          void writing.save();
+        }
+      },
+      settle: () => {
+        if (!gone && !hidden && into.querySelector("dialog[open]") === null) view?.focus();
+      },
+    },
+  );
+
+  const readOnly = (): boolean => desk.readOnly();
 
   // View ▸ Zoom: the paper drawn at the level this run of the app last left it
   // (`paper-zoom.ts`), its size measured from the window as it is now, and
@@ -445,8 +469,10 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
     clearTimeout(placeRest);
     placeRest = undefined;
     const places = context.places();
+    const showing = desk.showing();
     if (places === undefined || session === undefined || showing === undefined) return;
-    const file = fileOf(showing);
+    // The file a draft on the paper is read from: its own caret's key in `places.txt`.
+    const file = fileOnPaper(showing);
     const place = caretPlaceOf(session.state.doc, session.state.selection.head);
     if (place === undefined) return;
     const key = JSON.stringify(place);
@@ -578,8 +604,9 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
   // bar (amended 2026-11-29), never by a bar across the window: its name, and
   // the two ways on from it. The day it was locked and its note are on a card
   // under the name, on hover or when the keys are on it, as in the Draft Tree.
-  const lockedPill = lockedDraftPill({ back: () => void returnToLive(), branch: () => void branchHere(), openTree: () => openTree() });
+  const lockedPill = lockedDraftPill({ back: () => void desk.returnToLive(), branch: () => void desk.branch(), openTree: () => openTree() });
   const drawLockedPill = (): void => {
+    const showing = desk.showing();
     if (showing?.kind !== "locked") {
       context.pills?.setBesideBar?.(undefined);
       return;
@@ -589,13 +616,14 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
   };
 
   /**
-   * Read a draft and put it on the paper: an open one to write in, or a locked
-   * one to read. Answers whether it is there; when it is not, the writer has
-   * been told, and nothing was written.
+   * Read a draft for the paper: an open one to write in, or a locked one to
+   * read. Answers how to put it there, which the desk does at once; or
+   * `undefined` when it would not read — the writer has been told, and nothing
+   * was written.
    */
-  const openPaper = async (target: Showing): Promise<boolean> => {
+  const readPaper = async (target: OnPaper): Promise<(() => void) | undefined> => {
     page.prepend(reading);
-    const file = fileOf(target);
+    const file = fileOnPaper(target);
     let read: Awaited<ReturnType<typeof readManuscript>>;
     let details: Awaited<ReturnType<typeof readDetails>>;
     let place: CaretPlace | undefined;
@@ -609,7 +637,7 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
       ]);
     } catch (error) {
       reading.remove();
-      if (gone) return false;
+      if (gone) return undefined;
       // Words about their file, never a stack trace. Nothing was written,
       // because the failure was a read (ADR-0008 rule 3).
       context.report(
@@ -617,11 +645,22 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
           ? `Write-ist could not read this project's screenplay, so nothing has been changed. ${message(error)}`
           : `Write-ist could not read Draft ${target.draft.name}, so it is not shown. Nothing has been changed. ${message(error)}`,
       );
-      return false;
+      return undefined;
     }
     // Closed while the file was being read. A view mounted now would be a
     // view nobody takes down.
-    if (gone) return false;
+    if (gone) return undefined;
+    return () => mountPaper(target, read, details, place);
+  };
+
+  /** Put a draft that has been read on the paper. The desk already says it is the one showing. */
+  const mountPaper = (
+    target: OnPaper,
+    read: Awaited<ReturnType<typeof readManuscript>>,
+    details: Awaited<ReturnType<typeof readDetails>>,
+    place: CaretPlace | undefined,
+  ): void => {
+    const file = fileOnPaper(target);
     formatting = formattingOf(details.details);
     const locked = target.kind === "locked";
 
@@ -651,7 +690,6 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
       read,
     );
     session = writing;
-    showing = target;
     reading.remove();
 
     // Back where the writer left the caret in this draft, if that place is
@@ -741,7 +779,6 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
     shown(writing);
     writing.showCounts();
     writing.showGoal();
-    return true;
   };
 
   /**
@@ -765,121 +802,17 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
     return true;
   };
 
-  /**
-   * Put another draft on the paper, with the caret where the writer left it in
-   * that draft, or at the start of its first line when they never had it
-   * there. If the new one will not read, the one before comes back, at the
-   * place just kept for it.
-   *
-   * **The keys land on the paper**, whatever had them: the Draft Tree's node,
-   * the pill's button, or the File row a closing dialog hands them back to.
-   * Put there by the app, not by Tab, so no ring is drawn anywhere — the
-   * caret says where they are (amended 2026-11-29).
-   */
-  const switchTo = async (target: Showing): Promise<boolean> => {
-    if (switching || gone) return false;
-    switching = true;
-    try {
-      const previous = showing;
-      if (!(await closePaper())) return false;
-      if (await openPaper(target)) return true;
-      if (previous !== undefined && !gone) await openPaper(previous);
-      return false;
-    } finally {
-      switching = false;
-      if (!gone && !hidden && into.querySelector("dialog[open]") === null) view?.focus();
-    }
-  };
-
-  /** Read a locked draft on the paper; the open draft waits, saved. */
-  const readLocked = async (draft: LockedDraft): Promise<string | undefined> => {
-    await switchTo({ kind: "locked", draft, live: live() });
-    return undefined;
-  };
-  /** Write in another open draft, the one the project opens in from now on. */
-  const moveTo = async (open: OpenDraft): Promise<string | undefined> => {
-    if (showing?.kind === "open" && showing.open.file === open.file) return undefined;
-    const before = live();
-    try {
-      await chooseOpenDraft(context.filesystem, context.project, open);
-    } catch (error) {
-      return error instanceof CannotChangeDrafts
-        ? error.message
-        : `Write-ist could not move to that draft, so you are where you were. ${message(error)}`;
-    }
-    if (!(await switchTo({ kind: "open", open }))) {
-      // Still in the one before, so the project opens there too.
-      await chooseOpenDraft(context.filesystem, context.project, before).catch(() => {});
-    }
-    return undefined;
-  };
-  /** The locked pill's Return to live: back to the open draft, where the writer was. */
-  const returnToLive = async (): Promise<void> => {
-    if (showing?.kind !== "locked") return;
-    await switchTo({ kind: "open", open: showing.live });
-  };
-  /** The locked pill's Branch from here: a new open draft from this one (2a), written in at once. */
-  const branchHere = async (): Promise<void> => {
-    if (showing?.kind !== "locked" || switching) return;
-    const from = showing.draft.name;
-    let open: OpenDraft;
-    try {
-      open = await branchFrom(context.filesystem, context.project, from);
-    } catch (error) {
-      context.report(
-        error instanceof CannotChangeDrafts
-          ? error.message
-          : `Write-ist could not branch from Draft ${from}, so nothing has been changed. ${message(error)}`,
-      );
-      return;
-    }
-    await switchTo({ kind: "open", open });
-  };
-
-  /**
-   * Lock the open draft as `choice.name`: its latest words saved, then copied
-   * aside with its comments, and its comments taken out of the open draft
-   * only if the writer said so (ADR-0018). The writer goes on where they were.
-   */
-  const lockNow = async (choice: LockChoice): Promise<string | undefined> => {
-    const writing = session;
-    const editing = view;
-    if (showing?.kind !== "open" || writing === undefined || editing === undefined) return "Only an open draft can be locked.";
-    const open = showing.open;
-    commentLayer.flush();
-    await writing.save();
-    if (writing.unsaved()) return "Write-ist could not save your latest words, so nothing was locked. Your draft is as it was.";
-    try {
-      await lockDraft(context.filesystem, context.project, {
-        open,
-        name: choice.name,
-        bytes: exportScreenplay(writing.manuscript()),
-        note: choice.note,
-        carried: choice.carry,
-        today: localDay(new Date()),
-      });
-    } catch (error) {
-      return error instanceof CannotChangeDrafts ? error.message : `Nothing was locked, and your draft is as it was. ${message(error)}`;
-    }
-    if (!choice.carry && session === writing) {
-      const cleared = clearComments(editing.state);
-      if (cleared !== null) {
-        editing.dispatch(cleared);
-        void writing.save();
-      }
-    }
-    return undefined;
-  };
-
   // File ▸ Lock this Draft…: for the open draft, never over a locked one or another dialog.
   const openLock = (): void => {
-    if (session === undefined || view === undefined || switching || showing?.kind !== "open") return;
+    const showing = desk.showing();
+    if (session === undefined || view === undefined || desk.busy() || showing?.kind !== "open") return;
     if (into.querySelector("dialog[open]") !== null) return;
     const open = showing.open;
     void readDrafts(context.filesystem, context.project).then(
       (drafts) => {
-        if (gone || showing?.kind !== "open" || showing.open !== open || into.querySelector("dialog[open]") !== null) return;
-        openLockDialog(into, { names: lockNames(drafts, open), lock: lockNow, closed: () => view?.focus() });
+        const now = desk.showing();
+        if (gone || now?.kind !== "open" || now.open !== open || into.querySelector("dialog[open]") !== null) return;
+        openLockDialog(into, { names: lockNames(drafts, open), lock: desk.lock, closed: () => view?.focus() });
       },
       (error: unknown) => context.report(`Write-ist could not read this project's drafts. ${message(error)}`),
     );
@@ -887,16 +820,17 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
 
   // File ▸ Draft Tree…: every draft, to read a locked one or write in another open one.
   const openTree = (): void => {
-    if (session === undefined || switching || into.querySelector("dialog[open]") !== null) return;
+    if (session === undefined || desk.busy() || into.querySelector("dialog[open]") !== null) return;
     void readDrafts(context.filesystem, context.project).then(
       (drafts) => {
         if (gone || into.querySelector("dialog[open]") !== null) return;
+        const showing = desk.showing();
         openDraftTree(into, {
           drafts,
-          live: live(),
+          live: desk.live(),
           reading: showing?.kind === "locked" ? showing.draft.name : undefined,
-          read: readLocked,
-          moveTo,
+          read: desk.read,
+          moveTo: desk.moveTo,
           lock: showing?.kind === "open" ? openLock : undefined,
           closed: () => view?.focus(),
         });
@@ -905,22 +839,9 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
     );
   };
 
-  void (async () => {
-    // The open draft the writer was last in (`drafts.md`); the trunk's when
-    // there is no saying — a project made before drafts has only that one.
-    let first: OpenDraft = TRUNK;
-    try {
-      const drafts = await readDrafts(context.filesystem, context.project);
-      if (drafts.trouble !== undefined) context.report(drafts.trouble);
-      first = drafts.active;
-    } catch {
-      // The folder would not list; the manuscript's own read says so if it matters.
-    }
-    if (gone) return;
-    if (!(await openPaper({ kind: "open", open: first })) && first !== TRUNK && !gone) {
-      await openPaper({ kind: "open", open: TRUNK });
-    }
-  })();
+  // The open draft the writer was last in (`drafts.md`); the trunk's when
+  // there is no saying — a project made before drafts has only that one.
+  void desk.start();
 
   return {
     focus: () => view?.focus(),
