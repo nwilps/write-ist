@@ -65,6 +65,7 @@ import {
   type ListsByHand,
 } from "./names-file.ts";
 import { openProject, type OpenedProject } from "./open.ts";
+import { autosaved } from "./safe-save.ts";
 import { editingSession } from "./save.ts";
 
 /** Where the work stands against the disk, for the save pill. */
@@ -386,26 +387,25 @@ export function manuscriptSession(ports: SessionPorts, read: ManuscriptRead): Ma
     },
     // The dated copy is already beside the manuscript. Nothing is said:
     // ADR-0031. A copy that could not be written is not here — that stops
-    // the save, and arrives through `trouble` below.
+    // the save, and is said in the words below.
     keptBoth: () => {},
   });
 
-  /** A save that failed, in the writer's words. */
-  const failure = (error: unknown): string =>
-    `Write-ist could not save your screenplay, so your last few words are ` +
-    `only on screen. ${message(error)}`;
-
-  // Whether the work is on disk, for the save pill. A save that lands with
-  // more typed since (the flag is cleared before the write, so a keystroke
-  // during it stays unsaved) leaves the pill unsaved rather than green.
-  const saveAndShow = async (): ReturnType<typeof session.save> => {
-    ports.setSaved("saving");
-    try {
-      return await session.save();
-    } finally {
-      ports.setSaved(session.unsaved() ? "unsaved" : "saved");
-    }
-  };
+  // Autosave, the save pill and the last save on leaving are the safe save's
+  // (`safe-save.ts`), as they are for a workspace's file; these are the words.
+  const saving = autosaved(session, {
+    report: ports.report,
+    setSaved: ports.setSaved,
+    words: {
+      failed: (error) =>
+        `Write-ist could not save your screenplay, so your last few words are only on screen. ${message(error)}`,
+      unchecked: (error) =>
+        `Write-ist could not check whether your screenplay was changed outside it. ` +
+        `Nothing has been changed. ${message(error)}`,
+      staysOpen: `This project stays open until it saves, so nothing you have written is lost.`,
+    },
+    ...(ports.autosaveClock === undefined ? {} : { clock: ports.autosaveClock }),
+  });
 
   // The goals and names files sit beside the manuscript, so they take turns
   // with a rename too: neither is written while the folder is on the move.
@@ -446,64 +446,20 @@ export function manuscriptSession(ports: SessionPorts, read: ManuscriptRead): Ma
     ...(ports.autosaveClock === undefined ? {} : { clock: ports.autosaveClock }),
   });
 
-  // Set while the project is closing, to hold a failure for `leave` to say.
-  let leaving = false;
-  let unfinished: unknown;
-
-  const saving = autosave({
-    save: saveAndShow,
-    // Autosave is the thing the writer is not watching, so a failure it
-    // swallowed would be a failure nobody ever learned about (ADR-0008 rule 4).
-    // Their words are still on screen and still unsaved, and the next save
-    // will try again — which is what this says.
-    //
-    // **Except on the way out**, where there is no next save and the words are
-    // handed back to `leave` to say something truer about instead. Two panels
-    // for one failure would be the application talking over itself.
-    trouble: (error) => {
-      if (leaving) {
-        unfinished = error;
-        return;
-      }
-      // A save with nothing typed still reads the disk to compare it (#42),
-      // and a read that failed then put nothing at risk — so it says so,
-      // rather than that words are only on screen.
-      ports.report(
-        session.unsaved()
-          ? `${failure(error)} It will try again.`
-          : `Write-ist could not check whether your screenplay was changed outside it. ` +
-              `Nothing has been changed. ${message(error)}`,
-      );
-    },
-    ...(ports.autosaveClock === undefined ? {} : { clock: ports.autosaveClock }),
-  });
-
   // Switching to another application (ADR-0028), and back — which is when
   // something else is most likely to have changed the manuscript. The save
   // compares before it writes anything (#42).
   // A locked draft is never saved, so switching away has nothing to do.
   const readOnly = ports.readOnly === true;
-  const stopSwitchingAway = readOnly ? () => {} : ports.whenSwitchedAway(() => void saving.now());
-  const stopSwitchingBack = readOnly ? () => {} : ports.whenSwitchedBack(() => void saving.now());
+  const stopSwitchingAway = readOnly ? () => {} : ports.whenSwitchedAway(() => void saving.save());
+  const stopSwitchingBack = readOnly ? () => {} : ports.whenSwitchedBack(() => void saving.save());
 
   const leave = async ({ quiet = false }: { readonly quiet?: boolean } = {}): Promise<boolean> => {
     // Read, never written: there is nothing to save and no day to record.
     if (readOnly) return true;
     // Closing the project (ADR-0028), through the same routine as every
-    // other save.
-    unfinished = undefined;
-    leaving = true;
-    await saving.now();
-    leaving = false;
-    // **The one save with nothing after it.** There is no later autosave to
-    // try again, because the paper is about to go — so it does not go.
-    if (unfinished !== undefined) {
-      ports.report(
-        `${failure(unfinished)} This project stays open until it saves, ` +
-          `so nothing you have written is lost.`,
-      );
-      return false;
-    }
+    // other save. A failure is said there, and the paper does not go.
+    if (!(await saving.leave())) return false;
     // The ledger (ADR-0017): Tuesday's words and pages cannot be worked out
     // later, so they are written now, before the paper goes. A failure here
     // costs a chart, never the manuscript — so the project still leaves.
@@ -607,9 +563,7 @@ export function manuscriptSession(ports: SessionPorts, read: ManuscriptRead): Ma
       state = state.apply(transaction);
       offPaper.applied(transaction, was, state);
       if (transaction.docChanged) {
-        session.changed();
-        saving.typed();
-        ports.setSaved("unsaved");
+        saving.changed();
         settle({ editedFrom: before });
         const wordsBefore = words;
         words = wordsIn(state.doc);
@@ -628,7 +582,7 @@ export function manuscriptSession(ports: SessionPorts, read: ManuscriptRead): Ma
       }
     },
     unsaved: session.unsaved,
-    save: () => (readOnly ? Promise.resolve() : saving.now()),
+    save: () => (readOnly ? Promise.resolve() : saving.save()),
     showCounts,
     showGoal,
     goalsView: () => tracker.view(words),
