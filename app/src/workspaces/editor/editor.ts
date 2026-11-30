@@ -37,7 +37,10 @@
  * them closes the paper — the open draft saved first, as on leaving — and
  * opens it again on the other file. A locked draft is said by a small pill
  * beside the workspace bar (amended 2026-11-29), never a bar across the top,
- * and nothing typed reaches it. What is on disk is `src/project/drafts.ts`'s.
+ * and nothing typed reaches it. Which draft is on the paper, every move to
+ * another and what is put back when one fails are the draft desk's
+ * (`src/project/draft-desk.ts`), which this is the paper of; what is on disk is
+ * `src/project/drafts.ts`'s.
  *
  * ## It will not come down over a save it could not finish
  *
