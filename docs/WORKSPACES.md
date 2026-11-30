@@ -119,7 +119,12 @@ toolbox.pills.setStatus("w. 1,204");                         // the counts pill;
 toolbox.pills.setGoal({ text: "312 / 500", kind: "words", state: "short" }); // or undefined
 toolbox.pills.whenGoalsAsked(() => openMyGoals());
 toolbox.pills.setSaved("unsaved");                          // only if you do not use files.open
+toolbox.pills.setBesideBar(myPill);                         // a pill of your own beside the workspace bar; undefined takes it away
 ```
+
+The pill beside the bar is yours to fill and dress; the application floats it just right of the
+workspace bar, or a row lower on a narrow window, and shows it only while your workspace is on
+screen.
 
 ### Hotkeys — `toolbox.hotkeys`
 

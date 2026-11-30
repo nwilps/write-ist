@@ -76,7 +76,8 @@ Built as Noah approved it. Where this conflicts with the text above, this wins.
   of drafts always has its open draft at its foot.
 - **The choice is made at the lock, after the writing — never at the start of a draft.** The
   lock dialog shows the exact name the lock will take, in its sentence and on its button
-  ("Lock as Draft 1.1"), for whichever choice is selected.
+  ("Lock as Draft 1.1"), for whichever choice is selected. *(Its words quietened 2026-11-29, in
+  the last amendment below: "Lock as 1.1?", and "Lock as 1.1" on the button.)*
 - **Naming, exactly.** A name is read from the right:
   - `.R` is a revision: 1.1, 1.2, 2a.1, 2a-2.3.
   - A plain number is a trunk draft: 1, 2, 3.
@@ -187,8 +188,8 @@ draft came from, so a name does not have to spell out every parent.
   has one, is the **base** the letters are on: 2a and 2b.3 are on base 2, 1.1a on base 1.1.
 - **Revisions stop at .99.** Locking a draft whose latest lock is a .99 (1.99, 2a.99, 1.1a.99)
   offers no Revision: the lock dialog has nothing to choose and says the one name New Draft gives,
-  on its button too ("Lock as Draft 2"), with *Carry comments forward* off, as it always is for a
-  new draft. The writer may still turn it on.
+  on its button too ("Lock as Draft 2"; "Lock as 2" since the next amendment), with *Carry
+  comments forward* off, as it always is for a new draft. The writer may still turn it on.
 - **New Draft on the trunk** is the next plain number, as before: 1 or 1.1 → 2.
 - **New Draft on a branch is the next free letters on its base.** 2a's open draft locks 2a, 2a.1,
   then New Draft is **2b** (2c if 2b is taken). Never 2a-2, never 3a, and never back onto the
@@ -214,3 +215,29 @@ draft came from, so a name does not have to spell out every parent.
   second draft, drawn on 2a's row, and its revision is still 2a-2.1. Only the next *new* name
   changes: New Draft after a 2a-2 is the next free letters, never 2a-3. Opening an older project
   writes nothing.
+
+## Amended 2026-11-29: a quieter lock dialog, and the locked pill beside the workspace bar (Noah)
+
+Noah found the lock dialog and the card for a locked draft noisy. Only their words and their place
+change; **the naming rules above do not.**
+
+- **The lock dialog says one line: the name, as a question** — "Lock as 1.1?", "Lock as 1?",
+  "Lock as 2b?" — with no "Draft" in it, and nothing under it about what locking does. It follows
+  the choice as it changes. The button says the same name without the question ("Lock as 1.1").
+- **The choice is labelled "Draft or Revision"**, and its two options are **Revision · 1.2** and
+  **Draft · 2**. The rest is as before: the first lock on a line, and a lock after a .99, have no
+  choice and show none; *Carry comments forward* is on for a revision and off for a new draft, and
+  the writer's to flip.
+- **The note's box is tall enough for its whole 120 characters** without scrolling, with a very
+  dim `used/max` count in its bottom right corner. Typing and pasting stop at the cap, quietly; a
+  line break pasted in becomes a space, the note being one line.
+- **A locked draft on the paper is said by a pill, not a card in the right-hand column.** It is the
+  workspace bar's shape, floating just right of it, the panels' gap between them: the Lock, the
+  draft's name, then *Return to live* and *Branch from here* — `🔒 Draft 1.1 · Return to live ·
+  Branch from here`. When the window is too narrow for it there it takes a row of its own under the
+  bar, centred, rather than covering the tabs or leaving the window.
+- **The day it was locked and its note are on a card**, the Draft Tree's own, under the pill while
+  the pointer is on the lock and the name: the name, the note and the day in the tree's three steps
+  of lightness, a missing one an empty line. The lock and the name are a stop for the keys too,
+  before the two buttons, and the card comes up while the keys are on them.
+- **An open draft has no such pill.** It has no name until it is locked, so nothing names it.

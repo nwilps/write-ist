@@ -549,8 +549,10 @@ out of the open draft only (that is what "clearing comments at the lock" became)
 Tree…** draws the trunk, revisions, branches and every open draft as a map of nodes (ADR-0002,
 amended 2026-11-29: name and mark on the node, the rest on a card on hover or focus) — several may be open at once,
 the trunk's in `manuscript.fountain` and each branch's in `manuscript 2a.fountain` — and moves
-between them, saving first. A locked draft opens on the paper read-only, with a card in the right
-column (Return to live, Branch from here) rather than a bar. A project with only
+between them, saving first. A locked draft opens on the paper read-only, with a pill just right of
+the workspace bar (Return to live, Branch from here; its day and note on a card on hover) rather
+than a bar — a card in the right column until it was quietened on 2026-11-29 (ADR-0002, amended),
+when the lock dialog came down to one line, "Lock as 1.1?". A project with only
 `manuscript.fountain` is one open draft that locks as 1. `drafts.md` records each lock's *Carry
 comments forward* as `Comments: carried` or `Comments: not carried`; older locks have no such line,
 and keep none (ADR-0025, amended 2026-11-29). A branch takes the next free letter on its draft's
