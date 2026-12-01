@@ -40,11 +40,16 @@ export type { Project } from "../../../src/project/bundle.ts";
 export type { PlainSpellEngine, WordAt } from "../../../src/spelling/plain.ts";
 export type { ConfirmSpec } from "../screens/confirm-dialog.ts";
 export type { ContextMenu, ContextMenuSpec } from "../menus/context-menu.ts";
-export type { MenuAside, MenuDivider, MenuEntry, MenuItem } from "../menus/drop-menu.ts";
+export type { DropMenu, MenuAside, MenuDivider, MenuEntry, MenuItem, MenuSpec } from "../menus/drop-menu.ts";
 
 // The small pieces every screen is drawn with.
 /** Make an element with properties and children, as every screen does. */
 export { element } from "../screens/element.ts";
+/**
+ * A drop menu under a button, as `toolbox.menus.drop` makes one: for a piece
+ * drawn before it is handed a toolbox (the Editor's side panels, on their own).
+ */
+export { dropMenu } from "../menus/drop-menu.ts";
 /** Keys: whether a press is a chord, how a chord is written beside a menu item, whether a field has the keys. */
 export { chordHint, chordMatches, isCapturedKey, type Chord } from "../screens/shortcuts.ts";
 /** An error's own words, for the end of a sentence about the writer's file; and trouble said in a dialog, under its fields. */

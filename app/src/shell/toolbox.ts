@@ -13,7 +13,7 @@ import { workspaceFiles } from "../../../src/project/workspace-files.ts";
 import { plainSpelling, type PlainSpellEngine, type WordAt } from "../../../src/spelling/plain.ts";
 import { settingValue, type WorkspaceSettingValues } from "../../../src/settings/workspace-settings.ts";
 import { openContextMenu } from "../menus/context-menu.ts";
-import { claimMenu, releaseMenu } from "../menus/drop-menu.ts";
+import { claimMenu, dropMenu, releaseMenu } from "../menus/drop-menu.ts";
 import { showConfirm } from "../screens/confirm-dialog.ts";
 import { chordMatches, isCapturedKey } from "../screens/shortcuts.ts";
 import { addHotkey } from "./hotkeys.ts";
@@ -202,6 +202,7 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
     },
     menus: {
       open: openContextMenu,
+      drop: dropMenu,
       claim: claimMenu,
       release: releaseMenu,
     },

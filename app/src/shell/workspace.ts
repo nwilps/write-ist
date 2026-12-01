@@ -44,6 +44,7 @@ import type { WorkspacePlace, WorkspacePlaces } from "../../../src/project/works
 import type { WordAt } from "../../../src/spelling/plain.ts";
 import type { WorkspaceSetting } from "../../../src/settings/workspace-settings.ts";
 import type { ContextMenu, ContextMenuSpec } from "../menus/context-menu.ts";
+import type { DropMenu, MenuSpec } from "../menus/drop-menu.ts";
 import type { ConfirmSpec } from "../screens/confirm-dialog.ts";
 import type { ProjectDetailsRoute } from "../screens/project-dialogs.ts";
 import type { Chord } from "../screens/shortcuts.ts";
@@ -225,6 +226,12 @@ export interface Toolbox extends EarlierCalls {
   readonly menus: {
     /** Open a menu of items at a point; answers it, to close. */
     readonly open: (spec: ContextMenuSpec) => ContextMenu;
+    /**
+     * Make a button drop a menu of items below it, as the Editor's File, Edit
+     * and View rows do, with an access key held with Alt (`spec.access`).
+     * Answers it, to dispose of. Added 2026-12-01 (ADR-0046).
+     */
+    readonly drop: (trigger: HTMLButtonElement, spec: MenuSpec) => DropMenu;
     /** A menu-like thing of the workspace's own (a picker) is open: any other closes. */
     readonly claim: (menu: { readonly close: (returnFocus?: boolean) => void }) => void;
     /** …and is closed again. */

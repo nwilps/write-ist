@@ -74,7 +74,6 @@ import { pasteInto } from "../../../../src/screenplay/clipboard.ts";
 import { caretPlaceFrom, caretPlaceOf, selectionAtPlace, type CaretPlace } from "../../../../src/screenplay/caret-place.ts";
 import { commandForKey, keyTakenAway, runCommand, type CommandHost } from "./commands.ts";
 import { contextMenuItems } from "./context-menu-items.ts";
-import { openContextMenu, type ContextMenu } from "../../menus/context-menu.ts";
 import { editorMenus } from "./menus.ts";
 import { sidePanels } from "./panels.ts";
 import { commentCards, type CommentCards } from "./comment-cards.ts";
@@ -113,7 +112,7 @@ import type {
   Toolbox,
   WorkspaceManifest,
 } from "../../shell/workspace.ts";
-import { wholeToolbox, type WorkspacePlace } from "../../toolbox/index.ts";
+import { wholeToolbox, type ContextMenu, type WorkspacePlace } from "../../toolbox/index.ts";
 /** How often the Goal pill looks at the clock, to notice the day has turned over. */
 const GOAL_REFRESH_MS = 60_000;
 /**
@@ -305,7 +304,7 @@ function mount(into: HTMLElement, given: Toolbox): MountedWorkspace {
     // A newer right-click, or leaving, came while the dictionary was answering.
     if (ask !== contextAsks || gone || view === undefined) return;
     const editing = view;
-    contextMenu = openContextMenu({
+    contextMenu = toolbox.menus.open({
       label: "Edit",
       items,
       x,
@@ -544,7 +543,7 @@ function mount(into: HTMLElement, given: Toolbox): MountedWorkspace {
 
   // The paper with a column of panels either side (the desk design, §2.2),
   // and the comments' cards in those columns, under the panels.
-  const panels = sidePanels(startSearch, editorMenus(host), host.addComment);
+  const panels = sidePanels(startSearch, editorMenus(host), host.addComment, toolbox.menus.drop);
   const commentLayer = commentCards({ page, columns: { left: panels.left, right: panels.right } });
   cards = commentLayer;
   // Ctrl+M, through the toolbox (ADR-0045): listed under the Editor, answered

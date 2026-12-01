@@ -22,10 +22,10 @@ import type { EditorView } from "prosemirror-view";
 import { NUMBERED_TYPES, setElementType } from "../../../../src/screenplay/element-keys.ts";
 import type { ElementType } from "../../../../src/screenplay/document.ts";
 import { screenplaySchema } from "../../../../src/screenplay/schema.ts";
-import { dropMenu, type DropMenu, type MenuEntry } from "../../menus/drop-menu.ts";
 import { element } from "../../screens/element.ts";
 import { scrollWindow } from "../../screens/scroll-window.ts";
 import { chordHint } from "../../screens/shortcuts.ts";
+import { dropMenu, type DropMenu, type MenuEntry, type Toolbox } from "../../toolbox/index.ts";
 import { commandById, hintOf, whenKeyBindingsChange, type Command } from "./commands.ts";
 import { jumpToHeading, sceneHeadings } from "./scene-jump.ts";
 
@@ -101,11 +101,13 @@ export function keepWheelIn(list: HTMLElement, event: WheelEvent): void {
 /**
  * @param menus The items of each menu row, by its name. A row that is not
  *   here has no menu yet.
+ * @param drop How a menu row drops its menu: the toolbox's (`toolbox.menus.drop`).
  */
 export function sidePanels(
   openSearch: () => void = () => {},
   menus: Readonly<Record<string, readonly MenuEntry[]>> = {},
   addComment: () => void = () => {},
+  drop: Toolbox["menus"]["drop"] = dropMenu,
 ): Panels {
   let view: EditorView | undefined;
   const openMenus: DropMenu[] = [];
@@ -145,7 +147,7 @@ export function sidePanels(
       const trigger = row(label, chordHint({ key: access, alt: true }));
       const items = menus[label];
       if (items === undefined) return trigger;
-      const opened = dropMenu(trigger, { label, access, items });
+      const opened = drop(trigger, { label, access, items });
       openMenus.push(opened);
       return opened.anchor;
     }),
