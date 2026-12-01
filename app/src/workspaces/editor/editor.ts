@@ -104,7 +104,6 @@ import { openKeyboardShortcutsDialog } from "./keyboard-shortcuts-dialog.ts";
 import { openTitlePageDialog } from "./title-page-dialog.ts";
 import { openSearch, type SearchDialog } from "./search-dialog.ts";
 import { element } from "../../screens/element.ts";
-import { tauriSpellEngine } from "../../spell-tauri.ts";
 import { message } from "../../screens/trouble.ts";
 import { isCapturedKey, type Chord } from "../../screens/shortcuts.ts";
 import type {
@@ -667,7 +666,8 @@ function mount(into: HTMLElement, given: Toolbox): MountedWorkspace {
         ledger: toolbox.ledger,
         whenSwitchedAway: toolbox.window.whenSwitchedAway,
         whenSwitchedBack: toolbox.window.whenSwitchedBack,
-        spellEngine: tauriSpellEngine,
+        // The application's dictionary, the one every workspace checks with.
+        spellEngine: toolbox.spelling,
         drawSeam: drawSheetBreak,
         drawOffer,
         placeOffer,

@@ -172,6 +172,7 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
       misspelled: async (words) => (engine === undefined ? [] : engine.misspelled(words)),
       suggest: async (word) => (engine === undefined ? [] : engine.suggest(word)),
       addWord: async (word) => (engine === undefined ? false : engine.addWord(word)),
+      removeWord: async (word) => (await engine?.removeWord?.(word)) ?? false,
     },
     pills: {
       setStatus: earlier.setStatus,

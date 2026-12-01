@@ -182,6 +182,12 @@ export interface Toolbox extends EarlierCalls {
     readonly suggest: (word: string) => Promise<readonly string[]>;
     /** Add a word to the writer's own dictionary. Answers whether it was new. */
     readonly addWord: (word: string) => Promise<boolean>;
+    /**
+     * Take a word the writer added out of their dictionary again — an undone
+     * Add to Dictionary. The shipped dictionary is never changed. Answers
+     * whether it was one of theirs. Added 2026-12-01 (ADR-0046).
+     */
+    readonly removeWord: (word: string) => Promise<boolean>;
   };
 
   /**
