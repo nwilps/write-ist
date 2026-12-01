@@ -38,9 +38,8 @@ import {
   type TitlePageForm,
   type TitlePageKey,
 } from "../../../../src/screenplay/title-page.ts";
-import { chordMatches, type Chord } from "../../screens/shortcuts.ts";
 import { titlePagePreview } from "./title-page-preview.ts";
-import { dialogAction, dialogKeys, element, field, trouble } from "../../toolbox/index.ts";
+import { type Chord, chordMatches, dialogAction, dialogKeys, element, field, trouble } from "../../toolbox/index.ts";
 
 export interface TitlePageDialogOptions {
   readonly titlePage: readonly TitlePageField[];

@@ -23,10 +23,8 @@
  * opens with nothing focused, as Goals does. Its own key closes it again.
  */
 import { TAB_CYCLE } from "../../../../src/screenplay/element-keys.ts";
-import { chordHint, chordMatches } from "../../screens/shortcuts.ts";
-import { addedGroups } from "../../shell/hotkeys.ts";
 import { chordsOf, commandById, hintsOf, withWorkspaceTabs, type Command } from "./commands.ts";
-import { dialogAction, dialogKeys, element } from "../../toolbox/index.ts";
+import { addedGroups, chordHint, chordMatches, dialogAction, dialogKeys, element } from "../../toolbox/index.ts";
 
 export interface KeyboardShortcutsDialogOptions {
   readonly closed: () => void;

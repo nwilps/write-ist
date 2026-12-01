@@ -107,15 +107,18 @@ import { openGoalsDialog } from "./goals-dialog.ts";
 import { openKeyboardShortcutsDialog } from "./keyboard-shortcuts-dialog.ts";
 import { openTitlePageDialog } from "./title-page-dialog.ts";
 import { openSearch, type SearchDialog } from "./search-dialog.ts";
-import { element } from "../../screens/element.ts";
-import { message } from "../../screens/trouble.ts";
-import { isCapturedKey, type Chord } from "../../screens/shortcuts.ts";
-import type {
-  MountedWorkspace,
-  Toolbox,
-  WorkspaceManifest,
-} from "../../shell/workspace.ts";
-import { wholeToolbox, type ContextMenu, type WorkspacePlace } from "../../toolbox/index.ts";
+import {
+  element,
+  isCapturedKey,
+  message,
+  wholeToolbox,
+  type Chord,
+  type ContextMenu,
+  type MountedWorkspace,
+  type Toolbox,
+  type WorkspaceManifest,
+  type WorkspacePlace,
+} from "../../toolbox/index.ts";
 /** How often the Goal pill looks at the clock, to notice the day has turned over. */
 const GOAL_REFRESH_MS = 60_000;
 /**

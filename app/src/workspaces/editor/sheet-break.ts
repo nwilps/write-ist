@@ -10,7 +10,7 @@
  * How it looks is `app/src/style/sheets.css`; this builds the parts.
  */
 import type { SheetBreak } from "../../../../src/screenplay/sheets.ts";
-import { element } from "../../screens/element.ts";
+import { element } from "../../toolbox/index.ts";
 
 /** `(CONT'D)` as the layout ends the cue with it. */
 const CONTD = "(CONT'D)";

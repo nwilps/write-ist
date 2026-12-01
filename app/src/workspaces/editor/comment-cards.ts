@@ -50,7 +50,7 @@ import {
 } from "../../../../src/screenplay/comment-editing.ts";
 import { cappedRemark, REMARK_MAX } from "../../../../src/comments.ts";
 import { PAUSE_MS } from "../../../../src/screenplay/undo-grouping.ts";
-import { element } from "../../screens/element.ts";
+import { element } from "../../toolbox/index.ts";
 import {
   connectorRoute,
   preferredSide,

@@ -16,6 +16,7 @@
  * A modal `<dialog>` with no heading, as Settings' is, named for a screen
  * reader; Escape or Done closes it.
  */
+import { cell, dialogAction, dialogKeys, element, emptyLine, onEnterWhileEditing, rowAction } from "../../toolbox/index.ts";
 
 export interface NameListDialogOptions {
   /** "Character List" or "Location List": the dialog's name. */
@@ -122,5 +123,4 @@ export function openNameListDialog(into: HTMLElement, options: NameListDialogOpt
   modal.showModal();
   keys.edit(field);
   return modal;
-}import { cell, dialogAction, dialogKeys, element, emptyLine, onEnterWhileEditing, rowAction } from "../../toolbox/index.ts";
-
+}

@@ -18,8 +18,8 @@
  */
 import { createElement, Lock } from "lucide";
 import type { LockedDraft } from "../../../../src/project/drafts.ts";
-import { element } from "../../screens/element.ts";
 import { lockedDetails } from "./draft-tree-dialog.ts";
+import { element } from "../../toolbox/index.ts";
 
 export interface LockedPill {
   readonly element: HTMLElement;
