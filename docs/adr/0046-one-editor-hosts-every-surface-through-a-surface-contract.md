@@ -37,10 +37,12 @@ Editor hosts.
   lands on the Location List as a place called `LATER:`. Noah decided: it comes off the Location
   List, stays a scene in *Jump to*, and autocomplete offers it whole, as a **whole scene heading**.
   `LATER` and `LATER:` behave the same.
-- **Planned, after PR 3, not built: search commands.** Typing `pg: 23` into Search goes to page
-  23; `ac: text` searches action lines only. Search stays the Editor's; the surface names its
-  element kinds and their short prefixes, the Editor supplies pages. PR 2 and PR 3 only leave room
-  for it.
+- **Planned, after PR 3, not built: search commands, an open set that grows.** A command is a
+  short prefix and a colon, typed into Search. Some are general, from the Editor or the toolbox
+  (`pg: 23` goes to page 23); some come from the surface, such as a filter for each element kind
+  (`ac: text` searches action lines only). Those two are examples, not the list. A new command is
+  an addition, so `SURFACE_VERSION` does not change. Search stays the Editor's; PR 2 and PR 3 only
+  leave room for it.
 - **Prose is not in these PRs.** It is how the contract will be tested later.
 
 ## The forcing reason
@@ -193,10 +195,19 @@ holds this place?" is an addition to the toolbox, free under ADR-0045's versioni
 ### Planned, not built: search commands
 
 **Planned, after PR 3, and not part of PR 2 or PR 3 (Noah, 2026-12-01).** A writer types a short
-command into Search instead of words to find:
+command into Search instead of words to find. **The commands are an open set that grows**, which
+Noah means to build on; the two named here are examples, not the list.
 
-- `pg: 23` goes to page 23;
-- `ac: text` finds `text` in action lines only, and the same for each element kind, by its prefix.
+A command is a short prefix and a colon. Commands come from two places:
+
+- **General commands**, from the Editor or the toolbox, which work the same on every surface. For
+  example, `pg: 23` goes to page 23.
+- **Surface commands**, which the surface supplies — such as a filter for each of its element
+  kinds, by that kind's prefix. For example, `ac: text` finds `text` in action lines only.
+
+**A new command is an addition.** Commands can be added over time without changing the
+contract's version: `SURFACE_VERSION` stays 1, under ADR-0045's versioning rule. A workspace might
+one day register commands of its own; that is a possibility, not a promise.
 
 **Search stays a general Editor job.** The commands are read by the Editor's search, not by the
 surface. The surface supplies its element kinds and a short prefix for each (`ac` for action); the
@@ -404,7 +415,7 @@ and after.
 - Change the Fountain file, `names.txt`, or anything a writer sees.
 - Build any of what it plans: PR 2, the retirement, PR 3 and the `LATER:` fix each come later, in
   their own pull requests.
-- Build search commands (`pg:`, `ac:`), or anything that reads the *Jump to* list besides the
+- Build search commands (for example `pg:` and `ac:`), or anything that reads the *Jump to* list besides the
   Editor. Both are later work; this note only leaves room for them.
 - Decide runtime loading, a sandbox, or community surfaces (ADR-0045, *Not yet*).
 
@@ -432,6 +443,6 @@ six answers:
 - ***Jump to* belongs to the toolbox.** The list is a toolbox piece other tools may read later —
   search, or a workspace showing which scene a match is in. Nothing that reads it is promised. It
   moves in PR 2.
-- **Search commands are planned, after PR 3.** `pg: 23` goes to a page; `ac: text` searches action
-  lines only. Search stays the Editor's; the surface supplies element kinds and their prefixes,
+- **Search commands are planned, after PR 3.** For example, `pg: 23` goes to a page; `ac: text`
+  searches action lines only. Search stays the Editor's; the surface supplies element kinds and their prefixes,
   the Editor supplies pages. Not built, and not part of PR 2 or PR 3.
