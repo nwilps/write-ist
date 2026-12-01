@@ -21,6 +21,7 @@ export {
   type DetailsRequest,
   type GoalPill,
   type MountedWorkspace,
+  type NamesFile,
   type SaveState,
   type SettingsRequest,
   type Toolbox,
@@ -35,6 +36,7 @@ export { wholeToolbox } from "../shell/toolbox.ts";
 export type { FileWork, FolderEntry, OpenFile, WorkspaceFiles } from "../../../src/project/workspace-files.ts";
 export type { FileSaveState, WorkspaceFileRead } from "../../../src/project/workspace-file.ts";
 export type { WorkspacePlace } from "../../../src/project/workspace-places.ts";
+export type { ByHand, NamedEntry, NamedKind, NamedThings, NameEntry } from "../../../src/names/named-things.ts";
 export type { ProjectDetails } from "../../../src/project/details.ts";
 export type { Project } from "../../../src/project/bundle.ts";
 export type { PlainSpellEngine, WordAt } from "../../../src/spelling/plain.ts";

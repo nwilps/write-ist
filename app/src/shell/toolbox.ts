@@ -8,7 +8,9 @@
  * Nothing here knows what a workspace is for. It reads the manifest's id,
  * name, `files` and `settings`, and nothing else of it.
  */
+import { NAMES_FILE } from "../../../src/project/bundle.ts";
 import { readDetails } from "../../../src/project/details.ts";
+import { readByHand, writeByHand, type NamedThings } from "../../../src/names/named-things.ts";
 import { workspaceFiles } from "../../../src/project/workspace-files.ts";
 import { plainSpelling, type PlainSpellEngine, type WordAt } from "../../../src/spelling/plain.ts";
 import { settingValue, type WorkspaceSettingValues } from "../../../src/settings/workspace-settings.ts";
@@ -40,6 +42,13 @@ export interface ToolboxParts {
   readonly appSettings: () => WorkspaceSettingValues | undefined;
   /** The writer changed Settings. Answers how to stop listening. */
   readonly whenAppSettingsChanged: (act: () => void) => () => void;
+  /** The project's named things, one holder for every workspace of it (`names.share`). */
+  readonly named?: SharedNames;
+}
+
+/** Where the project's lists are, shared by every workspace's toolbox. */
+export interface SharedNames {
+  lists: (() => NamedThings | undefined) | undefined;
 }
 
 /** A toolbox, and how to put it away when its workspace comes down. */
@@ -140,6 +149,14 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
     stop: stopResting,
   };
 
+  // --- Named things: the names file, and the project's lists for any workspace to read. ---
+  const named: SharedNames = parts.named ?? { lists: undefined };
+  const shares = new Set<() => NamedThings | undefined>();
+  const unshare = (lists: () => NamedThings | undefined): void => {
+    shares.delete(lists);
+    if (named.lists === lists) named.lists = undefined;
+  };
+
   const settingOf = (setting: string) => {
     const found = manifest.settings?.find((each) => each.id === setting);
     if (found === undefined) throw new Error(`${setting} is not one of ${manifest.name}'s settings.`);
@@ -201,6 +218,21 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
         return taken;
       },
     },
+    names: {
+      open: (kinds) => ({
+        read: () => readByHand(earlier.filesystem, earlier.project, NAMES_FILE, kinds),
+        write: async (byHand, project = earlier.project) => {
+          if (project.marker.projectId !== projectId()) throw new Error("That is not this project's names file.");
+          await writeByHand(earlier.filesystem, project, NAMES_FILE, kinds, byHand);
+        },
+      }),
+      share: (lists) => {
+        shares.add(lists);
+        named.lists = lists;
+        return () => unshare(lists);
+      },
+      lists: () => named.lists?.(),
+    },
     menus: {
       open: openContextMenu,
       drop: dropMenu,
@@ -243,6 +275,7 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
     toolbox,
     dispose: () => {
       stopResting();
+      for (const lists of [...shares]) unshare(lists);
       for (const remove of [...removals]) remove();
       if (listening) window.removeEventListener("keydown", pressed, true);
       listening = false;
@@ -251,7 +284,7 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
 }
 
 /** The grouped calls: a toolbox the shell built has every one. */
-const GROUPS = ["files", "memory", "spelling", "pills", "hotkeys", "menus", "dialogs", "settings", "details", "window"] as const;
+const GROUPS = ["files", "memory", "spelling", "pills", "hotkeys", "names", "menus", "dialogs", "settings", "details", "window"] as const;
 
 /**
  * **A toolbox whole, from a context of version 1 that carries only the

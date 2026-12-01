@@ -42,6 +42,7 @@ import type { ProjectDetails } from "../../../src/project/details.ts";
 import type { WorkspaceFiles } from "../../../src/project/workspace-files.ts";
 import type { WorkspacePlace, WorkspacePlaces } from "../../../src/project/workspace-places.ts";
 import type { WordAt } from "../../../src/spelling/plain.ts";
+import type { ByHand, NamedKind, NamedThings } from "../../../src/names/named-things.ts";
 import type { WorkspaceSetting } from "../../../src/settings/workspace-settings.ts";
 import type { ContextMenu, ContextMenuSpec } from "../menus/context-menu.ts";
 import type { DropMenu, MenuSpec } from "../menus/drop-menu.ts";
@@ -82,6 +83,21 @@ export interface WorkspaceHotkey {
   readonly chord: Chord;
   /** Pressed while this workspace is on screen and no dialog is open. */
   readonly act: () => void;
+}
+
+/**
+ * The names file, opened for the kinds a workspace declares
+ * (`toolbox.names.open`): what the writer added to and removed from each
+ * list by hand.
+ */
+export interface NamesFile<K extends string = string> {
+  /** What it holds; nothing by hand when there is none. Rejects when it will not read, and then nothing may write over it. */
+  readonly read: () => Promise<ByHand<K>>;
+  /**
+   * Write it, whole or not at all. `project` is where the project is now,
+   * for a write queued behind a rename; another project's is refused.
+   */
+  readonly write: (byHand: ByHand<K>, project?: Project) => Promise<void>;
 }
 
 /** A goal for the Goal pill: what it says, and the hooks the stylesheet colours it by. */
@@ -223,6 +239,27 @@ export interface Toolbox extends EarlierCalls {
    */
   readonly hotkeys: {
     readonly add: (hotkey: WorkspaceHotkey) => (() => void) | undefined;
+  };
+
+  /**
+   * **Named things** — the lists of names a manuscript uses (the Editor's
+   * characters and locations), of kinds declared by whoever fills them: the
+   * counts, what the writer added and removed by hand, the names file
+   * (`names.txt`, in the project) and the offer by prefix
+   * (`src/names/named-things.ts`). Any workspace may read the lists. Added
+   * 2026-12-01 (ADR-0046).
+   */
+  readonly names: {
+    /** The names file, for these kinds, each with its headings in the file. */
+    readonly open: <K extends string>(kinds: readonly NamedKind<K>[]) => NamesFile<K>;
+    /**
+     * These are the project's lists from now on: the workspace that fills
+     * them says so, and hands how to ask for them as they are. Answers how to
+     * stop; coming down stops it too.
+     */
+    readonly share: (lists: () => NamedThings | undefined) => () => void;
+    /** The project's lists as they are now, or `undefined` while no workspace fills them. */
+    readonly lists: () => NamedThings | undefined;
   };
 
   /**

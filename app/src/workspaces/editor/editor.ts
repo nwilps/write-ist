@@ -55,6 +55,7 @@ import { Selection, TextSelection } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { EXPORT_FORMATS, exportScript } from "../../../../src/project/export-formats.ts";
 import { MANUSCRIPT_FILE } from "../../../../src/project/bundle.ts";
+import { SCREENPLAY_NAME_KINDS } from "../../../../src/project/names-file.ts";
 import { lockNames, readDrafts } from "../../../../src/project/drafts.ts";
 import { draftDesk, fileOnPaper, type OnPaper } from "../../../../src/project/draft-desk.ts";
 import { exportScreenplay } from "../../../../src/screenplay/import.ts";
@@ -410,6 +411,11 @@ function mount(into: HTMLElement, given: Toolbox): MountedWorkspace {
     });
   };
   const stopListeningForGoals = toolbox.pills.whenGoalsAsked(editGoals);
+  // The name lists are the toolbox's named things (ADR-0046): the Editor
+  // declares the screenplay's two kinds, the session feeds them each
+  // element's names, and any workspace may read them as they are.
+  const namesFile = toolbox.names.open(SCREENPLAY_NAME_KINDS);
+  const stopSharingNames = toolbox.names.share(() => session?.names);
   // Edit ▸ Character List and Location List: the names autocomplete offers.
   // Adding and removing say nothing; the list redrawn is the answer.
   const editNameList = (kind: NameKind): void => {
@@ -418,7 +424,7 @@ function mount(into: HTMLElement, given: Toolbox): MountedWorkspace {
     openNameListDialog(into, {
       title: kind === "character" ? "Character List" : "Location List",
       noun: kind,
-      names: () => writing.nameList(kind),
+      names: () => toolbox.names.lists()?.list(kind) ?? [],
       add: (name) => writing.addName(kind, name),
       remove: (name) => writing.removeName(kind, name),
       closed: () => view?.focus(),
@@ -620,7 +626,7 @@ function mount(into: HTMLElement, given: Toolbox): MountedWorkspace {
     let place: CaretPlace | undefined;
     try {
       [read, details, place] = await Promise.all([
-        readManuscript(toolbox.filesystem, toolbox.project, toolbox.report, file),
+        readManuscript(toolbox.filesystem, toolbox.project, toolbox.report, file, namesFile),
         // The project's own formatting (`details.md`); never throws.
         readDetails(toolbox.filesystem, toolbox.project.path),
         // Where the caret was left in this draft; nothing when it never was. Never throws.
@@ -673,6 +679,7 @@ function mount(into: HTMLElement, given: Toolbox): MountedWorkspace {
         placeOffer,
         formatting,
         readOnly: locked,
+        namesFile,
         reloaded: (spellingWasOn) => {
           view?.updateState(writing.state);
           if (spellingWasOn && view !== undefined) writing.spellcheck.setOn(view, true);
@@ -867,6 +874,7 @@ function mount(into: HTMLElement, given: Toolbox): MountedWorkspace {
         clearInterval(goalClock);
         stopListeningForGoals();
         stopListeningForDetails();
+        stopSharingNames();
         stopListeningForSearch?.();
         page.removeEventListener("contextmenu", onContextMenu);
         stopMarginClicks();
@@ -894,6 +902,7 @@ function mount(into: HTMLElement, given: Toolbox): MountedWorkspace {
       clearInterval(goalClock);
       stopListeningForGoals();
       stopListeningForDetails();
+      stopSharingNames();
       session = undefined;
       page.removeEventListener("contextmenu", onContextMenu);
       stopMarginClicks();

@@ -45,6 +45,7 @@
  * A use is one cue element or one heading. Cut material (the boneyard) is
  * skipped, and so is a cue or heading with nothing left after the rule.
  */
+import { NamedThings, normaliseName, type NamedEntry } from "../names/named-things.ts";
 import { characterName } from "./continuations.ts";
 import type { Element } from "./document.ts";
 
@@ -58,9 +59,7 @@ export interface NameLine {
 }
 
 /** A name as the lists key it: capitals, single-spaced. */
-export function normaliseName(raw: string): string {
-  return raw.replace(/\s+/g, " ").trim().toUpperCase();
-}
+export { normaliseName };
 
 /** `INT.`, `EXT.`, `EST.`, `INT./EXT.`, `EXT./INT.`, `INT/EXT.`, `EXT/INT.`, `I/E.` (ADR-0021). */
 const PREFIX = /^(?:INT\.?\s*\/\s*EXT|EXT\.?\s*\/\s*INT|I\s*\/\s*E|INT|EXT|EST)(?:\.|\s|$)\s*/i;
@@ -166,15 +165,7 @@ export function nameOf(line: NameLine): { readonly kind: NameKind; readonly name
   return undefined;
 }
 
-/** One name, as the census counts it. */
-export interface NameEntry {
-  /** In capitals, as it is offered and inserted. */
-  readonly name: string;
-  /** Cues or headings in the manuscript that give this name. */
-  readonly uses: number;
-  /** On its list: not removed by the writer. */
-  readonly listed: boolean;
-}
+export type { NameEntry } from "../names/named-things.ts";
 
 export interface NameListOptions {
   /** Names the writer added by hand, from the names file. */
@@ -183,34 +174,27 @@ export interface NameListOptions {
   readonly removed?: Readonly<Record<NameKind, Iterable<string>>>;
 }
 
-const KINDS: readonly NameKind[] = ["character", "location"];
+/** The two kinds the screenplay tracks, in the names file's order. */
+export const NAME_KINDS: readonly NameKind[] = ["character", "location"];
 
-export class NameLists {
-  private readonly counts: Record<NameKind, Map<string, number>> = {
-    character: new Map(),
-    location: new Map(),
-  };
-  private readonly addedByHand: Record<NameKind, Set<string>> = {
-    character: new Set(),
-    location: new Set(),
-  };
-  /** Removed by hand, and not typed again since. */
-  private readonly removedByHand: Record<NameKind, Set<string>> = {
-    character: new Set(),
-    location: new Set(),
-  };
-  private changes = 0;
-  private removedChanges = 0;
+/** What each line names, read by `nameOf`: none, or one entry. */
+function entriesOf(lines: readonly NameLine[]): NamedEntry<NameKind>[] {
+  const entries: NamedEntry<NameKind>[] = [];
+  for (const line of lines) {
+    const found = nameOf(line);
+    if (found !== undefined) entries.push(found);
+  }
+  return entries;
+}
 
-  private listCache: { version: number; lists: Record<NameKind, readonly string[]> } | undefined;
-
+/**
+ * The character list and the location list: the toolbox's named things
+ * (`src/names/named-things.ts`, ADR-0046) of the screenplay's two kinds, fed
+ * what each cue and heading names (`nameOf`).
+ */
+export class NameLists extends NamedThings<NameKind> {
   constructor(options: Pick<NameListOptions, "added"> = {}) {
-    for (const kind of KINDS) {
-      for (const name of options.added?.[kind] ?? []) {
-        const key = normaliseName(name);
-        if (key !== "") this.addedByHand[kind].add(key);
-      }
-    }
+    super(NAME_KINDS, options);
   }
 
   /**
@@ -221,14 +205,7 @@ export class NameLists {
   static of(lines: readonly NameLine[], options: NameListOptions = {}): NameLists {
     const lists = new NameLists(options);
     lists.apply([], lines);
-    for (const kind of KINDS) {
-      for (const name of options.removed?.[kind] ?? []) {
-        const key = normaliseName(name);
-        if (key === "" || lists.addedByHand[kind].has(key)) continue;
-        if (lists.counts[kind].has(key)) lists.removedByHand[kind].add(key);
-      }
-    }
-    lists.changes += 1;
+    lists.settleRemoved(options.removed);
     return lists;
   }
 
@@ -238,150 +215,6 @@ export class NameLists {
    * A removed name is not brought back here: that is `typed`'s.
    */
   apply(removed: readonly NameLine[], inserted: readonly NameLine[]): boolean {
-    let changed = false;
-    for (const line of removed) {
-      const found = nameOf(line);
-      if (found === undefined) continue;
-      const counts = this.counts[found.kind];
-      const left = (counts.get(found.name) ?? 0) - 1;
-      if (left > 0) counts.set(found.name, left);
-      else counts.delete(found.name);
-      changed = true;
-    }
-    for (const line of inserted) {
-      const found = nameOf(line);
-      if (found === undefined) continue;
-      const counts = this.counts[found.kind];
-      counts.set(found.name, (counts.get(found.name) ?? 0) + 1);
-      changed = true;
-    }
-    if (changed) this.changes += 1;
-    return changed;
+    return this.applyEntries(entriesOf(removed), entriesOf(inserted));
   }
-
-  /**
-   * The writer typed a name as a new cue or heading, and the caret has left
-   * it: a removed name is back on its list, and no longer removed. Answers
-   * whether it was removed.
-   */
-  typed(kind: NameKind, name: string): boolean {
-    if (!this.removedByHand[kind].delete(normaliseName(name))) return false;
-    this.changes += 1;
-    this.removedChanges += 1;
-    return true;
-  }
-
-  /** Bumps whenever the names removed by hand change: what the names file holds changed. */
-  get removedVersion(): number {
-    return this.removedChanges;
-  }
-
-  /** Bumps whenever anything an answer depends on changes. */
-  get version(): number {
-    return this.changes;
-  }
-
-  /** The names on a list, by name: used or added by hand, and not removed. */
-  list(kind: NameKind): readonly string[] {
-    return this.cachedLists()[kind];
-  }
-
-  /**
-   * Every name the manuscript uses or the writer added, by name, with its
-   * uses and whether it is on the list — the census a test or a measure reads.
-   */
-  entries(kind: NameKind): readonly NameEntry[] {
-    const names = new Set<string>([...this.counts[kind].keys(), ...this.addedByHand[kind]]);
-    return [...names].sort(compareNames).map((name) => ({
-      name,
-      uses: this.counts[kind].get(name) ?? 0,
-      listed: !this.removedByHand[kind].has(name),
-    }));
-  }
-
-  /** How many times the manuscript uses a name. */
-  uses(kind: NameKind, name: string): number {
-    return this.counts[kind].get(normaliseName(name)) ?? 0;
-  }
-
-  isListed(kind: NameKind, name: string): boolean {
-    const key = normaliseName(name);
-    if (this.removedByHand[kind].has(key)) return false;
-    return this.addedByHand[kind].has(key) || (this.counts[kind].get(key) ?? 0) > 0;
-  }
-
-  isRemoved(kind: NameKind, name: string): boolean {
-    return this.removedByHand[kind].has(normaliseName(name));
-  }
-
-  /**
-   * The writer adds a name to its list (Edit ▸ Character List, Location List):
-   * on it at once, and no longer removed if it was. Answers whether anything
-   * changed.
-   */
-  add(kind: NameKind, name: string): boolean {
-    const key = normaliseName(name);
-    if (key === "") return false;
-    const unremoved = this.removedByHand[kind].delete(key);
-    const added = !this.addedByHand[kind].has(key);
-    this.addedByHand[kind].add(key);
-    if (!unremoved && !added) return false;
-    if (unremoved) this.removedChanges += 1;
-    this.changes += 1;
-    return true;
-  }
-
-  /**
-   * The writer removes a name from its list: deleted from it, and kept as
-   * removed so the uses the script has now do not put it back. A name the
-   * script does not use is simply off the list. Answers whether anything
-   * changed.
-   */
-  remove(kind: NameKind, name: string): boolean {
-    const key = normaliseName(name);
-    if (key === "") return false;
-    const wasAdded = this.addedByHand[kind].delete(key);
-    const removes = this.counts[kind].has(key) && !this.removedByHand[kind].has(key);
-    if (removes) {
-      this.removedByHand[kind].add(key);
-      this.removedChanges += 1;
-    }
-    if (!wasAdded && !removes) return false;
-    this.changes += 1;
-    return true;
-  }
-
-  /** The names the writer added by hand, for the names file. */
-  added(kind: NameKind): readonly string[] {
-    return [...this.addedByHand[kind]].sort(compareNames);
-  }
-
-  /** The names the writer removed and that have not come back, for the names file. */
-  removed(kind: NameKind): readonly string[] {
-    return [...this.removedByHand[kind]].sort(compareNames);
-  }
-
-  /**
-   * The names on a list a prefix begins, for autocomplete (step 9). Case is
-   * the writer's to vary; what is returned is in capitals.
-   */
-  startingWith(kind: NameKind, prefix: string): readonly string[] {
-    const start = normaliseName(prefix);
-    return this.list(kind).filter((name) => name.startsWith(start));
-  }
-
-  private cachedLists(): Record<NameKind, readonly string[]> {
-    if (this.listCache?.version === this.changes) return this.listCache.lists;
-    const build = (kind: NameKind): string[] => {
-      const names = new Set<string>([...this.counts[kind].keys(), ...this.addedByHand[kind]]);
-      return [...names].filter((name) => !this.removedByHand[kind].has(name)).sort(compareNames);
-    };
-    const lists = { character: build("character"), location: build("location") };
-    this.listCache = { version: this.changes, lists };
-    return lists;
-  }
-}
-
-function compareNames(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
 }
