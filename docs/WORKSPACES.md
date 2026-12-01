@@ -70,7 +70,8 @@ application.
   code and built with the application. There is no loading from elsewhere, no install button, no
   signing and no permission sandbox yet (see [Planned](#5-planned--not-built-yet)).
 - **Be a new surface.** A workspace sits beside the Editor; it does not replace the screenplay
-  engine the Editor runs on.
+  engine the Editor runs on. A surface is not a kind of workspace: it is what the Editor hosts
+  (ADR-0046).
 
 ---
 
@@ -558,7 +559,8 @@ These are the same whatever is being written:
 | --- | --- | --- |
 | **Saving** | The safe save, autosave and its moments, outside changes, the save pill, never writing over a file that will not read. | **Yes** — `toolbox.files`. The Editor still saves its manuscript through the earlier `filesystem` call. |
 | **Places** | Where the writer was; the five-second rest; writing only a place that moved; one store. | **Yes** — `toolbox.memory`, for every workspace including the Editor. |
-| **Named things** | The name lists (the character list, the location list): keeping them, what the writer added or removed by hand, autocomplete from them. | **No.** The name lists are the Editor's own today. |
+| **Named things** | The name lists (the character list, the location list): keeping them, what the writer added or removed by hand, autocomplete from them. | **No.** The name lists are the Editor's own today; they move into the toolbox, for any workspace, in the Editor's move (ADR-0046). |
+| ***Jump to*** | The list of ranges a writer jumps between (the screenplay's scenes): each one's text and where it starts, for any workspace or tool to read. | **No.** The list is the Editor's own today (`scene-jump.ts`); it moves into the toolbox in the Editor's move (ADR-0046). |
 | **Comments** | How a comment behaves: anchored to a span, held once on the document, resolving keeps the words, never in a count, a page or an export. | **No.** Comments live in the document model (`src/comments.ts`) and the Editor. |
 | **The export flow** | The Export As dialog, choosing where it goes, and the safety rules — never over the project's manuscript, a draft or `drafts.md`; written whole or not at all. | **Partly.** `chooseCopyLocation` and `choosePdfLocation` are toolbox calls; the dialog and the flow are the Editor's. |
 
@@ -591,31 +593,44 @@ the file; the surface supplies what the numbers mean.
 
 The Editor is the one workspace still on the earlier calls: it reaches the manuscript through
 `filesystem`, the whole disk. It moves across one job at a time, each its own change with its own
-tests — places went first (2026-11-30). When nothing uses the earlier calls, they are retired in
-one amendment to ADR-0045 and one version change.
+tests — places went first (2026-11-30); the rest go in one pull request, with the name lists
+becoming a toolbox job on the way ([ADR-0046](adr/0046-one-editor-hosts-every-surface-through-a-surface-contract.md)).
+Straight after it, the earlier calls are retired in one amendment to ADR-0045, and
+`TOOLBOX_VERSION` becomes 2.
 
-### Screenplay and prose become surfaces that are just workspaces
+### One Editor hosts every surface, through a surface contract
 
-The goal is that a surface — the screenplay engine, the prose engine — is built the way a
-workspace is built: on the toolbox, with nothing special about it in the shell. The shell already
-must not contain the word `"screenplay"` (ADR-0005); this takes the idea to its end.
+A surface — the screenplay engine, one day the prose engine — is **not** a workspace of its own.
+There is one Editor, and it hosts whichever surface the project is written in
+([ADR-0046](adr/0046-one-editor-hosts-every-surface-through-a-surface-contract.md), decided
+2026-12-01). The Editor, on the toolbox like every workspace, owns the jobs every surface shares:
+the paper, typing, undo, find, zoom, saving, and the *Jump to* panel (its list is the toolbox's,
+for other tools to read later). The surface supplies its format's details
+through a written list, the **surface contract** — its elements, Tab and Enter, how it looks and
+where pages break, the named things it tracks, what *Jump to* holds, its comment delimiters and its
+export formats. The contract carries its own version number, `SURFACE_VERSION`, kept by the same
+rule as `TOOLBOX_VERSION`. The shell still knows no surface: it must not contain the word
+`"screenplay"` (ADR-0005).
 
-### Prose is built only with the toolbox, as the proof
+### Prose is built as a surface the Editor hosts, as the proof
 
 The prose surface is not in the app yet (only its file model, in `src/prose/`). When it is built,
-it uses **only** the toolbox. If it needs something the toolbox lacks, the toolbox gains a call —
-which is exactly how we find out whether the toolbox is complete.
+it fills in the surface contract, and reaches the application only through the Editor and the
+toolbox. If it cannot fill a part of the contract, or needs something the toolbox lacks, that is a
+gap — which is exactly how we find out whether the contract and the toolbox are complete.
 
 ### Eventually, writers can build their own surface types
 
 The far end of the road: a writer (or someone they trust, or their own coding agent) makes a
-surface of their own, by hand, inside the same boundaries a workspace keeps: the toolbox, the line
-between toolbox and surface, and what it declares it needs.
+surface of their own, by hand: it fills in the surface contract (ADR-0046), and keeps inside the
+same boundaries a workspace keeps: the toolbox, the line between toolbox and surface, and what it
+declares it needs.
 
 ADR-0005, amended 2026-12-01, decided this: a surface built by hand is welcome, and Write-ist is
 open source and should play nicely with being taken apart and forked. What stays off the table is
 a **built-in tool for making surfaces** inside Write-ist. Today a hand-built surface still means
-changing the source (or a fork of it), and there is no finished surface on the toolbox to copy yet.
+changing the source (or a fork of it), and neither the surface contract nor a finished surface to
+copy exists yet.
 
 ### Someday: community surfaces and workspaces
 
