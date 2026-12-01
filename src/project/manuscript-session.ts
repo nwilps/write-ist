@@ -231,6 +231,8 @@ export interface ManuscriptSession {
    * until the next save puts it in the new place.
    */
   readonly moveProject: (move: () => Promise<Project>) => Promise<Project>;
+  /** The project as this session writes it now: where a rename moved it, from the moment it did. */
+  readonly project: Project;
   /**
    * Resolves when every change to the name lists so far has been written, and every
    * change to the dictionary made (or has failed, and been said).
@@ -563,6 +565,9 @@ export function manuscriptSession(ports: SessionPorts, read: ManuscriptRead): Ma
     },
     get layout() {
       return laid;
+    },
+    get project() {
+      return session.project;
     },
     get names() {
       return names;

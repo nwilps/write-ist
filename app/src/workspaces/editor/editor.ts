@@ -54,9 +54,10 @@ import { PenLine } from "lucide";
 import { Selection, TextSelection } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { EXPORT_FORMATS, exportScript } from "../../../../src/project/export-formats.ts";
-import { MANUSCRIPT_FILE } from "../../../../src/project/bundle.ts";
+import { GOALS_FILE, MANUSCRIPT_FILE } from "../../../../src/project/bundle.ts";
+import { chosenPlaceDisk } from "../../../../src/project/workspace-files.ts";
 import { SCREENPLAY_NAME_KINDS } from "../../../../src/project/names-file.ts";
-import { lockNames, readDrafts } from "../../../../src/project/drafts.ts";
+import { DRAFTS_FOLDER, DRAFTS_INDEX, lockNames, openDraftFile, readDrafts } from "../../../../src/project/drafts.ts";
 import { draftDesk, fileOnPaper, type OnPaper } from "../../../../src/project/draft-desk.ts";
 import { exportScreenplay } from "../../../../src/screenplay/import.ts";
 import { clearComments } from "../../../../src/screenplay/comment-editing.ts";
@@ -81,7 +82,8 @@ import { sceneHeadings } from "./scene-jump.ts";
 import { commentCards, type CommentCards } from "./comment-cards.ts";
 import { drawOffer, placeOffer } from "./autocomplete-draw.ts";
 import { placeOnBreak } from "../../../../src/screenplay/page-break-editing.ts";
-import { formattingOf, readDetails } from "../../../../src/project/details.ts";
+import { formattingOf } from "../../../../src/project/details.ts";
+import type { ProjectDetails } from "../../../../src/project/details.ts";
 import { formattingAttributes } from "./paper-formatting.ts";
 import { openNameListDialog } from "./name-list-dialog.ts";
 import type { NameKind } from "../../../../src/screenplay/names.ts";
@@ -131,7 +133,10 @@ export const editorWorkspace: WorkspaceManifest = {
   icon: PenLine,
   // The manuscript is written here, so a project always has it.
   alwaysOn: true,
-  files: [MANUSCRIPT_FILE],
+  // What it writes (ADR-0046): the manuscript and each open draft beside it
+  // (`manuscript 2a.fountain`), the locked drafts, their index, and the goals.
+  // The names file is the toolbox's (`toolbox.names`).
+  files: [MANUSCRIPT_FILE, openDraftFile("*"), `${DRAFTS_FOLDER}/`, DRAFTS_INDEX, GOALS_FILE],
   // The command table: listed in Settings ▸ Hotkeys and rebindable there, answered by the Editor.
   hotkeys: EDITOR_KEY_TABLE,
   mount,
@@ -140,6 +145,10 @@ export const editorWorkspace: WorkspaceManifest = {
 function mount(into: HTMLElement, given: Toolbox): MountedWorkspace {
   // Everything the Editor uses is a grouped call on its toolbox (ADR-0045, ADR-0046).
   const toolbox = wholeToolbox(given, editorWorkspace, into);
+  // The disk, scoped to the files the manifest declares: the manuscript
+  // session, the drafts and the goals are handed this, so the save routine
+  // itself is unchanged. It follows a rename the session has made.
+  const disk = toolbox.files.disk(() => session?.project);
   const page = element("div", { className: "page" });
   const reading = element("p", {
     className: "page__reading",
@@ -177,7 +186,7 @@ function mount(into: HTMLElement, given: Toolbox): MountedWorkspace {
    */
   const desk = draftDesk(
     {
-      filesystem: toolbox.filesystem,
+      filesystem: disk,
       project: () => toolbox.project,
       report: toolbox.report,
       gone: () => gone,
@@ -372,7 +381,8 @@ function mount(into: HTMLElement, given: Toolbox): MountedWorkspace {
       pageCount: () => printedPageCount(writing.manuscript(), formatting),
       write: (format, range, emphasis) =>
         exportScript(format, {
-          filesystem: toolbox.filesystem,
+          // Outside the project: only to the place the writer has just chosen.
+          filesystem: chosenPlaceDisk(toolbox.writeChosen),
           project: toolbox.project,
           places: toolbox,
           document: writing.manuscript,
@@ -630,13 +640,13 @@ function mount(into: HTMLElement, given: Toolbox): MountedWorkspace {
     page.prepend(reading);
     const file = fileOnPaper(target);
     let read: Awaited<ReturnType<typeof readManuscript>>;
-    let details: Awaited<ReturnType<typeof readDetails>>;
+    let details: ProjectDetails;
     let place: CaretPlace | undefined;
     try {
       [read, details, place] = await Promise.all([
-        readManuscript(toolbox.filesystem, toolbox.project, toolbox.report, file, namesFile),
+        readManuscript(disk, toolbox.project, toolbox.report, file, namesFile),
         // The project's own formatting (`details.md`); never throws.
-        readDetails(toolbox.filesystem, toolbox.project.path),
+        toolbox.details.read(),
         // Where the caret was left in this draft; nothing when it never was. Never throws.
         toolbox.memory.recall(file).then(caretPlaceFrom),
       ]);
@@ -662,16 +672,16 @@ function mount(into: HTMLElement, given: Toolbox): MountedWorkspace {
   const mountPaper = (
     target: OnPaper,
     read: Awaited<ReturnType<typeof readManuscript>>,
-    details: Awaited<ReturnType<typeof readDetails>>,
+    details: ProjectDetails,
     place: CaretPlace | undefined,
   ): void => {
     const file = fileOnPaper(target);
-    formatting = formattingOf(details.details);
+    formatting = formattingOf(details);
     const locked = target.kind === "locked";
 
     const writing = manuscriptSession(
       {
-        filesystem: toolbox.filesystem,
+        filesystem: disk,
         project: toolbox.project,
         report: toolbox.report,
         setSaved: toolbox.pills.setSaved,
@@ -814,7 +824,7 @@ function mount(into: HTMLElement, given: Toolbox): MountedWorkspace {
     if (session === undefined || view === undefined || desk.busy() || showing?.kind !== "open") return;
     if (into.querySelector("dialog[open]") !== null) return;
     const open = showing.open;
-    void readDrafts(toolbox.filesystem, toolbox.project).then(
+    void readDrafts(disk, toolbox.project).then(
       (drafts) => {
         const now = desk.showing();
         if (gone || now?.kind !== "open" || now.open !== open || into.querySelector("dialog[open]") !== null) return;
@@ -827,7 +837,7 @@ function mount(into: HTMLElement, given: Toolbox): MountedWorkspace {
   // File ▸ Draft Tree…: every draft, to read a locked one or write in another open one.
   const openTree = (): void => {
     if (session === undefined || desk.busy() || into.querySelector("dialog[open]") !== null) return;
-    void readDrafts(toolbox.filesystem, toolbox.project).then(
+    void readDrafts(disk, toolbox.project).then(
       (drafts) => {
         if (gone || into.querySelector("dialog[open]") !== null) return;
         const showing = desk.showing();

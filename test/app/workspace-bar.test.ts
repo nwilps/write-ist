@@ -398,7 +398,9 @@ describe("the tabs a project shows", () => {
 
   it("declare the files their work is kept in, so turning one off is known to leave them be", () => {
     expect(Object.fromEntries(WORKSPACES.map((workspace) => [workspace.id, workspace.files]))).toEqual({
-      editor: ["manuscript.fountain"],
+      // Everything the Editor writes (ADR-0046, PR 2, step 9): the manuscript and each open
+      // draft beside it, the locked drafts and their index, and the goals.
+      editor: ["manuscript.fountain", "manuscript *.fountain", "drafts/", "drafts.md", "goals.md"],
       // A folder, named with its slash: every note in it is Notes' (ADR-0025, 2026-11-23). And the
       // old single note at the top, which Notes brings into the folder once (ADR-0045).
       notes: ["notes/", "notes.md"],

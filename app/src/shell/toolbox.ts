@@ -164,6 +164,16 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
     if (named.jumpTo === ranges) named.jumpTo = undefined;
   };
 
+  // --- A place the writer has just chosen, outside the project: written to once. ---
+  const chosen = new Set<string>();
+  const choosing =
+    (ask: (suggestedName: string) => Promise<string | undefined>) =>
+    async (suggestedName: string): Promise<string | undefined> => {
+      const path = await ask(suggestedName);
+      if (path !== undefined) chosen.add(path);
+      return path;
+    };
+
   const settingOf = (setting: string) => {
     const found = manifest.settings?.find((each) => each.id === setting);
     if (found === undefined) throw new Error(`${setting} is not one of ${manifest.name}'s settings.`);
@@ -180,6 +190,12 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
     },
     version: TOOLBOX_VERSION,
     workspace: { id, name: manifest.name },
+    chooseCopyLocation: choosing(earlier.chooseCopyLocation),
+    choosePdfLocation: choosing(earlier.choosePdfLocation),
+    writeChosen: async (path, bytes) => {
+      if (!chosen.delete(path)) throw new Error("Write-ist writes a copy only where you have just chosen to put it, so nothing was written.");
+      await earlier.filesystem.writeFile(path, bytes);
+    },
     files: workspaceFiles({
       filesystem: earlier.filesystem,
       project: () => earlier.project,

@@ -48,7 +48,7 @@ afterEach(async () => {
   temporary.remove();
 });
 
-async function withSketch() {
+async function withSketch(chosen?: string) {
   const into = document.body.appendChild(document.createElement("div"));
   const quiet = (): (() => void) => () => {};
   const sketch = sketchWorkspace();
@@ -64,7 +64,7 @@ async function withSketch() {
     ledger: () => undefined,
     places: () => undefined,
     spellEngine: fakeEngine(),
-    chooseCopyLocation: async () => undefined,
+    chooseCopyLocation: async () => chosen,
     choosePdfLocation: async () => undefined,
     openSettings: () => {},
     askToEditDetails: () => {},
@@ -74,6 +74,20 @@ async function withSketch() {
   await sketch.probe.ready;
   return sketch.probe.toolbox!;
 }
+
+describe("writing to a place the writer has just chosen (toolbox.writeChosen)", () => {
+  it("writes once to the place the writer chose, and refuses any other", async () => {
+    const out = join(temporary.path, "copy.fountain");
+    const toolbox = await withSketch(out);
+    await expect(toolbox.writeChosen(out, new TextEncoder().encode("x"))).rejects.toThrow(/nothing was written/);
+    expect(await toolbox.chooseCopyLocation("copy.fountain")).toBe(out);
+    await toolbox.writeChosen(out, new TextEncoder().encode("A copy.\n"));
+    expect(readFileSync(out, "utf8")).toBe("A copy.\n");
+    await expect(toolbox.writeChosen(out, new TextEncoder().encode("again"))).rejects.toThrow();
+    await expect(toolbox.writeChosen(join(opened.path, "manuscript.fountain"), new TextEncoder().encode("over"))).rejects.toThrow();
+    expect(readFileSync(join(opened.path, "manuscript.fountain"), "utf8")).toBe(SCRIPT);
+  });
+});
 
 describe("the Editor's lists, read by another workspace through its toolbox", () => {
   it("reads the character and location lists the Editor keeps", async () => {

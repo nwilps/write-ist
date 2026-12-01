@@ -432,6 +432,14 @@ export interface Toolbox extends EarlierCalls {
   readonly chooseCopyLocation: (suggestedName: string) => Promise<string | undefined>;
   /** The same for the PDF export: a save dialog, the chosen path or `undefined`. */
   readonly choosePdfLocation: (suggestedName: string) => Promise<string | undefined>;
+  /**
+   * Write a file to the place the writer has just chosen — a path
+   * `chooseCopyLocation` or `choosePdfLocation` answered through this
+   * toolbox, once — whole or not at all. Any other path is refused, writing
+   * nothing: Export As and Save a Copy write outside the project, and only
+   * there. Added 2026-12-01 (ADR-0046).
+   */
+  readonly writeChosen: (path: string, bytes: Uint8Array) => Promise<void>;
 }
 
 /**
