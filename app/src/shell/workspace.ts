@@ -164,7 +164,8 @@ export interface GoalPill {
  *
  * Grouped by what it is for; each call is one line (`docs/WORKSPACES.md`
  * has an example of every one). After the groups come the calls the context
- * had before the toolbox, which the Editor still uses (`EarlierCalls`).
+ * had before the toolbox (`EarlierCalls`), kept for version 1 and used by
+ * nothing in Write-ist since the Editor moved onto the groups (ADR-0046).
  */
 export interface Toolbox extends EarlierCalls {
   /** Which version of this contract it is. */
@@ -444,16 +445,17 @@ export interface Toolbox extends EarlierCalls {
 
 /**
  * **The calls the context had before the toolbox** — part of version 1, and
- * kept. The Editor reaches the manuscript through them (`filesystem` is the
- * whole disk, which the manuscript, its names and its exports need); each of
- * the others is the same as a grouped call above. **A new workspace uses the
+ * kept. Nothing in Write-ist calls them since the Editor moved onto the
+ * groups (ADR-0046, 2026-12-01): its manuscript goes through `files.disk`,
+ * scoped to its declared files, and its exports through `writeChosen`. Each
+ * flat one is the same as a grouped call above. **A new workspace uses the
  * groups**, never these: `files` keeps it to its own files, where
- * `filesystem` would not. `test/app/toolbox.test.ts` holds Notes and Plan to
- * that. Retiring these, once the Editor has moved, is a dated amendment to
- * ADR-0045.
+ * `filesystem` would not. `test/app/toolbox.test.ts` holds the Editor, Notes
+ * and Plan to that. Retiring these is a dated amendment to ADR-0045, and
+ * version 2.
  */
 export interface EarlierCalls {
-  /** The disk, unscoped: the Editor's manuscript. A new workspace uses `files`. */
+  /** The disk, unscoped. A new workspace uses `files`; the Editor uses `files.disk`. */
   readonly filesystem: Filesystem;
   /** `window.whenSwitchedAway`. */
   readonly whenSwitchedAway: (act: () => void) => () => void;

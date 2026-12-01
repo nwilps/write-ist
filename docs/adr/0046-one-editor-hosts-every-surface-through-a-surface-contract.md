@@ -12,6 +12,11 @@ of 3; it plans the other two, and the two small changes that follow them. It ans
 ADR-0005's 2026-12-01 amendment left open — a surface is *not* a kind of workspace; it is what the
 Editor hosts.
 
+**PR 2 built, 2026-12-01:** the Editor is on the toolbox, as laid out below; ADR-0045's amendment of
+the same day lists what the toolbox gained, and why the command table is declared in the manifest
+rather than added through `hotkeys.add`. The earlier calls are not yet retired, and PR 3 is not
+started.
+
 ## In one minute
 
 - **Today** the Editor is the only workspace that still goes around the toolbox (ADR-0045), and it

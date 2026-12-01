@@ -63,7 +63,7 @@ application.
 ### What a workspace can't do today
 
 - **Reach past the toolbox.** It imports `app/src/toolbox/index.ts` and nothing else of the
-  application's. A test holds Notes, Plan and the template to that.
+  application's. A test holds the Editor, Notes, Plan and the template to that.
 - **Touch files it did not declare** — not the manuscript, not another workspace's files. The
   toolbox refuses before the disk is asked.
 - **Be installed by a writer.** A workspace is a folder in this repository, added to a list in
@@ -197,17 +197,30 @@ This is the contract. A call that is not listed here is not part of it. Notes
 The one module a workspace imports from the application. It holds:
 
 - **The contract:** `TOOLBOX_VERSION`, `Toolbox`, `WorkspaceManifest`, `MountedWorkspace`,
-  `WorkspaceHotkey`, `WorkspaceSetting`, `GoalPill`, `SaveState`, `DetailsRequest`,
-  `SettingsRequest`.
+  `WorkspaceHotkey`, `WorkspaceKeyTable`, `ListedHotkey`, `TakenKey`, `WorkspaceSetting`,
+  `GoalPill`, `SaveState`, `DetailsRequest`, `SettingsRequest`, `NamesFile`, `JumpRange`.
 - **What the calls take and answer:** `FileWork`, `OpenFile`, `FolderEntry`, `WorkspaceFiles`,
   `FileSaveState`, `WorkspaceFileRead`, `WorkspacePlace`, `ProjectDetails`, `Project`,
   `PlainSpellEngine`, `WordAt`, `ConfirmSpec`, `ContextMenu`, `ContextMenuSpec`, `MenuItem`,
-  `MenuAside`, `MenuDivider`, `MenuEntry`.
+  `MenuAside`, `MenuDivider`, `MenuEntry`, `MenuSpec`, `DropMenu`, `NamedThings`, `NamedKind`,
+  `NamedEntry`, `NameEntry`, `ByHand`.
 - **The small pieces every screen is drawn with:**
   - `element(tag, properties, …children)` — make an element, as every screen does;
   - `chordMatches(chord, event)`, `chordHint(chord)`, `isCapturedKey(event)` — whether a key press
     is a chord, how a chord is written beside a menu item, and whether a text field has the keys;
-  - `message(error)` — an error's own words, for the end of a sentence about the writer's file.
+  - `message(error)` — an error's own words, for the end of a sentence about the writer's file;
+    `trouble(sentence)` — that sentence drawn in a dialog, under its fields;
+  - `dropMenu(button, spec)` — a menu dropped under a button, as `toolbox.menus.drop` makes one;
+  - `scrollWindow(list, className)` — a list with no scrollbar, its chevrons saying there is more.
+- **The pieces every dialog is built from** (the Editor's eight are): `dialogAction` (a button,
+  `[Enter] Lock >`), `dialogKeys` and `enterSubmits` (the arrows, Enter and Escape), `dialogSelect`
+  (a drop-down), `dialogToggle` (a switch), `field` and `chevron` (a labelled field), `confirmDialog`
+  (the confirm, with a body of your own), and the list cells Settings draws with: `cell`,
+  `emptyLine`, `rowAction`, `onEnterWhileEditing`.
+- **The application's list of keys, read only:** `workspaceRows()`, `addedGroups()`, `keysOf(id)`,
+  `PREVIOUS_WORKSPACE`, `NEXT_WORKSPACE` — what View ▸ Hotkeys lists, if you draw a list of keys.
+- `wholeToolbox(given, manifest, into)` — the Editor's, and only until the earlier calls retire:
+  a context made of the earlier calls alone, read as a whole toolbox. A new workspace never needs it.
 
 Icons come from `lucide` directly (ADR-0035).
 
@@ -232,6 +245,11 @@ Optional:
 - `showsPaperFade: false` — don't draw the paper's fades at the window's top and bottom edges
   while yours is on screen. They are for the Editor's paper; Notes and Plan turn them off.
 - `settings: [...]` — switches of your own (see [Settings](#settings--toolboxsettings)).
+- `hotkeys: table` — a table of keys you answer yourself and the writer may rebind (see
+  [Hotkeys](#hotkeys--toolboxhotkeys)). The Editor's command table is one.
+
+A name in `files` may hold a `*`, standing for any name with something in its place (no `/`): the
+Editor declares its open drafts as `"manuscript *.fountain"`.
 
 Turning a workspace off for a project hides its tab and takes it down (saving first, as closing
 does). Its declared files are **never touched**: turning it on again finds them as they were.
@@ -301,6 +319,19 @@ await toolbox.files.move("notes/Untitled.md", "notes/Ideas.md"); // never over a
 await toolbox.files.remove("notes/Ideas.md");                // one file in a declared folder, for good — ask first
 ```
 
+**The disk, scoped** — for code written against the `Filesystem` port, as the Editor's manuscript
+session is:
+
+```ts
+const disk = toolbox.files.disk(() => session?.project); // absolute paths, your declared files only
+```
+
+Every path must be one you declared, in the project; anything else is refused before the disk is
+asked. The project's folder lists only what you declared, and nothing moves or removes a folder.
+The optional argument is where the project is now as you see it — a save queued behind a rename
+goes to the new folder — and is used only while it is the same project. Prefer `open`: `disk` is
+for code that already does its own safe saving.
+
 **An open file** (`OpenFile`) is where the saving lives:
 
 ```ts
@@ -364,6 +395,7 @@ if (toolbox.spelling.available) {
   const unknown = await toolbox.spelling.misspelled(["nihgt", "night"]); // ["nihgt"]
   const fixes = await toolbox.spelling.suggest("nihgt");
   await toolbox.spelling.addWord("Quimby");                   // true if it was new
+  await toolbox.spelling.removeWord("Quimby");                // an undone add: true if it was the writer's
 }
 ```
 
@@ -404,6 +436,24 @@ character, it is **not** added and `add` answers `undefined`. Nothing is shown t
 another key. The standard keys every program has (Ctrl+S, Ctrl+Z, the clipboard) you simply answer
 yourself, as Notes does; they are not listed twice.
 
+**A table of keys the writer may rebind.** A key added with `add` is yours and stays as you set it.
+If you have a whole table of commands the writer should be able to rebind in Settings ▸ Hotkeys —
+as the Editor's command table is — declare it in your manifest as `hotkeys` (`WorkspaceKeyTable`):
+
+```ts
+hotkeys: {
+  listed: () => [{ id: "tidy", label: "Tidy Cards", defaults: [{ key: "j", mod: true }], fixed: false }],
+  reserved: [],                                   // keys none of yours may be given
+  taken: () => keysNow,                           // every key you answer now, the writer's included
+  use: (bindings) => { mine = bindings; },        // the writer's own keys, by id: answer these
+},
+```
+
+It is declared, not added at mount, because Settings lists it from Home, before any project is
+open. You answer the keys yourself, where and when you choose; the application lists them, keeps
+the writer's own under your ids, hands them back through `use`, and refuses them to every other
+workspace's `add`.
+
 ### Menus — `toolbox.menus`
 
 Write-ist draws its own menus; the system's never appear (ADR-0034).
@@ -421,8 +471,48 @@ Items can have an `icon`, a key `hint` (use `chordHint`), a tick (`checked: () =
 greyed (`unavailable`), have a small second action at their end (`aside`, as Notes' delete does),
 and be split by `{ divider: true }`. `open` answers the menu, with `close()` and `isOpen()`.
 
+A menu dropped under a button of yours, with an access key held with Alt, as the Editor's File,
+Edit and View rows do:
+
+```ts
+const file = toolbox.menus.drop(button, { label: "File", access: "f", items });
+file.dispose();                                    // when you come down
+```
+
 A picker of your own (Plan's colour palette) calls `toolbox.menus.claim(it)` when it opens and
 `toolbox.menus.release(it)` when it closes, so only one menu is ever open.
+
+### Named things — `toolbox.names`
+
+The lists of names the manuscript uses — the Editor's characters and locations — kept by the
+toolbox so any workspace can read them (ADR-0046). The kinds are declared by whoever fills the
+lists; nothing is assumed of a name's shape.
+
+```ts
+const lists = toolbox.names.lists();               // the project's lists now, or undefined
+lists?.list("character");                          // ["EDWARD", "SANDRA"]
+lists?.startingWith("location", "kit");            // the offer by prefix: ["KITCHEN"]
+```
+
+A workspace that fills lists declares its kinds, with their headings in the names file, and shares
+the lists it keeps (`NamedThings`, `src/names/named-things.ts`):
+
+```ts
+const file = toolbox.names.open([{ id: "creature", heading: "creatures", removedHeading: "removed creatures" }]);
+const byHand = await file.read();                  // what the writer added and removed; unreadable rejects
+await file.write(byHand);                          // names.txt, whole or not at all
+const stop = toolbox.names.share(() => myLists);   // these are the project's lists now
+```
+
+### *Jump to* — `toolbox.jumpTo`
+
+The ranges a writer jumps between, in order — the screenplay's scenes — each one's text, where it
+starts and where its heading ends, for any workspace to read (ADR-0046).
+
+```ts
+toolbox.jumpTo.list();                             // [{ text: "INT. KITCHEN - DAY", start, end }, …]
+const stop = toolbox.jumpTo.fill(() => ranges());  // whoever has them; read only when asked
+```
 
 ### Dialogs — `toolbox.dialogs`
 
@@ -495,6 +585,7 @@ toolbox.leave.toProjects();                // …or to the list of projects
 toolbox.ledger();                          // the writer's days (ADR-0017), or undefined while launch opens it
 await toolbox.chooseCopyLocation("Paper Boats.fountain"); // a save dialog: the chosen path, or undefined
 await toolbox.choosePdfLocation("Paper Boats.pdf");       // the same, for a PDF
+await toolbox.writeChosen(path, bytes);                   // write once to the place just chosen; any other is refused
 ```
 
 `report` puts the trouble over your workspace; don't draw pop-ups or toasts of your own. Both
@@ -507,8 +598,9 @@ The toolbox also carries the calls the Editor had before it existed (`EarlierCal
 flat `setStatus`, `setGoal`, `setSaved`, `setSpellcheck`, `whenSwitchedAway`, `whenSwitchedBack`,
 `whenGoalsAsked`, `whenDetailsAsked`, `whenDetailsChanged`, `editProjectDetails` and
 `openSettings`. Each flat one is the same as a grouped call above. They are part of version 1 and
-kept, because the Editor's manuscript still needs the whole disk. **A new workspace never uses
-them**; the toolbox test fails if Notes, Plan or the template do.
+kept, though nothing in Write-ist uses them since the Editor moved onto the groups (ADR-0046,
+2026-12-01); they retire in one amendment to ADR-0045, and `TOOLBOX_VERSION` becomes 2. **A new
+workspace never uses them**; the toolbox test fails if the Editor, Notes, Plan or the template do.
 
 ### Things a workspace never does
 
@@ -557,12 +649,12 @@ These are the same whatever is being written:
 
 | Job | What the toolbox owns | Built today? |
 | --- | --- | --- |
-| **Saving** | The safe save, autosave and its moments, outside changes, the save pill, never writing over a file that will not read. | **Yes** — `toolbox.files`. The Editor still saves its manuscript through the earlier `filesystem` call. |
+| **Saving** | The safe save, autosave and its moments, outside changes, the save pill, never writing over a file that will not read. | **Yes** — `toolbox.files`. The Editor saves its manuscript through `files.disk`, scoped to the files it declares. |
 | **Places** | Where the writer was; the five-second rest; writing only a place that moved; one store. | **Yes** — `toolbox.memory`, for every workspace including the Editor. |
-| **Named things** | The name lists (the character list, the location list): keeping them, what the writer added or removed by hand, autocomplete from them. | **No.** The name lists are the Editor's own today; they move into the toolbox, for any workspace, in the Editor's move (ADR-0046). |
-| ***Jump to*** | The list of ranges a writer jumps between (the screenplay's scenes): each one's text and where it starts, for any workspace or tool to read. | **No.** The list is the Editor's own today (`scene-jump.ts`); it moves into the toolbox in the Editor's move (ADR-0046). |
+| **Named things** | The name lists (the character list, the location list): keeping them, what the writer added or removed by hand, autocomplete from them. | **Yes** — `toolbox.names`, for any workspace (ADR-0046). The Editor declares the two kinds and feeds them; reading a cue or a heading is still the screenplay's. |
+| ***Jump to*** | The list of ranges a writer jumps between (the screenplay's scenes): each one's text and where it starts, for any workspace or tool to read. | **Yes** — `toolbox.jumpTo` (ADR-0046). The Editor fills it from the scene headings and draws the panel and Previous/Next. |
 | **Comments** | How a comment behaves: anchored to a span, held once on the document, resolving keeps the words, never in a count, a page or an export. | **No.** Comments live in the document model (`src/comments.ts`) and the Editor. |
-| **The export flow** | The Export As dialog, choosing where it goes, and the safety rules — never over the project's manuscript, a draft or `drafts.md`; written whole or not at all. | **Partly.** `chooseCopyLocation` and `choosePdfLocation` are toolbox calls; the dialog and the flow are the Editor's. |
+| **The export flow** | The Export As dialog, choosing where it goes, and the safety rules — never over the project's manuscript, a draft or `drafts.md`; written whole or not at all. | **Partly.** `chooseCopyLocation`, `choosePdfLocation` and `writeChosen` are toolbox calls; the dialog and the flow are the Editor's. |
 
 ### Each surface supplies its format details
 
@@ -589,14 +681,12 @@ the file; the surface supplies what the numbers mean.
 > heads the same way. Nothing here is a promise of a date, and nothing here should be described
 > anywhere as built.
 
-### The Editor moves fully onto the toolbox, piece by piece
+### The earlier calls retire
 
-The Editor is the one workspace still on the earlier calls: it reaches the manuscript through
-`filesystem`, the whole disk. It moves across one job at a time, each its own change with its own
-tests — places went first (2026-11-30); the rest go in one pull request, with the name lists
-becoming a toolbox job on the way ([ADR-0046](adr/0046-one-editor-hosts-every-surface-through-a-surface-contract.md)).
-Straight after it, the earlier calls are retired in one amendment to ADR-0045, and
-`TOOLBOX_VERSION` becomes 2.
+The Editor moved fully onto the toolbox on 2026-12-01 ([ADR-0046](adr/0046-one-editor-hosts-every-surface-through-a-surface-contract.md),
+PR 2): places first (2026-11-30), then the rest, with the name lists and *Jump to* becoming toolbox
+jobs on the way. Nothing uses the earlier calls now. Next, they are retired in one amendment to
+ADR-0045, and `TOOLBOX_VERSION` becomes 2.
 
 ### One Editor hosts every surface, through a surface contract
 

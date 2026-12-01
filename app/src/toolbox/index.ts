@@ -8,8 +8,8 @@
  * What it needs besides, to write its own types and draw its own surface, is
  * here: the contract's types, and the few small pieces every screen of
  * Write-ist is drawn with. Nothing else under `app/src/` is a workspace's to
- * import; `test/app/toolbox.test.ts` holds Notes, Plan and the template to
- * that.
+ * import; `test/app/toolbox.test.ts` holds the Editor, Notes, Plan and the
+ * template to that.
  *
  * The guide is `docs/WORKSPACES.md`; the folder to copy is
  * `app/src/workspaces/_template/`.

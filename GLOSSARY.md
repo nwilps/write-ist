@@ -243,8 +243,9 @@ List): every character a cue names and every place a scene heading names, **from
 use**, plus any the writer added by hand, minus any they removed. Autocomplete offers what is on
 it. **Remove** deletes a name from its list; the uses already in the script never put it back,
 but typing it as a new cue or heading does, as soon as the caret leaves the line (no counting). What was added and removed by hand is the one piece
-of the lists that is stored (`names.txt` in the bundle). The lists have nothing to do with
-spellcheck or the dictionary.
+of the lists that is stored (`names.txt` in the bundle). The lists are kept by the toolbox
+(`toolbox.names`), so any workspace can read them; the Editor feeds them (ADR-0046). The lists
+have nothing to do with spellcheck or the dictionary.
 _Avoid_: confirmed name, approved name, known name, hidden name
 
 **Boneyard**:
@@ -366,7 +367,8 @@ _Avoid_: panel, pane, tab, tool, sidebar, view
 **Toolbox**:
 The one versioned object a workspace is given when it is mounted, through which it reaches
 everything the application already does — its own files, the writer's place, spellcheck, the
-pills, hotkeys, settings, menus and dialogs — and nothing else (ADR-0045). A public contract: calls
+pills, hotkeys, settings, menus and dialogs, the name lists and the *Jump to* list — and nothing
+else (ADR-0045, ADR-0046). Every workspace, the Editor included, uses it alone. A public contract: calls
 are added freely and removed or renamed only by a dated amendment. `docs/WORKSPACES.md` is the guide.
 _Avoid_: API, SDK, context, plugin host, services
 
