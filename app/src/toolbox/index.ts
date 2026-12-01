@@ -20,6 +20,7 @@ export {
   TOOLBOX_VERSION,
   type DetailsRequest,
   type GoalPill,
+  type JumpRange,
   type MountedWorkspace,
   type NamesFile,
   type SaveState,

@@ -100,6 +100,19 @@ export interface NamesFile<K extends string = string> {
   readonly write: (byHand: ByHand<K>, project?: Project) => Promise<void>;
 }
 
+/**
+ * One range a writer jumps between (*Jump to*, ADR-0046): a scene, in the
+ * screenplay. Places are positions in the document as it is now.
+ */
+export interface JumpRange {
+  /** Its text as written: the heading that starts it. */
+  readonly text: string;
+  /** Where it starts: the start of its heading's text. */
+  readonly start: number;
+  /** Where its heading's text ends, which is where a jump puts the caret. */
+  readonly end: number;
+}
+
 /** A goal for the Goal pill: what it says, and the hooks the stylesheet colours it by. */
 export interface GoalPill {
   readonly text: string;
@@ -260,6 +273,23 @@ export interface Toolbox extends EarlierCalls {
     readonly share: (lists: () => NamedThings | undefined) => () => void;
     /** The project's lists as they are now, or `undefined` while no workspace fills them. */
     readonly lists: () => NamedThings | undefined;
+  };
+
+  /**
+   * ***Jump to*** — the ranges a writer jumps between, in order, each one's
+   * text and where it starts: the Editor's scenes. Whoever has them fills the
+   * list; any workspace may read it. The screenplay's panel calls them
+   * "Scenes". Added 2026-12-01 (ADR-0046).
+   */
+  readonly jumpTo: {
+    /**
+     * These are the project's ranges from now on: how to ask for them as
+     * they are, read only when someone asks. Answers how to stop; coming down
+     * stops it too.
+     */
+    readonly fill: (ranges: () => readonly JumpRange[]) => () => void;
+    /** The ranges now, in order; none while no workspace fills the list. */
+    readonly list: () => readonly JumpRange[];
   };
 
   /**

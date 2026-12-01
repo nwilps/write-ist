@@ -20,7 +20,7 @@ import { showConfirm } from "../screens/confirm-dialog.ts";
 import { chordMatches, isCapturedKey } from "../screens/shortcuts.ts";
 import { addHotkey } from "./hotkeys.ts";
 import type { WorkspacePlace } from "../../../src/project/workspace-places.ts";
-import { TOOLBOX_VERSION, type EarlierCalls, type Toolbox, type WorkspaceManifest } from "./workspace.ts";
+import { TOOLBOX_VERSION, type EarlierCalls, type JumpRange, type Toolbox, type WorkspaceManifest } from "./workspace.ts";
 
 /** How long the writer rests before their place is kept (`memory.moved`). Leaving keeps it too. */
 export const PLACE_REST_MS = 5_000;
@@ -42,13 +42,14 @@ export interface ToolboxParts {
   readonly appSettings: () => WorkspaceSettingValues | undefined;
   /** The writer changed Settings. Answers how to stop listening. */
   readonly whenAppSettingsChanged: (act: () => void) => () => void;
-  /** The project's named things, one holder for every workspace of it (`names.share`). */
-  readonly named?: SharedNames;
+  /** What every workspace of the project reads alike: its named things and its *Jump to* list. */
+  readonly shared?: ProjectShared;
 }
 
-/** Where the project's lists are, shared by every workspace's toolbox. */
-export interface SharedNames {
+/** Where the project's lists are, shared by every workspace's toolbox (`names.share`, `jumpTo.fill`). */
+export interface ProjectShared {
   lists: (() => NamedThings | undefined) | undefined;
+  jumpTo: (() => readonly JumpRange[]) | undefined;
 }
 
 /** A toolbox, and how to put it away when its workspace comes down. */
@@ -150,11 +151,17 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
   };
 
   // --- Named things: the names file, and the project's lists for any workspace to read. ---
-  const named: SharedNames = parts.named ?? { lists: undefined };
+  const named: ProjectShared = parts.shared ?? { lists: undefined, jumpTo: undefined };
   const shares = new Set<() => NamedThings | undefined>();
   const unshare = (lists: () => NamedThings | undefined): void => {
     shares.delete(lists);
     if (named.lists === lists) named.lists = undefined;
+  };
+  // --- *Jump to*: the project's ranges, filled by whoever has them. ---
+  const fills = new Set<() => readonly JumpRange[]>();
+  const unfill = (ranges: () => readonly JumpRange[]): void => {
+    fills.delete(ranges);
+    if (named.jumpTo === ranges) named.jumpTo = undefined;
   };
 
   const settingOf = (setting: string) => {
@@ -233,6 +240,14 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
       },
       lists: () => named.lists?.(),
     },
+    jumpTo: {
+      fill: (ranges) => {
+        fills.add(ranges);
+        named.jumpTo = ranges;
+        return () => unfill(ranges);
+      },
+      list: () => named.jumpTo?.() ?? [],
+    },
     menus: {
       open: openContextMenu,
       drop: dropMenu,
@@ -276,6 +291,7 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
     dispose: () => {
       stopResting();
       for (const lists of [...shares]) unshare(lists);
+      for (const ranges of [...fills]) unfill(ranges);
       for (const remove of [...removals]) remove();
       if (listening) window.removeEventListener("keydown", pressed, true);
       listening = false;
@@ -284,7 +300,7 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
 }
 
 /** The grouped calls: a toolbox the shell built has every one. */
-const GROUPS = ["files", "memory", "spelling", "pills", "hotkeys", "names", "menus", "dialogs", "settings", "details", "window"] as const;
+const GROUPS = ["files", "memory", "spelling", "pills", "hotkeys", "names", "jumpTo", "menus", "dialogs", "settings", "details", "window"] as const;
 
 /**
  * **A toolbox whole, from a context of version 1 that carries only the

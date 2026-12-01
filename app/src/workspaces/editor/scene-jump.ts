@@ -39,16 +39,24 @@ export function sceneHeadings(doc: Node): readonly SceneHeading[] {
  * heading's line is on that heading, so Next leaves it for the one after and
  * Previous for the one before.
  */
-export function sceneJumpTarget(doc: Node, head: number, direction: -1 | 1): number | undefined {
-  const headings = sceneHeadings(doc);
+export function sceneJumpTarget(
+  doc: Node,
+  head: number,
+  direction: -1 | 1,
+  headings: readonly SceneHeading[] = sceneHeadings(doc),
+): number | undefined {
   const target =
     direction === 1 ? headings.find((heading) => heading.start > head) : headings.findLast((heading) => heading.end < head);
   return target?.end;
 }
 
-/** Move the caret there, with its line in the middle of the window; nothing at all if there is nowhere to go. */
-export function jumpToScene(view: EditorView, direction: -1 | 1): void {
-  const target = sceneJumpTarget(view.state.doc, view.state.selection.head, direction);
+/**
+ * Move the caret there, with its line in the middle of the window; nothing at
+ * all if there is nowhere to go. `headings` is the *Jump to* list as the
+ * toolbox holds it (`toolbox.jumpTo`), which the Editor fills from here.
+ */
+export function jumpToScene(view: EditorView, direction: -1 | 1, headings?: readonly SceneHeading[]): void {
+  const target = sceneJumpTarget(view.state.doc, view.state.selection.head, direction, headings);
   if (target !== undefined) jumpToHeading(view, target);
 }
 

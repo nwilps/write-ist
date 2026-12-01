@@ -37,7 +37,7 @@ import { LEAVE, type Gesture } from "../screens/shortcuts.ts";
 import { trouble as troublePanel } from "../screens/trouble.ts";
 import type { ProjectDetailsRoute } from "../screens/project-dialogs.ts";
 import { offerWorkspaces } from "./hotkeys.ts";
-import { buildToolbox, type SharedNames } from "./toolbox.ts";
+import { buildToolbox, type ProjectShared } from "./toolbox.ts";
 import type {
   DetailsRequest,
   EarlierCalls,
@@ -310,8 +310,8 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
     choosePdfLocation: screen.choosePdfLocation,
   });
 
-  /** The project's named things, which any workspace may read (`toolbox.names`). */
-  const named: SharedNames = { lists: undefined };
+  /** The project's named things and *Jump to* list, which any workspace may read (`toolbox.names`, `toolbox.jumpTo`). */
+  const shared: ProjectShared = { lists: undefined, jumpTo: undefined };
 
   /** The workspace's toolbox (ADR-0045): everything it is given, in one versioned object. */
   const toolboxFor = (record: Hosted): Toolbox => {
@@ -321,7 +321,7 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
       earlier: earlierFor(record),
       onScreen: () => onScreen(record),
       spellEngine: screen.spellEngine,
-      named,
+      shared,
       setBesideBar: (pill) => {
         record.pills.beside = pill;
         if (onScreen(record)) bar.setBeside(pill);

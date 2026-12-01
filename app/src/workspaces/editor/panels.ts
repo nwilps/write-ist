@@ -27,7 +27,7 @@ import { scrollWindow } from "../../screens/scroll-window.ts";
 import { chordHint } from "../../screens/shortcuts.ts";
 import { dropMenu, type DropMenu, type MenuEntry, type Toolbox } from "../../toolbox/index.ts";
 import { commandById, hintOf, whenKeyBindingsChange, type Command } from "./commands.ts";
-import { jumpToHeading, sceneHeadings } from "./scene-jump.ts";
+import { jumpToHeading, sceneHeadings, type SceneHeading } from "./scene-jump.ts";
 
 /** The three menu rows, and the letter each answers to with Alt held. */
 const MENUS: readonly (readonly [string, string])[] = [
@@ -102,12 +102,15 @@ export function keepWheelIn(list: HTMLElement, event: WheelEvent): void {
  * @param menus The items of each menu row, by its name. A row that is not
  *   here has no menu yet.
  * @param drop How a menu row drops its menu: the toolbox's (`toolbox.menus.drop`).
+ * @param jumpTo The *Jump to* list the Scenes panel shows: the toolbox's
+ *   (`toolbox.jumpTo`). Without it, the scenes are read off the paper.
  */
 export function sidePanels(
   openSearch: () => void = () => {},
   menus: Readonly<Record<string, readonly MenuEntry[]>> = {},
   addComment: () => void = () => {},
   drop: Toolbox["menus"]["drop"] = dropMenu,
+  jumpTo?: () => readonly SceneHeading[],
 ): Panels {
   let view: EditorView | undefined;
   const openMenus: DropMenu[] = [];
@@ -161,7 +164,7 @@ export function sidePanels(
   sceneList.addEventListener("click", (event) => {
     const chosen = event.target instanceof Element ? event.target.closest(".panel__scene") : null;
     if (chosen === null || view === undefined) return;
-    const heading = sceneHeadings(view.state.doc)[[...sceneList.children].indexOf(chosen)];
+    const heading = (jumpTo?.() ?? sceneHeadings(view.state.doc))[[...sceneList.children].indexOf(chosen)];
     if (heading !== undefined) jumpToHeading(view, heading.end);
   });
   // No scrollbar: Open Project's chevrons say there is more above or below
@@ -210,7 +213,7 @@ export function sidePanels(
   const update = (state: EditorState): void => {
     // The scene headings Previous and Next Scene visit. Redrawn only when the
     // list is not the one drawn.
-    const headings = sceneHeadings(state.doc).map((heading) => heading.text);
+    const headings = (jumpTo?.() ?? sceneHeadings(state.doc)).map((heading) => heading.text);
     const key = JSON.stringify(headings);
     if (key !== listed) {
       listed = key;

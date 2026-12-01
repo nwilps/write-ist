@@ -81,7 +81,7 @@ import { chordHint, chordMatches, type Chord, type KeyPress } from "../../screen
 import { addedGroups, keysOf, workspaceRows } from "../../shell/hotkeys.ts";
 import { NEXT_WORKSPACE, PREVIOUS_WORKSPACE } from "../../shell/workspace-keys.ts";
 import { ZOOM_LEVELS } from "./paper-zoom.ts";
-import { jumpToScene } from "./scene-jump.ts";
+import { jumpToScene, type SceneHeading } from "./scene-jump.ts";
 
 /** What the window does for the Editor: the parts of a command that need a window. */
 export interface EditorActions {
@@ -155,6 +155,8 @@ export interface Misspelling {
 export interface CommandHost extends EditorActions {
   /** The editor, or nothing until the manuscript has been read. */
   readonly view: () => EditorView | undefined;
+  /** The *Jump to* list, as the toolbox holds it; without it, the scenes are read off the paper. */
+  readonly jumpTo?: () => readonly SceneHeading[];
 }
 
 /**
@@ -254,7 +256,7 @@ const ELEMENT_LABELS: Readonly<Record<string, string>> = {
 /** Previous or Next Scene, once the manuscript has been read. */
 function toScene(host: CommandHost, direction: -1 | 1): void {
   const view = host.view();
-  if (view !== undefined) jumpToScene(view, direction);
+  if (view !== undefined) jumpToScene(view, direction, host.jumpTo?.());
 }
 
 /** The caret, where a command that acts at a place is not told where. */

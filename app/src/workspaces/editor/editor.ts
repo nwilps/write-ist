@@ -77,6 +77,7 @@ import { commandForKey, keyTakenAway, runCommand, type CommandHost } from "./com
 import { contextMenuItems } from "./context-menu-items.ts";
 import { editorMenus } from "./menus.ts";
 import { sidePanels } from "./panels.ts";
+import { sceneHeadings } from "./scene-jump.ts";
 import { commentCards, type CommentCards } from "./comment-cards.ts";
 import { drawOffer, placeOffer } from "./autocomplete-draw.ts";
 import { placeOnBreak } from "../../../../src/screenplay/page-break-editing.ts";
@@ -416,6 +417,10 @@ function mount(into: HTMLElement, given: Toolbox): MountedWorkspace {
   // element's names, and any workspace may read them as they are.
   const namesFile = toolbox.names.open(SCREENPLAY_NAME_KINDS);
   const stopSharingNames = toolbox.names.share(() => session?.names);
+  // *Jump to* is the toolbox's list (ADR-0046): the Editor fills it from the
+  // scene headings, read when asked, and the Scenes panel and Previous/Next
+  // Scene read it from there.
+  const stopFillingJumpTo = toolbox.jumpTo.fill(() => (session === undefined ? [] : sceneHeadings(session.state.doc)));
   // Edit ▸ Character List and Location List: the names autocomplete offers.
   // Adding and removing say nothing; the list redrawn is the answer.
   const editNameList = (kind: NameKind): void => {
@@ -544,11 +549,12 @@ function mount(into: HTMLElement, given: Toolbox): MountedWorkspace {
       };
     },
     view: () => view,
+    jumpTo: toolbox.jumpTo.list,
   };
 
   // The paper with a column of panels either side (the desk design, §2.2),
   // and the comments' cards in those columns, under the panels.
-  const panels = sidePanels(startSearch, editorMenus(host), host.addComment, toolbox.menus.drop);
+  const panels = sidePanels(startSearch, editorMenus(host), host.addComment, toolbox.menus.drop, toolbox.jumpTo.list);
   const commentLayer = commentCards({ page, columns: { left: panels.left, right: panels.right } });
   cards = commentLayer;
   // Ctrl+M, through the toolbox (ADR-0045): listed under the Editor, answered
@@ -875,6 +881,7 @@ function mount(into: HTMLElement, given: Toolbox): MountedWorkspace {
         stopListeningForGoals();
         stopListeningForDetails();
         stopSharingNames();
+        stopFillingJumpTo();
         stopListeningForSearch?.();
         page.removeEventListener("contextmenu", onContextMenu);
         stopMarginClicks();
@@ -903,6 +910,7 @@ function mount(into: HTMLElement, given: Toolbox): MountedWorkspace {
       stopListeningForGoals();
       stopListeningForDetails();
       stopSharingNames();
+      stopFillingJumpTo();
       session = undefined;
       page.removeEventListener("contextmenu", onContextMenu);
       stopMarginClicks();
