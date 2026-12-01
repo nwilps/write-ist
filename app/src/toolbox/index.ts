@@ -47,5 +47,22 @@ export type { MenuAside, MenuDivider, MenuEntry, MenuItem } from "../menus/drop-
 export { element } from "../screens/element.ts";
 /** Keys: whether a press is a chord, how a chord is written beside a menu item, whether a field has the keys. */
 export { chordHint, chordMatches, isCapturedKey, type Chord } from "../screens/shortcuts.ts";
-/** An error's own words, for the end of a sentence about the writer's file. */
-export { message } from "../screens/trouble.ts";
+/** An error's own words, for the end of a sentence about the writer's file; and trouble said in a dialog, under its fields. */
+export { message, trouble } from "../screens/trouble.ts";
+
+// The pieces every dialog is built from (ADR-0046, PR 2, step 2): New Project's
+// button, keys, drop-down, switch and field, as the Editor's eight dialogs use them.
+/** A dialog's button: `[Esc] Cancel`, `[Enter] Lock >`. */
+export { dialogAction } from "../screens/dialog-action.ts";
+/** A dialog's keys: the arrows between its rows, Enter in a field, Escape. */
+export { dialogKeys, enterSubmits } from "../screens/dialog-keys.ts";
+/** A drop-down drawn as the application's own, never the system's. */
+export { dialogSelect, type DialogSelect, type DialogSelectSpec } from "../screens/dialog-select.ts";
+/** A switch: on or off. */
+export { dialogToggle, type DialogToggle, type DialogToggleSpec } from "../screens/dialog-toggle.ts";
+/** A labelled field, and the chevron beside a drop-down in one. */
+export { chevron, field } from "../screens/new-project.ts";
+/** The confirm a dialog of the workspace's own is built on, for a body of its own. */
+export { confirmDialog } from "../screens/confirm-dialog.ts";
+/** The cells a list in a dialog is drawn with, as Settings draws its own. */
+export { cell, emptyLine, onEnterWhileEditing, rowAction } from "../screens/settings-cells.ts";

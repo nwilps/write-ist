@@ -27,10 +27,7 @@ import { MAXIMUM_GOAL } from "../../../../src/goals/history.ts";
 import type { Weekday } from "../../../../src/goals/day.ts";
 import { SPRINT_DEFAULT, SPRINT_MAXIMUM, SPRINT_MINIMUM } from "../../../../src/goals/sprint.ts";
 import type { GoalsView } from "../../../../src/goals/tracker.ts";
-import { dialogAction } from "../../screens/dialog-action.ts";
-import { dialogKeys } from "../../screens/dialog-keys.ts";
-import { dialogToggle } from "../../screens/dialog-toggle.ts";
-import { element } from "../../screens/element.ts";
+import { dialogAction, dialogKeys, dialogToggle, element } from "../../toolbox/index.ts";
 
 export interface GoalsDialogOptions {
   /** The goals as they stand now. */

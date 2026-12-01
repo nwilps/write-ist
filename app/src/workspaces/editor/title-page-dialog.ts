@@ -38,13 +38,9 @@ import {
   type TitlePageForm,
   type TitlePageKey,
 } from "../../../../src/screenplay/title-page.ts";
-import { dialogAction } from "../../screens/dialog-action.ts";
-import { dialogKeys } from "../../screens/dialog-keys.ts";
-import { element } from "../../screens/element.ts";
-import { field } from "../../screens/new-project.ts";
 import { chordMatches, type Chord } from "../../screens/shortcuts.ts";
-import { trouble } from "../../screens/trouble.ts";
 import { titlePagePreview } from "./title-page-preview.ts";
+import { dialogAction, dialogKeys, element, field, trouble } from "../../toolbox/index.ts";
 
 export interface TitlePageDialogOptions {
   readonly titlePage: readonly TitlePageField[];

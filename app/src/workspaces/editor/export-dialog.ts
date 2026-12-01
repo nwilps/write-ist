@@ -19,14 +19,8 @@
  */
 import type { ExportFormat } from "../../../../src/project/export-formats.ts";
 import { pageRangeProblem, type PageRange, type PdfEmphasis } from "../../../../src/screenplay/pdf-pages.ts";
-import { dialogAction } from "../../screens/dialog-action.ts";
-import { dialogKeys, enterSubmits } from "../../screens/dialog-keys.ts";
-import { dialogSelect } from "../../screens/dialog-select.ts";
-import { dialogToggle, type DialogToggle } from "../../screens/dialog-toggle.ts";
-import { element } from "../../screens/element.ts";
-import { chevron, field } from "../../screens/new-project.ts";
-import { message, trouble } from "../../screens/trouble.ts";
 import { rowArrow } from "./goals-dialog.ts";
+import { chevron, dialogAction, dialogKeys, dialogSelect, type DialogToggle, dialogToggle, element, enterSubmits, field, message, trouble } from "../../toolbox/index.ts";
 
 export interface ExportDialogOptions {
   /** The first is chosen to begin with. */

@@ -28,11 +28,7 @@
  * is answering.
  */
 import { NOTE_MAX, type LockNames } from "../../../../src/project/drafts.ts";
-import { confirmDialog } from "../../screens/confirm-dialog.ts";
-import { dialogSelect } from "../../screens/dialog-select.ts";
-import { dialogToggle } from "../../screens/dialog-toggle.ts";
-import { element } from "../../screens/element.ts";
-import { chevron, field } from "../../screens/new-project.ts";
+import { chevron, confirmDialog, dialogSelect, dialogToggle, element, field } from "../../toolbox/index.ts";
 
 /** What the writer chose. */
 export interface LockChoice {

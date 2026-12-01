@@ -54,6 +54,7 @@ import { dialogKeys } from "./dialog-keys.ts";
 import { dialogSelect, type DialogSelect } from "./dialog-select.ts";
 import { dialogToggle, type DialogToggle } from "./dialog-toggle.ts";
 import { element } from "./element.ts";
+import { beingEdited, cell, emptyLine, onEnterWhileEditing, rowAction } from "./settings-cells.ts";
 import { cursor } from "./menu.ts";
 import { chevron, field } from "./new-project.ts";
 import { showExileProject, type WorkspaceChoice } from "./project-dialogs.ts";
@@ -149,29 +150,6 @@ const selectField = (label: string, select: DialogSelect): HTMLElement =>
 const subheading = (text: string): HTMLElement =>
   element("h3", { className: "new-project-dialog__label settings__subheading", textContent: text });
 
-/** A quiet line where a list has nothing in it. */
-export const emptyLine = (text: string): HTMLElement => element("p", { className: "settings__empty", textContent: text });
-
-/** A row's small button, lit as every dialog button is, without the `>`. */
-export const rowAction = (label: string): HTMLButtonElement => {
-  const button = dialogAction(label, undefined, "button", { cursor: false });
-  button.classList.add("settings__row-action");
-  return button;
-};
-
-/** Whether a field is being typed in, as `dialogKeys` marks it. */
-const beingEdited = (node: EventTarget | null): boolean =>
-  node instanceof HTMLElement && node.classList.contains("dialog-keys__editing");
-
-/** Enter in a field being typed in: done with it. */
-export function onEnterWhileEditing(input: HTMLInputElement, act: () => void): void {
-  input.addEventListener("keydown", (event) => {
-    if (event.key !== "Enter" || event.altKey || event.ctrlKey || event.metaKey || !beingEdited(input)) return;
-    event.preventDefault();
-    act();
-  });
-}
-
 /** What the dictionary takes as one word: something, with no space and no slash in it. */
 const isWord = (word: string): boolean => word !== "" && !/[\s/]/.test(word);
 
@@ -181,10 +159,6 @@ function icon(node: IconNode, className: string): SVGElement {
   drawn.setAttribute("aria-hidden", "true");
   return drawn;
 }
-
-/** One cell of a list: a pill the width of the section (`.settings__cell`). */
-export const cell = (children: readonly Node[], className = ""): HTMLLIElement =>
-  element("li", { className: `settings__cell ${className}`.trim() }, children);
 
 /** Whether two lists of keys are the same keys, in the same order. */
 const sameKeys = (one: readonly KeyBinding[], other: readonly KeyBinding[]): boolean =>
