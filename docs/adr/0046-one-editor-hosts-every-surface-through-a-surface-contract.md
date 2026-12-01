@@ -19,8 +19,9 @@ Editor hosts.
   `src/screenplay`, and the manuscript session under it adds 15 more. Nothing says what a surface
   must provide, so a second surface would mean rewriting the Editor.
 - **PR 2 — the Editor on the toolbox.** Menus, dialogs, named things, saving, spelling, side
-  panels and hotkeys go through the toolbox, as Notes and Plan already do. The name lists become a
-  toolbox job, so any workspace can use them. **Nothing on screen changes.**
+  panels and hotkeys go through the toolbox, as Notes and Plan already do. The name lists and the
+  *Jump to* list become toolbox jobs, so any workspace or tool can read them. **Nothing on screen
+  changes.**
 - **Straight after PR 2, the earlier calls retire.** `TOOLBOX_VERSION` goes to 2, with a dated
   amendment to ADR-0045.
 - **PR 3 — the surface contract.** A written list, with its own version number, of what a surface
@@ -36,6 +37,10 @@ Editor hosts.
   lands on the Location List as a place called `LATER:`. Noah decided: it comes off the Location
   List, stays a scene in *Jump to*, and autocomplete offers it whole, as a **whole scene heading**.
   `LATER` and `LATER:` behave the same.
+- **Planned, after PR 3, not built: search commands.** Typing `pg: 23` into Search goes to page
+  23; `ac: text` searches action lines only. Search stays the Editor's; the surface names its
+  element kinds and their short prefixes, the Editor supplies pages. PR 2 and PR 3 only leave room
+  for it.
 - **Prose is not in these PRs.** It is how the contract will be tested later.
 
 ## The forcing reason
@@ -62,15 +67,17 @@ the zoom, with no line between them. Three things want the line drawn now:
 
 The **Editor** owns the shared jobs: the paper and its sheets, typing, the caret and its margins,
 undo, find, zoom, saving, the writer's place, drafts and locking, comments' cards, goals, *Jump
-to*, and the frame of every dialog and panel. The **toolbox** owns what another workspace would use
-too — among them, now, the name lists. The **surface** supplies the details: its element and line
+to*'s panel and Previous/Next, and the frame of every dialog and panel. The **toolbox** owns what
+another workspace or tool would use too — among them, now, the name lists and the *Jump to* list.
+The **surface** supplies the details: its element and line
 types, their styling, what Tab and Enter do, pagination and what is drawn at a seam, its export
 formats, the named things it tracks and how to read them, what *Jump to* holds, its comment
 delimiters, and how pasted text becomes elements.
 
 ***Jump to*** is the general word for the ranges a writer jumps between — the side panel's list and
 Previous/Next — in this note and in code names (`jumpTo`). It is the job's name, not a label: the
-screenplay's panel keeps saying "Scenes", and a prose surface would name its own.
+screenplay's panel keeps saying "Scenes", and a prose surface would name its own. The list itself
+is the toolbox's (below); the Editor draws it.
 
 **The sorting rule.** Would a second surface plausibly use it? Then it is a general job — the
 Editor's, or the toolbox's if another *workspace* would use it too — and the surface configures
@@ -168,6 +175,49 @@ holds would mix a wanted change into a refactor, and a slip in one could hide be
 After PR 3 it is one change in the screenplay surface's reader and kinds, plus its tests — a small
 pull request of its own.
 
+### *Jump to* belongs to the toolbox
+
+Today the list is the Editor's: `sceneHeadings` in `scene-jump.ts` reads the scene headings off
+the document, and the Scenes panel and Previous/Next Scene both read from it, so they cannot
+disagree. **The list becomes a toolbox piece (Noah, 2026-12-01)**, as the name lists do: the
+toolbox keeps the ranges in order — each one's text as written and where it starts — and any
+workspace or tool may read it. The Editor fills it and still draws the panel and does
+Previous/Next. In PR 3 the surface says which elements start a range and what the panel is called,
+as the contract table above already has it.
+
+The reason is what could read it later. Search could say which scene each match is in; another
+workspace could show a writer's place in the story by scene. **Neither is promised here**: this
+note only puts the list where they could reach it. If one is built, asking the list "which range
+holds this place?" is an addition to the toolbox, free under ADR-0045's versioning rule.
+
+### Planned, not built: search commands
+
+**Planned, after PR 3, and not part of PR 2 or PR 3 (Noah, 2026-12-01).** A writer types a short
+command into Search instead of words to find:
+
+- `pg: 23` goes to page 23;
+- `ac: text` finds `text` in action lines only, and the same for each element kind, by its prefix.
+
+**Search stays a general Editor job.** The commands are read by the Editor's search, not by the
+surface. The surface supplies its element kinds and a short prefix for each (`ac` for action); the
+Editor supplies pages, because the paper, its sheets and the page each element lands on are
+already the Editor's. A prose surface would name its own kinds and prefixes, and `pg:` would work
+for it unchanged.
+
+What the two PRs leave in place for it, without building it:
+
+- **Element kinds are data in the contract**, not code paths: the contract's element types already
+  carry their names and their side-panel rows. A short prefix for each is one more optional field
+  there — an addition, so `SURFACE_VERSION` stays 1.
+- **Pages stay the Editor's.** Where a page breaks is the surface's; numbering the sheets and
+  knowing which page holds a place is the Editor's, for any surface.
+- **Find already asks the surface which text is searched** (the contract table); limiting it to one
+  kind is a filter on the same reading.
+- **The *Jump to* list is the toolbox's**, so a search result could later name its scene too.
+
+PR 2 and PR 3 add no prefix, no command and no new search behaviour; the prefixes, the commands'
+spelling and what Search shows for them are for that later pull request to set out.
+
 ### Extra hooks, and how they fit ADR-0005 and ADR-0045
 
 A surface may ask for a few extra hooks without replacing the Editor: its own commands (Dual
@@ -202,8 +252,8 @@ surface fills in. **Surface-only** = wholly the surface's.
 | `context-menu-items.ts` | General | Reads the right-click menu from the same table (ADR-0039). |
 | `keyboard-shortcuts-dialog.ts` | Configured | The Hotkeys list is general; its Tab-order rows are read from the surface. |
 | `panels.ts` | Configured | The two columns are the Editor's; the element rows and what *Jump to* holds are the surface's. |
-| `scene-jump.ts` | Configured | *Jump to* is general; the surface says which element starts a range (scene heading; for prose, a chapter heading). |
-| `search-dialog.ts` | General | Find is every surface's; the surface only says which text is searched. |
+| `scene-jump.ts` | Configured | Previous/Next are the Editor's and the list is the toolbox's; the surface says which element starts a range (scene heading; for prose, a chapter heading). |
+| `search-dialog.ts` | General | Find is every surface's; the surface only says which text is searched. The planned search commands would be read here too. |
 | `caret-centre.ts` | General | Centring the caret after a jump knows no format. |
 | `caret-margin.ts` | General | Keeping the caret clear of the fades knows no format. |
 | `margin-click.ts` | General | A click in the margin goes to a drawn line, of any surface. |
@@ -234,7 +284,7 @@ surface fills in. **Surface-only** = wholly the surface's.
 | Character and location lists (`names.ts`) | Configured | The lists are the toolbox's, for any workspace, and their kinds open; reading a cue or a heading is screenplay's. |
 | Whole scene headings (`LATER:`, after PR 3) | Configured | Offering an entry whole is a kind the toolbox's lists support; deciding a heading is one is screenplay's. |
 | Heading autocomplete (`INT.`, times of day) | Surface-only | An extra hook on the general offer. |
-| Scenes list and Previous/Next Scene | Configured | *Jump to* is general; "Scenes" is the surface's word for it. |
+| Scenes list and Previous/Next Scene | Configured | The *Jump to* list is the toolbox's, for any tool to read; the panel and Previous/Next are the Editor's; "Scenes" is the surface's word for it. |
 | Comments (`comment-editing.ts`, `src/comments.ts`) | Configured | Behaviour is shared (ADR-0018); the delimiters are each surface's. |
 | Marks (bold, italic, underline) | Configured | Marks are shared (`src/marks.ts`); their delimiters are each surface's. |
 | Export: PDF and clean Fountain copy | Configured | The flow is general; these two formats are screenplay's rows. |
@@ -266,16 +316,20 @@ Each step is its own commit, and the whole test suite passes after each.
    the caller. The Editor declares character and location and feeds each element's names, as
    above; the Character and Location List dialogs read the toolbox's lists. `names.txt` keeps its
    place and its format.
-6. **Hotkeys.** The command table is registered through the toolbox, and `main.ts` stops importing
+6. ***Jump to*.** The list moves into the toolbox (`toolbox.jumpTo`, an addition): the ranges in
+   order, each one's text and where it starts, readable by any workspace. The Editor fills it from
+   the scene headings, as `sceneHeadings` does now, and the Scenes panel and Previous/Next Scene
+   read it from there.
+7. **Hotkeys.** The command table is registered through the toolbox, and `main.ts` stops importing
    `workspaces/editor/commands.ts`. The table's keys can be rebound in Settings ▸ Hotkeys;
    `toolbox.hotkeys.add` cannot do that yet, so it gains an option for it (an addition).
-7. **Side panels.** After menus and hotkeys, which they use.
-8. **Saving, last.** The manifest's `files` declares what the Editor writes (`manuscript.fountain`,
+8. **Side panels.** After menus and hotkeys, which they use.
+9. **Saving, last.** The manifest's `files` declares what the Editor writes (`manuscript.fountain`,
    `drafts/`, `drafts.md`, `goals.md`; `names.txt` is now the toolbox's). The manuscript session is
    handed a disk scoped to those files, so the save routine itself does not change. Export As and
    Save a Copy write outside the project, so the toolbox gains a call to write to a place the writer
    has just chosen. `filesystem` is then unused.
-9. **The door shuts.** The Editor's folder joins the list `test/app/toolbox.test.ts` holds to the
+10. **The door shuts.** The Editor's folder joins the list `test/app/toolbox.test.ts` holds to the
    toolbox alone.
 
 ## Straight after PR 2: the earlier calls retire
@@ -294,7 +348,9 @@ why. `docs/WORKSPACES.md` and the template move with it (ADR-0045, rule 3).
    project's format.
 3. **Move the Editor's imports onto the surface, one group at a time**, in this order: reading and
    writing; elements and keys; styling and pagination; counts; named things (the kinds and the
-   reader come from the surface; the lists are already the toolbox's); *Jump to*; comments and
+   reader come from the surface; the lists are already the toolbox's); *Jump to* (which elements
+   start a range, and the panel's title, come from the surface; the list is already the
+   toolbox's); comments and
    marks; export formats; spellcheck, find, caret place and paste.
 4. **The manuscript session too.** `src/project/manuscript-session.ts` takes the surface instead
    of importing screenplay.
@@ -328,7 +384,7 @@ and after.
 
 ## Risks
 
-- **Saving is where a writer can lose words.** Step 7 of PR 2 moves last and alone, keeps the
+- **Saving is where a writer can lose words.** Step 9 of PR 2 moves last and alone, keeps the
   save routine unchanged, and keeps `unmount` answering `false` over a failed save (ADR-0008).
 - **Rebindable keys.** The Editor's command table is also the application's main key table
   (Settings ▸ Hotkeys reads it through `main.ts`). Getting it through the toolbox without losing a
@@ -348,6 +404,8 @@ and after.
 - Change the Fountain file, `names.txt`, or anything a writer sees.
 - Build any of what it plans: PR 2, the retirement, PR 3 and the `LATER:` fix each come later, in
   their own pull requests.
+- Build search commands (`pg:`, `ac:`), or anything that reads the *Jump to* list besides the
+  Editor. Both are later work; this note only leaves room for them.
 - Decide runtime loading, a sandbox, or community surfaces (ADR-0045, *Not yet*).
 
 ## Decided by Noah, 2026-12-01
@@ -367,3 +425,13 @@ are written into the sections above:
    The keeping moves in PR 2; the kinds and the reader come from the surface in PR 3.
 6. **"Surfaces that are just workspaces."** That *Planned* entry in `docs/WORKSPACES.md` is
    rewritten to one Editor that hosts surfaces through this contract.
+
+Noah added two notes the same day, also written into the sections above. They reopen none of the
+six answers:
+
+- ***Jump to* belongs to the toolbox.** The list is a toolbox piece other tools may read later —
+  search, or a workspace showing which scene a match is in. Nothing that reads it is promised. It
+  moves in PR 2.
+- **Search commands are planned, after PR 3.** `pg: 23` goes to a page; `ac: text` searches action
+  lines only. Search stays the Editor's; the surface supplies element kinds and their prefixes,
+  the Editor supplies pages. Not built, and not part of PR 2 or PR 3.

@@ -560,6 +560,7 @@ These are the same whatever is being written:
 | **Saving** | The safe save, autosave and its moments, outside changes, the save pill, never writing over a file that will not read. | **Yes** — `toolbox.files`. The Editor still saves its manuscript through the earlier `filesystem` call. |
 | **Places** | Where the writer was; the five-second rest; writing only a place that moved; one store. | **Yes** — `toolbox.memory`, for every workspace including the Editor. |
 | **Named things** | The name lists (the character list, the location list): keeping them, what the writer added or removed by hand, autocomplete from them. | **No.** The name lists are the Editor's own today; they move into the toolbox, for any workspace, in the Editor's move (ADR-0046). |
+| ***Jump to*** | The list of ranges a writer jumps between (the screenplay's scenes): each one's text and where it starts, for any workspace or tool to read. | **No.** The list is the Editor's own today (`scene-jump.ts`); it moves into the toolbox in the Editor's move (ADR-0046). |
 | **Comments** | How a comment behaves: anchored to a span, held once on the document, resolving keeps the words, never in a count, a page or an export. | **No.** Comments live in the document model (`src/comments.ts`) and the Editor. |
 | **The export flow** | The Export As dialog, choosing where it goes, and the safety rules — never over the project's manuscript, a draft or `drafts.md`; written whole or not at all. | **Partly.** `chooseCopyLocation` and `choosePdfLocation` are toolbox calls; the dialog and the flow are the Editor's. |
 
@@ -603,7 +604,8 @@ A surface — the screenplay engine, one day the prose engine — is **not** a w
 There is one Editor, and it hosts whichever surface the project is written in
 ([ADR-0046](adr/0046-one-editor-hosts-every-surface-through-a-surface-contract.md), decided
 2026-12-01). The Editor, on the toolbox like every workspace, owns the jobs every surface shares:
-the paper, typing, undo, find, zoom, saving, *Jump to*. The surface supplies its format's details
+the paper, typing, undo, find, zoom, saving, and the *Jump to* panel (its list is the toolbox's,
+for other tools to read later). The surface supplies its format's details
 through a written list, the **surface contract** — its elements, Tab and Enter, how it looks and
 where pages break, the named things it tracks, what *Jump to* holds, its comment delimiters and its
 export formats. The contract carries its own version number, `SURFACE_VERSION`, kept by the same
