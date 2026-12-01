@@ -52,6 +52,7 @@ export interface BuiltToolbox {
 export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
   const { manifest, earlier } = parts;
   const id = manifest.id;
+  const detailsChanged: Toolbox["whenDetailsChanged"] = (act) => earlier.whenDetailsChanged?.(act) ?? (() => {});
   const projectId = (): string => earlier.project.marker.projectId;
 
   // --- Hotkeys: answered while this workspace is on screen and no dialog is open. ---
@@ -86,7 +87,7 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
     resting = undefined;
   };
   const remember = async (place: WorkspacePlace, item?: string): Promise<boolean> => {
-    const places = earlier.workspacePlaces();
+    const places = earlier.workspacePlaces?.();
     if (places === undefined) return false;
     await places.remember(projectId(), id, place, item);
     kept.set(item, JSON.stringify(place));
@@ -105,7 +106,7 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
   const memory: Toolbox["memory"] = {
     recall: async (item) => {
       try {
-        return await earlier.workspacePlaces()?.recall(projectId(), id, item);
+        return await earlier.workspacePlaces?.()?.recall(projectId(), id, item);
       } catch {
         return undefined;
       }
@@ -119,7 +120,7 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
         if (movedTo === undefined) stopResting();
         else resting.item = movedTo;
       }
-      await earlier.workspacePlaces()?.forget(projectId(), id, item, movedTo);
+      await earlier.workspacePlaces?.()?.forget(projectId(), id, item, movedTo);
     },
     openedAt: (place, item) => {
       if (place === undefined) kept.delete(item);
@@ -147,6 +148,9 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
 
   const toolbox: Toolbox = {
     ...earlier,
+    // A context made of the earlier calls alone (`wholeToolbox`) may lack these two.
+    whenDetailsChanged: detailsChanged,
+    workspacePlaces: earlier.workspacePlaces ?? (() => undefined),
     get project() {
       return earlier.project;
     },
@@ -213,7 +217,7 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
       },
       whenChanged: (act) => {
         const stopApp = parts.whenAppSettingsChanged(act);
-        const stopDetails = earlier.whenDetailsChanged(() => act());
+        const stopDetails = detailsChanged(() => act());
         return () => {
           stopApp();
           stopDetails();
@@ -225,7 +229,7 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
       read: async () => (await readDetails(earlier.filesystem, earlier.project.path)).details,
       edit: earlier.editProjectDetails,
       whenAsked: earlier.whenDetailsAsked,
-      whenChanged: earlier.whenDetailsChanged,
+      whenChanged: detailsChanged,
     },
     window: {
       whenSwitchedAway: earlier.whenSwitchedAway,
@@ -242,4 +246,37 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
       listening = false;
     },
   };
+}
+
+/** The grouped calls: a toolbox the shell built has every one. */
+const GROUPS = ["files", "memory", "spelling", "pills", "hotkeys", "menus", "dialogs", "settings", "details", "window"] as const;
+
+/**
+ * **A toolbox whole, from a context of version 1 that carries only the
+ * earlier calls** (`EarlierCalls`, ADR-0045). The shell always builds a whole
+ * one, and this hands it back untouched. A context made by hand before the
+ * groups — the tests that mount the Editor with the earlier calls alone — has
+ * each missing group made from its earlier calls, as the shell makes it, and
+ * the ones only the shell can give are inert: a hotkey is refused quietly,
+ * there is no pill beside the bar, no dictionary, and no setting of its own.
+ *
+ * The Editor reads its toolbox through this, so it uses the groups and nothing
+ * else. It goes when the earlier calls retire (ADR-0046, after PR 2).
+ */
+export function wholeToolbox(given: Toolbox, manifest: WorkspaceManifest, host: HTMLElement): Toolbox {
+  if (GROUPS.every((group) => given[group] !== undefined)) return given;
+  const { toolbox: made } = buildToolbox({
+    manifest,
+    host,
+    earlier: given,
+    setBesideBar: () => {},
+    onScreen: () => true,
+    appSettings: () => undefined,
+    whenAppSettingsChanged: () => () => {},
+  });
+  const own = Object.fromEntries(GROUPS.filter((group) => given[group] !== undefined).map((group) => [group, given[group]]));
+  return Object.defineProperty({ ...made, hotkeys: { add: () => undefined }, ...own }, "project", {
+    get: () => given.project,
+    enumerable: true,
+  });
 }

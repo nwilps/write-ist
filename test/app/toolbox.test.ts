@@ -519,8 +519,8 @@ describe("place memory: one store for every workspace, the Editor's caret includ
 
   it("is how the Editor keeps its caret: through its toolbox, never the earlier places calls, with no timer of its own", () => {
     const editor = codeOf(EDITOR);
-    expect(editor).not.toMatch(/\bcontext\.(?:places|workspacePlaces)\b/);
-    expect(editor).toMatch(/\bcontext\.memory\.(?:recall|moved|keep|openedAt)\b/);
+    expect(editor).not.toMatch(/\b(?:context|toolbox)\.(?:places|workspacePlaces)\b/);
+    expect(editor).toMatch(/\btoolbox\.memory\.(?:recall|moved|keep|openedAt)\b/);
     // The resting is the toolbox's: no workspace counts five seconds for itself any more.
     for (const file of [EDITOR, ...HELD]) expect(codeOf(file), relative(root, file)).not.toMatch(/PLACE_REST_MS|placeRest/);
     // Nothing opens a store of the Editor's own: there is one, opened once.

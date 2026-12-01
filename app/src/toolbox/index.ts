@@ -28,6 +28,8 @@ export {
   type WorkspaceManifest,
 } from "../shell/workspace.ts";
 export type { WorkspaceSetting } from "../../../src/settings/workspace-settings.ts";
+/** A toolbox whole, from a context of version 1 made of the earlier calls alone. The Editor's, until those retire. */
+export { wholeToolbox } from "../shell/toolbox.ts";
 
 // What the calls take and answer.
 export type { FileWork, FolderEntry, OpenFile, WorkspaceFiles } from "../../../src/project/workspace-files.ts";
