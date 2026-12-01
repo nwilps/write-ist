@@ -7,7 +7,7 @@ full reference underneath for when you need it.
 The rules behind it are [ADR-0045](adr/0045-every-workspace-is-given-one-versioned-toolbox.md)
 (the toolbox, and its 2026-11-30 amendment: one place store) and
 [ADR-0005](adr/0005-surfaces-are-engines-formats-are-manifests.md) (surfaces, formats and
-workspaces). Where this guide and the code disagree, the code is right and this guide is a bug.
+workspaces, and its 2026-12-01 amendment: surfaces built by hand are welcome). Where this guide and the code disagree, the code is right and this guide is a bug.
 
 **Contents**
 
@@ -608,11 +608,22 @@ which is exactly how we find out whether the toolbox is complete.
 
 ### Eventually, writers can build their own surface types
 
-The far end of the road: a writer (or someone they trust) makes a surface of their own.
+The far end of the road: a writer (or someone they trust, or their own coding agent) makes a
+surface of their own, by hand, inside the same boundaries a workspace keeps: the toolbox, the line
+between toolbox and surface, and what it declares it needs.
 
-> **Note:** this goes against ADR-0005 as written, which says user-defined *surfaces* "are not on
-> the table and should never be". It is recorded here as direction only. Before any work on it
-> starts, ADR-0005 needs a dated amendment that decides it — this guide does not.
+ADR-0005, amended 2026-12-01, decided this: a surface built by hand is welcome, and Write-ist is
+open source and should play nicely with being taken apart and forked. What stays off the table is
+a **built-in tool for making surfaces** inside Write-ist. Today a hand-built surface still means
+changing the source (or a fork of it), and there is no finished surface on the toolbox to copy yet.
+
+### Someday: community surfaces and workspaces
+
+Perhaps, one day, surfaces and workspaces made and looked after by other people, gathered in
+something like Obsidian's community plugins. **Nothing of this is built, and it is not a plan.**
+How such work would be checked for trust and safety is **not designed** and is left for a decision
+of its own (ADR-0005, amended 2026-12-01). It would also need everything in the next sections:
+permissions, runtime loading, install and signing.
 
 ### Lessons from Obsidian
 
