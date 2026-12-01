@@ -113,6 +113,44 @@ export interface JumpRange {
   readonly end: number;
 }
 
+/** A key someone has, by whose it is: `{ label: "Bold", chord: Ctrl+B }`. */
+export interface TakenKey {
+  readonly label: string;
+  readonly chord: Chord;
+}
+
+/** A command as Settings ▸ Hotkeys lists it. */
+export interface ListedHotkey {
+  /** Stable: the writer's own keys for it are kept under this id in their settings. */
+  readonly id: string;
+  readonly label: string;
+  /** Its own keys, before the writer changed any. */
+  readonly defaults: readonly Chord[];
+  /** Locked: shown, and never the writer's to change. */
+  readonly fixed: boolean;
+}
+
+/**
+ * **A workspace's own table of keys, which the writer may rebind** in
+ * Settings ▸ Hotkeys (`WorkspaceManifest.hotkeys`). The workspace answers its
+ * keys itself, where and when it chooses — the Editor's, some only while the
+ * paper has the keys, some wherever focus is; the application lists them,
+ * keeps the writer's own in their settings and hands them back through `use`,
+ * and refuses any of them to another workspace's `toolbox.hotkeys.add`.
+ * Declared in the manifest, not added at mount, because Settings lists them
+ * from Home too, before any project is open. Added 2026-12-01 (ADR-0046).
+ */
+export interface WorkspaceKeyTable {
+  /** What Settings ▸ Hotkeys lists, in order. */
+  readonly listed: () => readonly ListedHotkey[];
+  /** Keys none of its commands may be given: the menus' access keys, the surface's Bold. */
+  readonly reserved: readonly TakenKey[];
+  /** Every key it answers now, the writer's included. */
+  readonly taken: () => readonly TakenKey[];
+  /** The writer's own keys, by id, as Settings keeps them: answer these from now on. */
+  readonly use: (bindings: Readonly<Record<string, readonly Chord[]>>) => void;
+}
+
 /** A goal for the Goal pill: what it says, and the hooks the stylesheet colours it by. */
 export interface GoalPill {
   readonly text: string;
@@ -557,6 +595,12 @@ export interface WorkspaceManifest {
    * the hook is here so the next one need not change the application.
    */
   readonly settings?: readonly WorkspaceSetting[];
+  /**
+   * Its own table of keys the writer may rebind in Settings ▸ Hotkeys
+   * (`WorkspaceKeyTable`), if it has one: the Editor's command table. Most
+   * workspaces add a key or two with `toolbox.hotkeys.add` instead.
+   */
+  readonly hotkeys?: WorkspaceKeyTable;
   /** Draw it into the element given, and answer how to take it down. Everything it may use is in `toolbox`. */
   readonly mount: (into: HTMLElement, toolbox: Toolbox) => MountedWorkspace;
 }

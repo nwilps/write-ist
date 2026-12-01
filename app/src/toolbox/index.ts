@@ -25,8 +25,11 @@ export {
   type NamesFile,
   type SaveState,
   type SettingsRequest,
+  type ListedHotkey,
+  type TakenKey,
   type Toolbox,
   type WorkspaceHotkey,
+  type WorkspaceKeyTable,
   type WorkspaceManifest,
 } from "../shell/workspace.ts";
 export type { WorkspaceSetting } from "../../../src/settings/workspace-settings.ts";
@@ -53,8 +56,16 @@ export { element } from "../screens/element.ts";
  * drawn before it is handed a toolbox (the Editor's side panels, on their own).
  */
 export { dropMenu } from "../menus/drop-menu.ts";
+/**
+ * The application's list of keys, read as View ▸ Hotkeys and Settings ▸
+ * Hotkeys read it: a row for each workspace tab's Alt key, the keys each
+ * workspace added through its toolbox, grouped under it, and Alt+Left and
+ * Alt+Right. Read only: a workspace adds keys with `toolbox.hotkeys.add`.
+ */
+export { addedGroups, keysOf, workspaceRows, type HotkeyRow } from "../shell/hotkeys.ts";
+export { NEXT_WORKSPACE, PREVIOUS_WORKSPACE } from "../shell/workspace-keys.ts";
 /** Keys: whether a press is a chord, how a chord is written beside a menu item, whether a field has the keys. */
-export { chordHint, chordMatches, isCapturedKey, type Chord } from "../screens/shortcuts.ts";
+export { chordHint, chordMatches, isCapturedKey, type Chord, type KeyPress } from "../screens/shortcuts.ts";
 /** An error's own words, for the end of a sentence about the writer's file; and trouble said in a dialog, under its fields. */
 export { message, trouble } from "../screens/trouble.ts";
 

@@ -63,8 +63,7 @@ import { applyAppearance, openSettingsDialog } from "./screens/settings.ts";
 import { mountGround } from "./background/ground.ts";
 import { suppressNativeMenus } from "./menus/native-menu.ts";
 import { tauriDictionary, tauriSpellEngine } from "./spell-tauri.ts";
-import { RESERVED_KEYS, shortcutCommands, takenKeys, useKeyBindings } from "./workspaces/editor/commands.ts";
-import { alsoTaken, offerWorkspaces } from "./shell/hotkeys.ts";
+import { listedHotkeys, offerWorkspaces, reservedKeys, useKeyBindings } from "./shell/hotkeys.ts";
 import { askToImportProject, IMPORT_PICKER } from "./screens/import-project.ts";
 import { answerKey, type Gesture, type KeyPress } from "./screens/shortcuts.ts";
 import { message } from "./screens/trouble.ts";
@@ -503,9 +502,9 @@ const WORKSPACE_CHOICES = WORKSPACES.map(({ id, name, alwaysOn, settings }) => (
 }));
 
 // The Hotkeys lists name the registry's workspaces from launch, so Settings has
-// them from Home; and a key a workspace adds is never one the Editor's commands have.
+// them from Home, with the key tables they declare (the Editor's commands): those
+// are rebindable there, and a key a workspace adds is never one of theirs.
 offerWorkspaces(WORKSPACES);
-alsoTaken(takenKeys);
 
 /**
  * Edit Project Details: for the open project (File ▸ Edit Project Details… and
@@ -586,7 +585,7 @@ function openSettings(over: HTMLElement = document.body, closed: () => void = ()
         return `Your settings could not be kept, so this change will last only until you quit. ${message(error)}`;
       }
     },
-    shortcuts: { commands: shortcutCommands(), reserved: RESERVED_KEYS },
+    shortcuts: { commands: listedHotkeys(), reserved: reservedKeys() },
     dictionary: tauriDictionary,
     workspaces: WORKSPACE_CHOICES,
     graveyard: {

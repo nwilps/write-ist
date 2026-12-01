@@ -16,6 +16,7 @@
  * a greyed menu item says nothing.
  */
 import { chordsOverlap, ctrlAltAllowed, type Chord } from "../screens/shortcuts.ts";
+import type { ListedHotkey, TakenKey, WorkspaceKeyTable } from "./workspace.ts";
 import { NEXT_WORKSPACE, PREVIOUS_WORKSPACE, workspaceChord } from "./workspace-keys.ts";
 
 /** A key as the Hotkeys lists show it. */
@@ -35,12 +36,16 @@ export interface OfferedWorkspace {
   readonly id: string;
   readonly name: string;
   readonly key: string;
+  /** Its own table of keys the writer may rebind, declared in its manifest. */
+  readonly hotkeys?: WorkspaceKeyTable | undefined;
 }
 
 /** Escape: Home, everywhere (`LEAVE`). Never a workspace's. */
 const ESCAPE: Chord = { key: "Escape" };
 
 let offered: readonly OfferedWorkspace[] = [];
+/** The key tables the offered workspaces declare (`WorkspaceManifest.hotkeys`), in the bar's order. */
+let tables: readonly WorkspaceKeyTable[] = [];
 /** The keys each workspace has added, by workspace id. */
 const added = new Map<string, { readonly name: string; readonly keys: Hotkey[] }>();
 const taken = new Set<() => readonly { readonly label: string; readonly chord: Chord }[]>();
@@ -52,6 +57,7 @@ const taken = new Set<() => readonly { readonly label: string; readonly chord: C
  */
 export function offerWorkspaces(workspaces: readonly OfferedWorkspace[]): void {
   offered = workspaces.map(({ id, name, key }) => ({ id, name, key }));
+  tables = workspaces.flatMap((workspace) => (workspace.hotkeys === undefined ? [] : [workspace.hotkeys]));
   // A workspace no longer offered has no keys to list.
   for (const id of [...added.keys()]) if (!offered.some((workspace) => workspace.id === id)) added.delete(id);
 }
@@ -89,6 +95,7 @@ export function ownerOf(chord: Chord): string | undefined {
     ...workspaceRows(),
     ...[...added.values()].flatMap((each) => each.keys),
     ...[...taken].flatMap((source) => source()),
+    ...tables.flatMap((table) => table.taken()),
   ];
   return fixed.find((held) => chordsOverlap(held.chord, chord))?.label;
 }
@@ -120,4 +127,34 @@ export function addHotkey(workspace: { readonly id: string; readonly name: strin
     if (at >= 0) own.keys.splice(at, 1);
     if (own.keys.length === 0 && added.get(workspace.id) === own) added.delete(workspace.id);
   };
+}
+
+// --- The keys the writer may rebind (Settings ▸ Hotkeys) ----------------------------
+
+/**
+ * The writer's own keys, as Settings keeps them (`Settings.keyBindings`): each
+ * table declared is handed them, now and whenever they change. Under the ids
+ * the tables list, so a binding a writer made before is the same binding now.
+ */
+export function useKeyBindings(bindings: Readonly<Record<string, readonly Chord[]>>): void {
+  for (const table of tables) table.use(bindings);
+}
+
+/**
+ * What Settings ▸ Hotkeys lists, in order: each declared table's commands,
+ * then the keys workspaces added through their toolbox — theirs, so locked.
+ */
+export function listedHotkeys(): readonly ListedHotkey[] {
+  return [
+    ...tables.flatMap((table) => table.listed()),
+    // Named by workspace, so two workspaces' keys of one id are two rows.
+    ...addedGroups().flatMap((group) =>
+      group.rows.map((row) => ({ id: `${group.id}-${row.id}`, label: `${row.label} (${group.name})`, defaults: [row.chord], fixed: true })),
+    ),
+  ];
+}
+
+/** Keys no command may be given, from every table declared. */
+export function reservedKeys(): readonly TakenKey[] {
+  return tables.flatMap((table) => table.reserved);
 }

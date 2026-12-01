@@ -73,7 +73,7 @@ import { printedPageCount } from "../../../../src/screenplay/pdf-pages.ts";
 import { hiddenTitlePage, setTitlePage, titlePageOf } from "../../../../src/screenplay/title-page-editing.ts";
 import { pasteInto } from "../../../../src/screenplay/clipboard.ts";
 import { caretPlaceFrom, caretPlaceOf, selectionAtPlace, type CaretPlace } from "../../../../src/screenplay/caret-place.ts";
-import { commandForKey, keyTakenAway, runCommand, type CommandHost } from "./commands.ts";
+import { commandForKey, EDITOR_KEY_TABLE, keyTakenAway, runCommand, type CommandHost } from "./commands.ts";
 import { contextMenuItems } from "./context-menu-items.ts";
 import { editorMenus } from "./menus.ts";
 import { sidePanels } from "./panels.ts";
@@ -132,6 +132,8 @@ export const editorWorkspace: WorkspaceManifest = {
   // The manuscript is written here, so a project always has it.
   alwaysOn: true,
   files: [MANUSCRIPT_FILE],
+  // The command table: listed in Settings ▸ Hotkeys and rebindable there, answered by the Editor.
+  hotkeys: EDITOR_KEY_TABLE,
   mount,
 };
 

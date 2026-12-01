@@ -77,9 +77,19 @@ import { NUMBERED_TYPES, removePageBreak, setElementType } from "../../../../src
 import { canRemovePageBreak } from "../../../../src/screenplay/page-break-editing.ts";
 import { commentRange } from "../../../../src/screenplay/comment-editing.ts";
 import type { NameKind } from "../../../../src/screenplay/names.ts";
-import { chordHint, chordMatches, type Chord, type KeyPress } from "../../screens/shortcuts.ts";
-import { addedGroups, keysOf, workspaceRows } from "../../shell/hotkeys.ts";
-import { NEXT_WORKSPACE, PREVIOUS_WORKSPACE } from "../../shell/workspace-keys.ts";
+import {
+  addedGroups,
+  chordHint,
+  chordMatches,
+  keysOf,
+  NEXT_WORKSPACE,
+  PREVIOUS_WORKSPACE,
+  workspaceRows,
+  type Chord,
+  type KeyPress,
+  type ListedHotkey,
+  type WorkspaceKeyTable,
+} from "../../toolbox/index.ts";
 import { ZOOM_LEVELS } from "./paper-zoom.ts";
 import { jumpToScene, type SceneHeading } from "./scene-jump.ts";
 
@@ -513,20 +523,8 @@ export const RESERVED_KEYS: readonly { readonly label: string; readonly chord: C
  * The commands Settings ▸ Hotkeys lists, in table order: each with
  * its own keys, and whether they are locked.
  */
-export function shortcutCommands(): readonly {
-  readonly id: string;
-  readonly label: string;
-  readonly defaults: readonly Chord[];
-  readonly fixed: boolean;
-}[] {
-  const own = withWorkspaceTabs()
-    .filter(isListed)
-    .map((command) => ({
-      id: command.id,
-      label: command.label,
-      defaults: defaultChords(command),
-      fixed: !isRebindable(command),
-    }));
+export function shortcutCommands(): readonly ListedHotkey[] {
+  const own = listedCommands();
   // The keys workspaces added through their toolbox, after the table's: theirs, so not the writer's to change here.
   const added = addedGroups().flatMap((group) =>
     // Named by workspace, so two workspaces' keys of one id are two rows.
@@ -534,6 +532,32 @@ export function shortcutCommands(): readonly {
   );
   return [...own, ...added];
 }
+
+/** The table's own rows in Settings ▸ Hotkeys, the workspace tabs among them, under the ids the writer's keys are kept by. */
+function listedCommands(): readonly ListedHotkey[] {
+  return withWorkspaceTabs()
+    .filter(isListed)
+    .map((command) => ({
+      id: command.id,
+      label: command.label,
+      defaults: defaultChords(command),
+      fixed: !isRebindable(command),
+    }));
+}
+
+/**
+ * **The command table, as the Editor declares it** (`editorWorkspace.hotkeys`,
+ * ADR-0046): Settings ▸ Hotkeys lists its rows from launch, the writer's own
+ * keys come back through `useKeyBindings` under the same ids as always, and no
+ * workspace's `toolbox.hotkeys.add` is given a key it answers. The Editor
+ * answers the keys itself, where each one says (`KeyPlace`).
+ */
+export const EDITOR_KEY_TABLE: WorkspaceKeyTable = {
+  listed: listedCommands,
+  reserved: RESERVED_KEYS,
+  taken: () => takenKeys(),
+  use: (bindings) => useKeyBindings(bindings),
+};
 
 /** Every key the table and the writer have given its commands, for `hotkeys.ts` to refuse to a workspace. */
 export function takenKeys(): readonly { readonly label: string; readonly chord: Chord }[] {
