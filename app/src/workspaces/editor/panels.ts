@@ -10,7 +10,7 @@
  * **What is wired and what is not.** Bold, italic and underline run the marks
  * the keyboard already runs; an element row sets the type the way Tab does,
  * and Ctrl+1…7 say the same thing from the keyboard. A menu row opens the menu
- * it is handed (`app/src/menus/`), and a row with none
+ * it is handed, dropped through the toolbox (`toolbox.menus.drop`), and a row with none
  * is drawn and does nothing yet. Add comment opens a comment's card over the
  * selection, as Ctrl+M and the right-click menu do (`comment-cards.ts`). A
  * scene in the Scenes list takes the caret to its heading, as Next Scene does.
@@ -22,10 +22,7 @@ import type { EditorView } from "prosemirror-view";
 import { NUMBERED_TYPES, setElementType } from "../../../../src/screenplay/element-keys.ts";
 import type { ElementType } from "../../../../src/screenplay/document.ts";
 import { screenplaySchema } from "../../../../src/screenplay/schema.ts";
-import { element } from "../../screens/element.ts";
-import { scrollWindow } from "../../screens/scroll-window.ts";
-import { chordHint } from "../../screens/shortcuts.ts";
-import { dropMenu, type DropMenu, type MenuEntry, type Toolbox } from "../../toolbox/index.ts";
+import { chordHint, dropMenu, element, scrollWindow, type DropMenu, type MenuEntry, type Toolbox } from "../../toolbox/index.ts";
 import { commandById, hintOf, whenKeyBindingsChange, type Command } from "./commands.ts";
 import { jumpToHeading, sceneHeadings, type SceneHeading } from "./scene-jump.ts";
 

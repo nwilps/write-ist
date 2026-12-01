@@ -42,7 +42,7 @@ describe("the Editor's command table, through the shell", () => {
     useKeyBindings({ "toggle-spellcheck": [{ key: "l", alt: true }] });
     expect(chordsOf(spellcheck)).toEqual([{ key: "l", alt: true }]);
     expect(hintOf(spellcheck)).toBe("[Alt + L]");
-    expect(commandForKey({ key: "l", altKey: true, ctrlKey: false, metaKey: false, shiftKey: false }, "editor")?.id).toBe("toggle-spellcheck");
+    expect(commandForKey({ key: "l", altKey: true, ctrlKey: false, metaKey: false }, "editor")?.id).toBe("toggle-spellcheck");
     useKeyBindings({});
     expect(hintOf(spellcheck)).toBe("[Ctrl + ;]");
   });

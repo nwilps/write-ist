@@ -64,6 +64,8 @@ export { dropMenu } from "../menus/drop-menu.ts";
  */
 export { addedGroups, keysOf, workspaceRows, type HotkeyRow } from "../shell/hotkeys.ts";
 export { NEXT_WORKSPACE, PREVIOUS_WORKSPACE } from "../shell/workspace-keys.ts";
+/** A list with no scrollbar, its chevrons saying there is more above or below, as Open Project's and the Scenes panel's. */
+export { scrollWindow } from "../screens/scroll-window.ts";
 /** Keys: whether a press is a chord, how a chord is written beside a menu item, whether a field has the keys. */
 export { chordHint, chordMatches, isCapturedKey, type Chord, type KeyPress } from "../screens/shortcuts.ts";
 /** An error's own words, for the end of a sentence about the writer's file; and trouble said in a dialog, under its fields. */
