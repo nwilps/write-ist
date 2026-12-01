@@ -600,6 +600,10 @@ The goal is that a surface — the screenplay engine, the prose engine — is bu
 workspace is built: on the toolbox, with nothing special about it in the shell. The shell already
 must not contain the word `"screenplay"` (ADR-0005); this takes the idea to its end.
 
+> **Proposed instead, 2026-12-01:** [ADR-0046](adr/0046-one-editor-hosts-every-surface-through-a-surface-contract.md)
+> (not yet accepted) proposes one Editor that hosts each surface through a written surface
+> contract, rather than surfaces becoming workspaces, and plans the Editor's move onto the toolbox.
+
 ### Prose is built only with the toolbox, as the proof
 
 The prose surface is not in the app yet (only its file model, in `src/prose/`). When it is built,
