@@ -409,9 +409,20 @@ describe("the layout: two columns and a divider stood on end", () => {
     expect(modal.classList.contains("shortcuts--single")).toBe(true);
     const sheet = css("shortcuts.css");
     expect(rule(sheet, ".shortcuts__columns--single")).toContain("grid-template-columns: minmax(0, 1fr)");
-    expect(rule(sheet, ".new-project-dialog.shortcuts--single").replace(/\s+/g, " ")).toContain(
-      "width: calc(var(--measure-shortcuts-column) + var(--space-shortcuts-edge) * 2 + var(--rule-thin) * 2)",
+    // Noah's hand test of #176: held to exactly one column's width, the dialog
+    // was narrower than its two buttons side by side, which stretched every row
+    // past its right edge and cut the keys off. It is as wide as what is in it,
+    // one column at the least — never a fixed width its contents can outgrow.
+    const single = rule(sheet, ".new-project-dialog.shortcuts--single").replace(/\s+/g, " ");
+    expect(single).toMatch(/(^|[ ;])width: max-content;/);
+    expect(single).toContain(
+      "min-width: calc(var(--measure-shortcuts-column) + var(--space-shortcuts-edge) * 2 + var(--rule-thin) * 2)",
     );
+    expect(single).not.toMatch(/(^|[ ;])width: calc\(/);
+    // Still never wider or taller than the window: what is too big for it scrolls inside the dialog's own frame.
+    const frame = rule(sheet, ".new-project-dialog.shortcuts");
+    expect(frame).toContain("max-width: 100%");
+    expect(frame).toContain("max-height: 100%");
   });
 
   it("balances by height, rows counted: a section goes into whichever column is shorter so far", () => {

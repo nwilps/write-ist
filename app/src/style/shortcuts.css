@@ -197,11 +197,15 @@
 }
 
 /*
- * One column, where there is only one heading to show (Home): the dialog as
- * wide as that column, and no divider.
+ * One column, where there is only one heading to show (Home): the dialog at
+ * least as wide as that column, and no divider. At least, not exactly: its two
+ * buttons side by side are wider than one column, and a dialog held to the
+ * column's width had them stretch every row past its right edge, which cut the
+ * keys off (Noah's hand test, PR 176). So it is as wide as what is in it, the column its floor.
  */
 .new-project-dialog.shortcuts--single {
-  width: calc(var(--measure-shortcuts-column) + var(--space-shortcuts-edge) * 2 + var(--rule-thin) * 2);
+  width: max-content;
+  min-width: calc(var(--measure-shortcuts-column) + var(--space-shortcuts-edge) * 2 + var(--rule-thin) * 2);
 }
 
 .shortcuts__columns--single {
