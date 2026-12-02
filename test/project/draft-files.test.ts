@@ -16,7 +16,8 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { CourierPrimeFaces } from "../../src/pdf/render.ts";
 import { MANUSCRIPT_FILE, type Project } from "../../src/project/bundle.ts";
-import { saveFountainCopy } from "../../src/project/copy.ts";
+import { saveCopy } from "../../src/project/copy.ts";
+import { fountainCopyOf } from "../../src/screenplay/fountain-copy.ts";
 import { createProject } from "../../src/project/create.ts";
 import {
   branchFrom,
@@ -30,6 +31,7 @@ import {
 import { exportPdf } from "../../src/project/export-pdf.ts";
 import { parse } from "../../src/screenplay/parse.ts";
 import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
+import { screenplaySurface } from "../../src/screenplay/surface.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const font = (name: string): Uint8Array =>
@@ -48,7 +50,7 @@ let project: Project;
 
 beforeEach(async () => {
   temporary = temporaryDirectory();
-  project = await createProject({ filesystem: nodeFilesystem, newProjectId: () => "id-draft-files" }, join(temporary.path, "write-ist"), {
+  project = await createProject({ filesystem: nodeFilesystem, surface: screenplaySurface, newProjectId: () => "id-draft-files" }, join(temporary.path, "write-ist"), {
     title: "Night Ferry",
     type: "Feature",
   });
@@ -82,7 +84,7 @@ describe("a locked draft under drafts/", () => {
     const locked = join(project.path, lockedDraftFile("1"));
     const before = bytesAt(lockedDraftFile("1"));
 
-    await expect(saveFountainCopy(nodeFilesystem, project, parse(SCRIPT), locked)).rejects.toThrow(/Draft 1/);
+    await expect(saveCopy(nodeFilesystem, project, fountainCopyOf(parse(SCRIPT)), locked)).rejects.toThrow(/Draft 1/);
 
     expect(bytesAt(lockedDraftFile("1")).equals(before)).toBe(true);
   });
@@ -94,7 +96,7 @@ describe("an open draft on a branch", () => {
     const before = bytesAt(branch);
 
     await expect(exportPdf(nodeFilesystem, project, parse(SCRIPT), faces, join(project.path, branch))).rejects.toThrow(/own manuscript/);
-    await expect(saveFountainCopy(nodeFilesystem, project, parse(SCRIPT), join(project.path, branch))).rejects.toThrow(/own manuscript/);
+    await expect(saveCopy(nodeFilesystem, project, fountainCopyOf(parse(SCRIPT)), join(project.path, branch))).rejects.toThrow(/own manuscript/);
 
     expect(bytesAt(branch).equals(before)).toBe(true);
   });
@@ -108,7 +110,7 @@ describe("the project's drafts.md (Noah, on #168)", () => {
     await expect(exportPdf(nodeFilesystem, project, parse(SCRIPT), faces, index)).rejects.toThrow(
       "That is drafts.md, where this project keeps its drafts' names and notes. Choose another place for the PDF.",
     );
-    await expect(saveFountainCopy(nodeFilesystem, project, parse(SCRIPT), index)).rejects.toThrow(
+    await expect(saveCopy(nodeFilesystem, project, fountainCopyOf(parse(SCRIPT)), index)).rejects.toThrow(
       "That is drafts.md, where this project keeps its drafts' names and notes. Choose another place.",
     );
 
@@ -117,11 +119,11 @@ describe("the project's drafts.md (Noah, on #168)", () => {
 
   it("is refused even before the project has one, and only the project's own", async () => {
     rmSync(join(project.path, DRAFTS_INDEX));
-    await expect(saveFountainCopy(nodeFilesystem, project, parse(SCRIPT), join(project.path, DRAFTS_INDEX))).rejects.toThrow(/drafts\.md/);
+    await expect(saveCopy(nodeFilesystem, project, fountainCopyOf(parse(SCRIPT)), join(project.path, DRAFTS_INDEX))).rejects.toThrow(/drafts\.md/);
     expect(existsSync(join(project.path, DRAFTS_INDEX))).toBe(false);
     // A drafts.md somewhere else is only a file the writer chose.
     const elsewhere = join(temporary.path, DRAFTS_INDEX);
-    await saveFountainCopy(nodeFilesystem, project, parse(SCRIPT), elsewhere);
+    await saveCopy(nodeFilesystem, project, fountainCopyOf(parse(SCRIPT)), elsewhere);
     expect(existsSync(elsewhere)).toBe(true);
   });
 });

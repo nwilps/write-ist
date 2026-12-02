@@ -12,7 +12,8 @@ import type { ScreenplayDocument } from "../screenplay/document.ts";
 import type { PageRange, PdfEmphasis } from "../screenplay/pdf-pages.ts";
 import type { Formatting } from "../screenplay/formatting.ts";
 import type { Project } from "./bundle.ts";
-import { saveFountainCopy, suggestedCopyName } from "./copy.ts";
+import { fountainCopyOf } from "../screenplay/fountain-copy.ts";
+import { saveCopy, suggestedCopyName } from "./copy.ts";
 import { exportPdf, suggestedPdfName } from "./export-pdf.ts";
 import type { Filesystem } from "./filesystem.ts";
 
@@ -74,10 +75,10 @@ export const EXPORT_FORMATS: readonly ExportFormat[] = [
     pageRange: false,
     emphasis: false,
     failure: "Write-ist could not export the Fountain copy.",
-    suggestedName: suggestedCopyName,
+    suggestedName: (project) => suggestedCopyName(project, "fountain"),
     chooseLocation: (places, name) => places.chooseCopyLocation(name),
     write: ({ filesystem, project, document, destination }) =>
-      saveFountainCopy(filesystem, project, document, destination),
+      saveCopy(filesystem, project, fountainCopyOf(document), destination),
   },
   {
     // Listed so the writer can see it is coming. There is no writer yet: it asks

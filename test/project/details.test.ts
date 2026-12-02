@@ -19,6 +19,7 @@ import {
 } from "../../src/project/details.ts";
 import { listProjects } from "../../src/project/projects.ts";
 import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
+import { screenplaySurface } from "../../src/screenplay/surface.ts";
 
 let temporary: { path: string; remove: () => void };
 let projects: string;
@@ -28,7 +29,7 @@ beforeEach(async () => {
   temporary = temporaryDirectory();
   projects = join(temporary.path, "write-ist");
   const make = (title: string, id: string) =>
-    createProject({ filesystem: nodeFilesystem, newProjectId: () => id }, projects, { title, type: "Feature" });
+    createProject({ filesystem: nodeFilesystem, surface: screenplaySurface, newProjectId: () => id }, projects, { title, type: "Feature" });
   boats = await make("Paper Boats", "id-boats");
   await make("Quiet Road", "id-quiet");
 });

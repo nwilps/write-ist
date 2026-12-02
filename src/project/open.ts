@@ -14,16 +14,27 @@
  * is the save routine's (#42, `src/project/save.ts`), which reads the disk
  * before every save. Nothing here guesses at it.
  */
-import { decodeFile } from "../decode.ts";
-import type { ScreenplayDocument } from "../screenplay/document.ts";
-import { parse } from "../screenplay/parse.ts";
+import type { SurfaceProject } from "../surface.ts";
 import { MANUSCRIPT_FILE, type Project } from "./bundle.ts";
 import { join, type Filesystem } from "./filesystem.ts";
 
-export interface OpenedProject {
+/**
+ * **How a manuscript's bytes are read and written**: the surface's
+ * (`Surface.read`'s neighbours — `project` and `write`, the toolbox survey,
+ * 1i). The project layer reads no format of its own; it is handed this.
+ */
+export interface ManuscriptFormat<Manuscript = unknown> {
+  readonly project: SurfaceProject<Manuscript>;
+  /** A manuscript to bytes, as the save routine writes it: the file's every byte. */
+  write(manuscript: Manuscript): Uint8Array;
+}
+
+export interface OpenedProject<Manuscript = unknown> {
   readonly project: Project;
-  /** The manuscript, parsed (ADR-0019). */
-  readonly document: ScreenplayDocument;
+  /** The manuscript, read as it is (ADR-0019), by its surface. */
+  readonly document: Manuscript;
+  /** How its bytes are read and written: the surface it was opened with. */
+  readonly format: ManuscriptFormat<Manuscript>;
   /**
    * The bytes that were read, kept exactly as they were.
    *
@@ -50,14 +61,14 @@ export interface OpenedProject {
  * ADR-0008 rule 3's whole point: v1 initialised empty state from a failed read
  * and the next save wrote it over the good file.
  */
-export async function openProject(
+export async function openProject<Manuscript>(
   filesystem: Filesystem,
   project: Project,
+  format: ManuscriptFormat<Manuscript>,
   file: string = MANUSCRIPT_FILE,
-): Promise<OpenedProject> {
+): Promise<OpenedProject<Manuscript>> {
   const manuscript = await filesystem.readFile(join(project.path, file));
-  // The same lenient-in, strict-out decode the importer uses (ADR-0020):
-  // Write-ist writes UTF-8, and a manuscript edited elsewhere and saved as
-  // "Unicode" still opens with every character intact.
-  return { project, document: parse(decodeFile(manuscript).text), manuscript, file };
+  // Read by the surface exactly as it is (`SurfaceProject.open`): nothing put
+  // right, so the next save writes back the bytes that were read.
+  return { project, document: format.project.open(manuscript), format, manuscript, file };
 }

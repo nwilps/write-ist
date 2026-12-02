@@ -11,7 +11,7 @@ import { EditorState, TextSelection, type Transaction } from "prosemirror-state"
 import { redo, undo, undoDepth } from "prosemirror-history";
 import { describe, expect, it } from "vitest";
 import { PROSE_COMMENTS, REMARK_MAX, SCREENPLAY_COMMENTS } from "../../src/comments.ts";
-import { wordCount } from "../../src/project/ledger.ts";
+import { wordCount } from "../../src/screenplay/project-files.ts";
 import {
   activateComment,
   activeComment,

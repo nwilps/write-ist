@@ -19,10 +19,6 @@
  * then on: a later change in Settings never reaches a project already made,
  * and an existing project is never touched by them.
  */
-import {
-  exportScreenplay,
-  importScreenplay,
-} from "../screenplay/import.ts";
 import { join } from "./filesystem.ts";
 import {
   DETAILS_FILE,
@@ -64,7 +60,7 @@ export class CannotCreate extends Error {}
  * title page keeps the title as typed.
  */
 export async function createProject(
-  { filesystem, newProjectId }: ImportDependencies,
+  { filesystem, surface, newProjectId }: ImportDependencies,
   projectsDirectory: string,
   { title, type }: NewProject,
   defaults?: ProjectDefaults,
@@ -90,18 +86,13 @@ export async function createProject(
     format: type,
   };
 
-  // A newline would end the title early and turn the rest into another field,
-  // so the title is one line (it is collapsed above).
-  const { document } = importScreenplay(
-    new TextEncoder().encode(`Title: ${typed}\n\n`),
-  );
+  // The surface's new manuscript, titled as typed (the toolbox survey, 1i):
+  // one line, collapsed above, so nothing in it can start another field.
+  const blank = surface.project.blank(typed);
 
   const path = join(projectsDirectory, folder);
   await filesystem.createDirectory(path);
-  await filesystem.writeFile(
-    join(path, MANUSCRIPT_FILE),
-    exportScreenplay(document),
-  );
+  await filesystem.writeFile(join(path, MANUSCRIPT_FILE), blank);
   // Before the marker, which is written last: until it is, this is not a project.
   if (defaults !== undefined) {
     await filesystem.writeFile(

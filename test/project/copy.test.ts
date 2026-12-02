@@ -8,7 +8,11 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { MANUSCRIPT_FILE } from "../../src/project/bundle.ts";
-import { saveFountainCopy, suggestedCopyName } from "../../src/project/copy.ts";
+import { saveCopy, suggestedCopyName } from "../../src/project/copy.ts";
+import { fountainCopyOf } from "../../src/screenplay/fountain-copy.ts";
+/** Save a Copy as the screenplay's export row does it: its clean copy's bytes (the toolbox survey, 1i). */
+const saveFountainCopy = (filesystem: Parameters<typeof saveCopy>[0], project: Parameters<typeof saveCopy>[1], document: Parameters<typeof fountainCopyOf>[0], destination: string) =>
+  saveCopy(filesystem, project, fountainCopyOf(document), destination);
 import { importProject } from "../../src/project/import.ts";
 import { openProject } from "../../src/project/open.ts";
 import { editorStateFor, manuscriptOf } from "../../src/screenplay/editing.ts";
@@ -16,6 +20,7 @@ import { parse } from "../../src/screenplay/parse.ts";
 import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
 import { readFixtureBytes } from "../support/files.ts";
 import type { Filesystem } from "../../src/project/filesystem.ts";
+import { screenplaySurface } from "../../src/screenplay/surface.ts";
 
 let temporary: { path: string; remove: () => void };
 beforeEach(() => void (temporary = temporaryDirectory()));
@@ -25,10 +30,10 @@ async function project() {
   const source = join(temporary.path, "Big Fish.fountain");
   writeFileSync(source, readFixtureBytes("Big-Fish.fountain"));
   const imported = await importProject(
-    { filesystem: nodeFilesystem, newProjectId: () => "3f2a1c44-0000-4000-8000-0123456789ab" },
+    { filesystem: nodeFilesystem, surface: screenplaySurface, newProjectId: () => "3f2a1c44-0000-4000-8000-0123456789ab" },
     { sourcePath: source, projectsDirectory: join(temporary.path, "write-ist") },
   );
-  return await openProject(nodeFilesystem, imported.project);
+  return await openProject(nodeFilesystem, imported.project, screenplaySurface);
 }
 
 const WITH_REMARKS = "Hi [[c:a1 secret remark]]there[[/c:a1]].\n\n/*\ncut words\n*/\n\nEnd.\n";
@@ -118,11 +123,11 @@ describe("saving a copy as Fountain", () => {
 describe("the name offered", () => {
   it("is the project's name with .fountain", async () => {
     const opened = await project();
-    expect(suggestedCopyName(opened.project)).toBe("Big Fish.fountain");
+    expect(suggestedCopyName(opened.project, "fountain")).toBe("Big Fish.fountain");
   });
 
   it("leaves out characters a file name cannot hold", () => {
-    const named = (name: string) => suggestedCopyName({ path: "/p", marker: { name } } as never);
+    const named = (name: string) => suggestedCopyName({ path: "/p", marker: { name } } as never, "fountain");
     expect(named('A/B: "C"?')).toBe("AB C.fountain");
     expect(named("   ")).toBe("Untitled.fountain");
   });

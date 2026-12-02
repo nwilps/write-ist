@@ -28,13 +28,19 @@ import { element } from "./element.ts";
 import { chevron, field, projectTypeSelect } from "./new-project.ts";
 import { message, trouble as troublePanel } from "./trouble.ts";
 
-/** The operating system's file picker, offering what Write-ist can import. */
-export const IMPORT_PICKER: OpenDialogOptions = {
-  multiple: false,
-  directory: false,
-  title: "Import a screenplay",
-  filters: [{ name: "Fountain screenplay", extensions: ["fountain", "spmd", "txt"] }],
-};
+/**
+ * The operating system's file picker, offering what Write-ist can import: the
+ * files the surface says it takes (`SurfaceProject.importFiles`, the toolbox
+ * survey, 1i), under the surface's name.
+ */
+export function importPicker(surface: { readonly name: string; readonly project: { readonly importFiles: { readonly name: string; readonly extensions: readonly string[] } } }): OpenDialogOptions {
+  return {
+    multiple: false,
+    directory: false,
+    title: `Import a ${surface.name.toLowerCase()}`,
+    filters: [{ name: surface.project.importFiles.name, extensions: [...surface.project.importFiles.extensions] }],
+  };
+}
 
 const NO_FILE = "Select a file for import...";
 const COULD_NOT_IMPORT = "That screenplay could not be imported, so no project was made. The file you chose is unchanged.";

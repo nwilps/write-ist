@@ -32,6 +32,7 @@ import { makeNormalDialogue, swapSpeakers, typedCaret } from "../../src/screenpl
 import { startOfElement } from "../support/editor-positions.ts";
 import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
 import { unwatched } from "../support/unwatched.ts";
+import { screenplaySurface } from "../../src/screenplay/surface.ts";
 
 let temporary: { path: string; remove: () => void };
 beforeEach(() => {
@@ -105,10 +106,10 @@ async function project(text: string) {
   const source = join(temporary.path, "Dual.fountain");
   writeFileSync(source, text);
   const imported = await importProject(
-    { filesystem: nodeFilesystem, newProjectId: () => "3f2a1c44-0000-4000-8000-0123456789ab" },
+    { filesystem: nodeFilesystem, surface: screenplaySurface, newProjectId: () => "3f2a1c44-0000-4000-8000-0123456789ab" },
     { sourcePath: source, projectsDirectory: join(temporary.path, "write-ist") },
   );
-  return openProject(nodeFilesystem, imported.project);
+  return openProject(nodeFilesystem, imported.project, screenplaySurface);
 }
 
 const onDisk = (path: string) => readFileSync(join(path, MANUSCRIPT_FILE), "utf8");
@@ -125,7 +126,7 @@ describe("save, leave and reopen", () => {
     await session.save();
     expect(onDisk(opened.project.path)).toBe(EVERYTHING);
 
-    const reopened = await openProject(nodeFilesystem, opened.project);
+    const reopened = await openProject(nodeFilesystem, opened.project, screenplaySurface);
     expect(serialise(reopened.document)).toBe(EVERYTHING);
     expect(census(serialise(reopened.document))).toEqual(census(EVERYTHING));
   });
@@ -142,7 +143,7 @@ describe("save, leave and reopen", () => {
 
     const saved = onDisk(opened.project.path);
     expect(saved).toBe("INT. BAR - NIGHT\n\nSTEEL\nHi.\n\nBRICK ^\nYo. Later.\n");
-    const reopened = await openProject(nodeFilesystem, opened.project);
+    const reopened = await openProject(nodeFilesystem, opened.project, screenplaySurface);
     expect(serialise(reopened.document)).toBe(saved);
     expect(census(saved)[3]).toBe("character^:BRICK");
   });
@@ -157,7 +158,7 @@ describe("save, leave and reopen", () => {
 
     const saved = onDisk(opened.project.path);
     expect(saved).toBe("INT. BAR - NIGHT\n\nBRICK ^\nYo.\n");
-    const reopened = await openProject(nodeFilesystem, opened.project);
+    const reopened = await openProject(nodeFilesystem, opened.project, screenplaySurface);
     expect(serialise(reopened.document)).toBe(saved);
     expect(census(saved)[1]).toBe("character^:BRICK");
   });
@@ -288,7 +289,7 @@ describe("dual dialogue made in the editor, saved and reopened", () => {
     apply(swapSpeakers(startOfElement(state, 1)));
     const swapped = "INT. BAR - NIGHT\n\nBRICK\nYo.\n\nSTEEL ^\nHi.\n";
     expect(await save()).toBe(swapped);
-    const reopened = await openProject(nodeFilesystem, opened.project);
+    const reopened = await openProject(nodeFilesystem, opened.project, screenplaySurface);
     expect(census(serialise(reopened.document))).toEqual(census(swapped));
 
     apply(makeNormalDialogue(startOfElement(state, 1)));

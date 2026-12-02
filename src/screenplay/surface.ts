@@ -55,6 +55,7 @@ import { namesOf, syncNames } from "./names-sync.ts";
 import { manuscriptElementAt } from "./numbering.ts";
 import { canRemovePageBreak, placeOnBreak } from "./page-break-editing.ts";
 import { pageAtElement } from "./paginate.ts";
+import { screenplayProject } from "./project-files.ts";
 import { pageRangeProblem, printedPageCount } from "./pdf-pages.ts";
 import { elementUnder } from "./place.ts";
 import { screenplaySchema } from "./schema.ts";
@@ -132,6 +133,8 @@ export const screenplaySurface: Surface<ScreenplayTypes> = {
 
   read: (bytes) => importScreenplay(bytes).document,
   write: exportScreenplay,
+  // Opening, bringing a file in, New Project, the ledger, Import and Save a Copy (the toolbox survey, 1i).
+  project: screenplayProject,
 
   editing: {
     stateFor: (manuscript, options) => editorStateFor(manuscript, options),

@@ -20,7 +20,7 @@ import { WEEKDAYS } from "../../src/goals/day.ts";
 import { NO_GOALS } from "../../src/goals/history.ts";
 import { GoalsTracker } from "../../src/goals/tracker.ts";
 import { EXPORT_FORMATS } from "../../src/project/export-formats.ts";
-import { wordCount } from "../../src/project/ledger.ts";
+import { wordCount } from "../../src/screenplay/project-files.ts";
 import { wordsIn } from "../../src/screenplay/counts.ts";
 import { editorStateFor } from "../../src/screenplay/editing.ts";
 import { parse } from "../../src/screenplay/parse.ts";

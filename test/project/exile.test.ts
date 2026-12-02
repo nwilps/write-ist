@@ -5,6 +5,7 @@
  * the writer's ledger, which lives outside every bundle (ADR-0017), is not
  * touched. Every project and folder here is invented and temporary.
  */
+import { screenplayProject } from "../../src/screenplay/project-files.ts";
 import { mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -16,6 +17,7 @@ import { LEDGER_FILE, openLedger } from "../../src/project/ledger.ts";
 import { listProjects } from "../../src/project/projects.ts";
 import { listGraveyard } from "../../src/project/recover.ts";
 import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
+import { screenplaySurface } from "../../src/screenplay/surface.ts";
 
 let temporary: { path: string; remove: () => void };
 let projects: string;
@@ -30,7 +32,7 @@ afterEach(() => temporary.remove());
 
 let minted = 0;
 const make = (title: string) =>
-  createProject({ filesystem: nodeFilesystem, newProjectId: () => `id-${++minted}` }, projects, { title, type: "Feature" });
+  createProject({ filesystem: nodeFilesystem, surface: screenplaySurface, newProjectId: () => `id-${++minted}` }, projects, { title, type: "Feature" });
 const bury = async (title: string): Promise<Project> => {
   const project = await make(title);
   return { ...project, path: await deleteProject(nodeFilesystem, projects, project) };
@@ -60,7 +62,7 @@ describe("exileProject", () => {
     await ledger.recordOpened();
     await ledger.recordDay(
       { id: boats.marker.projectId, name: "Paper Boats" },
-      { titlePage: [], elements: [{ type: "action", text: "The tide comes in.", forced: false }], comments: [], endsWithNewline: true },
+      screenplayProject.ledgerCounts({ titlePage: [], elements: [{ type: "action", text: "The tide comes in.", forced: false }], comments: [], endsWithNewline: true }),
     );
     await ledger.recordClosed();
     const before = readFileSync(join(appData, LEDGER_FILE), "utf8");

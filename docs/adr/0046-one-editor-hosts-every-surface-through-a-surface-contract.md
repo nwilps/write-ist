@@ -527,3 +527,40 @@ Settings ▸ Hotkeys: under the surface's name (**Screenplay**), after the hosti
 The screenplay's Tab order, drawn as a loop, follows them: the Editor's manifest hands it with the
 surface's table (`WorkspaceKeyTable.glance`, an addition), read from the surface's own
 `elements.tabOrder`. Nothing is added to the surface contract; `SURFACE_VERSION` stays 1.
+
+## Amended 2026-12-02: the project's files through the contract (the toolbox survey, 1i)
+
+The gap named in the 2026-12-01 amendment is closed. The project layer under the session reads no
+format of its own: opening, the save routine's encode and load, the ledger, New Project, Import and
+Save a Copy ask the surface, and Settings ▸ New Project Defaults draws a type's formatting choices
+from its surface. **`SURFACE_VERSION` stays 1**: one group is added, `project`
+(`SurfaceProject`), and no part was removed, renamed or made to promise something else.
+
+| `Surface.project` | What it answers | Who asks |
+| --- | --- | --- |
+| `open(bytes)` | A manuscript Write-ist wrote, read exactly as it is, nothing put right | `openProject` |
+| `bringIn(bytes)` | Bytes from outside, with the surface's normalisations and their report (ADR-0020) | Import; the save routine's reload of a manuscript changed elsewhere (ADR-0031) |
+| `blank(title)` | A new project's manuscript, as bytes | New Project |
+| `titleOf(manuscript)` | The title to name an imported project by, if any | Import |
+| `ledgerCounts(manuscript)` | A day's words and pages (ADR-0017) | The ledger, on leaving |
+| `importFiles`, `copyFiles` | What Import's file chooser and Save a Copy's save dialog offer | `main.ts`, the Import screen |
+| `formattingChoices` | The formatting a project keeps, as switches and choices of whole numbers | Settings ▸ New Project Defaults, under the surface's `name` |
+
+The save routine writes with the surface's existing `write`. The screenplay answers each from what
+the project layer did itself before (`src/screenplay/project-files.ts`): the same bytes, the same
+counts, the same words on screen. `test/project/surface-project.test.ts` holds each route to the old
+bytes and the element census, on an invented script, and fails if the project layer imports
+`src/screenplay` again.
+
+**The safe save does not move.** Writing whole or not at all (temp, flush, rename), comparing with
+the disk before every save, never writing over a file that will not read (ADR-0008), keeping both
+when the writer and another program both changed the manuscript (ADR-0031), autosave and its
+moments (ADR-0028), and `unmount` answering `false` over a failed last save stay the application's.
+Only *which bytes mean what* is asked of the surface.
+
+**Gaps, said plainly.** `details.md` still keeps the formatting under the screenplay's names
+(`details.ts` reads the screenplay's `Formatting`); a surface with other choices would need it to
+keep them by the choice's `setting`. Export As's two bold switches are still the screenplay's. The
+session's `HostedTypes` still names the screenplay's document, now only through the export formats
+the surface supplies. Each is unchanged on screen.
+

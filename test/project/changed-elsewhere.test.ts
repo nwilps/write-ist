@@ -21,13 +21,14 @@ import { openProject, type OpenedProject } from "../../src/project/open.ts";
 import {
   copyNameFor,
   editingSession,
+  type BroughtIn,
   type ChangedElsewhere,
 } from "../../src/project/save.ts";
 import type { ScreenplayDocument } from "../../src/screenplay/document.ts";
-import type { ImportedScreenplay } from "../../src/screenplay/import.ts";
 import { parse } from "../../src/screenplay/parse.ts";
 import { readFixtureBytes } from "../support/files.ts";
 import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
+import { screenplaySurface } from "../../src/screenplay/surface.ts";
 
 let temporary: { path: string; remove: () => void };
 
@@ -37,21 +38,21 @@ beforeEach(() => {
 
 afterEach(() => temporary.remove());
 
-async function aProject(fixture = "Brick-&-Steel.fountain"): Promise<OpenedProject> {
+async function aProject(fixture = "Brick-&-Steel.fountain"): Promise<OpenedProject<ScreenplayDocument>> {
   const source = join(temporary.path, fixture);
   writeFileSync(source, readFixtureBytes(fixture));
   const imported = await importProject(
-    { filesystem: nodeFilesystem, newProjectId: () => "3f2a1c44-0000-4000-8000-0123456789ab" },
+    { filesystem: nodeFilesystem, surface: screenplaySurface, newProjectId: () => "3f2a1c44-0000-4000-8000-0123456789ab" },
     { sourcePath: source, projectsDirectory: join(temporary.path, "write-ist") },
   );
-  return openProject(nodeFilesystem, imported.project);
+  return openProject(nodeFilesystem, imported.project, screenplaySurface);
 }
 
-function manuscriptPath(opened: OpenedProject): string {
+function manuscriptPath(opened: OpenedProject<ScreenplayDocument>): string {
   return join(opened.project.path, MANUSCRIPT_FILE);
 }
 
-function onDisk(opened: OpenedProject): Uint8Array {
+function onDisk(opened: OpenedProject<ScreenplayDocument>): Uint8Array {
   return new Uint8Array(readFileSync(manuscriptPath(opened)));
 }
 
@@ -60,7 +61,7 @@ function text(bytes: Uint8Array): string {
 }
 
 /** The other editor: something that is not Write-ist writing the manuscript. */
-function writtenElsewhere(opened: OpenedProject, bytes: Uint8Array): void {
+function writtenElsewhere(opened: OpenedProject<ScreenplayDocument>, bytes: Uint8Array): void {
   writeFileSync(manuscriptPath(opened), bytes);
 }
 
@@ -74,13 +75,13 @@ function edited(document: ScreenplayDocument, at: number, value: string): Screen
  * The editor's half, as a test holds it: the model the writer has, which a
  * reload replaces, and what the session reported to it (the Editor shows none of it, ADR-0031).
  */
-function aWriter(opened: OpenedProject) {
+function aWriter(opened: OpenedProject<ScreenplayDocument>) {
   const writer = {
     document: opened.document,
-    reloads: [] as ImportedScreenplay[],
+    reloads: [] as BroughtIn<ScreenplayDocument>[],
     kept: [] as string[],
   };
-  const handlers: ChangedElsewhere = {
+  const handlers: ChangedElsewhere<ScreenplayDocument> = {
     reload: (imported) => {
       writer.reloads.push(imported);
       writer.document = imported.document;
@@ -97,7 +98,7 @@ const EDITED_BY_WRITER = "INT. THE WRITER'S VERSION - DAY";
 const EDITED_ELSEWHERE = "INT. THE OTHER MACHINE'S VERSION - NIGHT";
 
 /** The manuscript as another editor would save it after changing one line. */
-function elsewhereVersion(opened: OpenedProject): Uint8Array {
+function elsewhereVersion(opened: OpenedProject<ScreenplayDocument>): Uint8Array {
   const original = text(onDisk(opened));
   const heading = opened.document.elements[0]!.text;
   expect(original).toContain(heading);

@@ -800,6 +800,12 @@ What a surface fills in, grouped as the Editor uses it:
 - **Who it is:** `id`, `name` (Settings ▸ Hotkeys' heading for its keys), the project `formats` it
   runs, its manuscript's `file`, and the `version` it was written against.
 - **Reading and writing:** `read` (bytes to a manuscript) and `write` (back, byte for byte).
+- **The project's files** (added 2026-12-02): `project` — opening a manuscript as it is, bringing a
+  file in with its normalisations (Import, and a manuscript changed elsewhere), a new project's
+  manuscript, the title an import is named by, the ledger's words and pages, the files Import and
+  Save a Copy offer, and the formatting choices Settings ▸ New Project Defaults draws under the
+  surface's name. The project layer (`src/project/`) reads no format of its own; the safe save
+  itself stays the application's (ADR-0008).
 - **Elements and keys:** `editing` (the state a writer types into, with its Tab and Enter, and the
   manuscript out of it), `elements` (the side panel's types, the Tab order, the type the caret is
   in, setting a type, the marks), and `commands` — its own commands, such as Ctrl+1…7, Make Dual
@@ -827,7 +833,9 @@ list of surfaces, and `surfaceFor(format)`, is `app/src/surfaces/index.ts` — b
 registry and never in the shell, which still must not contain the word `"screenplay"` (ADR-0005).
 The Editor's folder may read that list and nothing else of the application's but the toolbox; it
 and the manuscript session (`src/project/manuscript-session.ts`, which takes the surface as a port)
-import nothing of `src/screenplay` (`test/app/surface-contract.test.ts`).
+import nothing of `src/screenplay` (`test/app/surface-contract.test.ts`). Opening, saving, the ledger, New
+Project, Import and Save a Copy (`src/project/`) import nothing of it either
+(`test/project/surface-project.test.ts`).
 
 ---
 

@@ -4,6 +4,7 @@
  * The Instant is rewound between cases — `docs/STANDARDS.md`: a generator
  * claimed as reproducible has to be rewound, not merely seeded.
  */
+import { screenplayProject, wordCount } from "../../src/screenplay/project-files.ts";
 import { chmod, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -11,7 +12,6 @@ import type { Instant } from "../../src/instant.ts";
 import {
   LEDGER_FILE,
   openLedger,
-  wordCount,
 } from "../../src/project/ledger.ts";
 import type { ScreenplayDocument } from "../../src/screenplay/document.ts";
 import { writingDayOf } from "../../src/goals/day.ts";
@@ -93,7 +93,8 @@ describe("the ledger", () => {
     ]);
     await ledger.recordDay(
       { id: "550e8400-e29b-41d4-a716-446655440000", name: "Coastal Signal" },
-      document,
+      // Counted by the surface, as the session counts them (the toolbox survey, 1i).
+      screenplayProject.ledgerCounts(document),
     );
 
     expect(await lines()).toEqual([
@@ -174,7 +175,7 @@ describe("the ledger's day is the writer's local day (ADR-0041)", () => {
   async function dayDated(iso: string, tz: string): Promise<string> {
     process.env.TZ = tz;
     const ledger = openLedger(nodeFilesystem, folder.path, rewoundInstant(iso));
-    await ledger.recordDay(project, document);
+    await ledger.recordDay(project, screenplayProject.ledgerCounts(document));
     const last = (await lines()).at(-1)!;
     return last.split("\t")[1]!;
   }
@@ -215,9 +216,9 @@ describe("the ledger's day is the writer's local day (ADR-0041)", () => {
     process.env.TZ = "America/Los_Angeles";
     const clock = rewoundInstant("2026-03-17T06:30:00.000Z");
     const ledger = openLedger(nodeFilesystem, folder.path, clock);
-    await ledger.recordDay(project, document);
+    await ledger.recordDay(project, screenplayProject.ledgerCounts(document));
     clock.rewind("2026-03-18T06:30:00.000Z");
-    await ledger.recordDay(project, document);
+    await ledger.recordDay(project, screenplayProject.ledgerCounts(document));
 
     const recorded = await lines();
     expect(recorded.slice(0, 2)).toEqual([

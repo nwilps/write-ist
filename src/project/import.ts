@@ -20,9 +20,9 @@
  * script's title page, or for the file when that gives no title. It is the type
  * the writer chose.
  */
-import type { TitlePageField } from "../screenplay/document.ts";
-import { exportScreenplay, importScreenplay, type ImportReport } from "../screenplay/import.ts";
+import type { BroughtInReport } from "../surface.ts";
 import { join, type Filesystem } from "./filesystem.ts";
+import type { ManuscriptFormat } from "./open.ts";
 import {
   cleanFolderName,
   folderNameFor,
@@ -35,6 +35,11 @@ import { FORMAT_VERSION, FORMATS, serialiseMarker, type ProjectFormat, type Proj
 
 export interface ImportDependencies {
   readonly filesystem: Filesystem;
+  /**
+   * The surface a new manuscript is read and written by (the toolbox survey,
+   * 1i): the project's format's. The project layer reads no format itself.
+   */
+  readonly surface: ManuscriptFormat;
   /**
    * Mints a project id (ADR-0015). Injected rather than called directly so a
    * test can name the id it expects — the id is minted, never derived from
@@ -59,7 +64,7 @@ export interface ImportedProject {
   readonly bundlePath: string;
   readonly project: Project;
   /** What was adjusted, counted. Not shown to the writer. */
-  readonly report: ImportReport;
+  readonly report: BroughtInReport;
 }
 
 /** Thrown for a request that cannot be made; its message is for the writer. */
@@ -71,7 +76,7 @@ export function newProjectId(): string {
 }
 
 export async function importProject(
-  { filesystem, newProjectId: mintId }: ImportDependencies,
+  { filesystem, surface, newProjectId: mintId }: ImportDependencies,
   { sourcePath, projectsDirectory, format = "Feature", name }: ImportRequest,
 ): Promise<ImportedProject> {
   // Only screenplays exist; a type that is not one must not quietly become one.
@@ -84,9 +89,10 @@ export async function importProject(
   // The one and only touch of the writer's file.
   const bytes = await filesystem.readFile(sourcePath);
 
-  const { document, report } = importScreenplay(bytes);
+  // Brought in by the surface, with its normalisations (ADR-0020).
+  const { manuscript, report } = surface.project.bringIn(bytes);
   const typed = typedName(name);
-  const found = titleOf(document.titlePage) ?? projectNameFor(sourcePath);
+  const found = surface.project.titleOf(manuscript) ?? projectNameFor(sourcePath);
 
   await filesystem.createDirectory(projectsDirectory);
   const taken = new Set(
@@ -109,7 +115,7 @@ export async function importProject(
   // a folder with no marker, which ADR-0015 says is not a bundle and is never
   // written into — so it is ignored rather than listed as a project whose
   // screenplay is missing. The reverse order fails the other way.
-  await filesystem.writeFile(join(bundlePath, MANUSCRIPT_FILE), exportScreenplay(document));
+  await filesystem.writeFile(join(bundlePath, MANUSCRIPT_FILE), surface.write(manuscript));
   await filesystem.writeFile(
     join(bundlePath, MARKER_FILE),
     new TextEncoder().encode(serialiseMarker(marker)),
@@ -133,23 +139,6 @@ function typedName(name: string | undefined): string | undefined {
 /** A chosen file's own name. The native picker answers in the platform's separators. */
 export function sourceFileName(path: string): string {
   return path.split(/[\\/]/).filter((part) => part !== "").pop() ?? "";
-}
-
-/**
- * The title page's Title on one line, its lines joined and its marks gone.
- * Undefined when there is none, or none a project could be called: a title
- * that leaves no folder name, or one that would hide the folder from the list.
- */
-function titleOf(titlePage: readonly TitlePageField[]): string | undefined {
-  const field = titlePage.find(({ key }) => key.trim().toLowerCase() === "title");
-  if (field === undefined) return undefined;
-  const title = [field.inline, ...field.continuations]
-    .map((line) => line.text)
-    .join(" ")
-    .replace(/\s+/g, " ")
-    .trim();
-  const folder = cleanFolderName(title);
-  return folder === "Untitled" || folder.startsWith(".") ? undefined : title;
 }
 
 /**

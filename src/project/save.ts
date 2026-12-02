@@ -67,12 +67,7 @@
  * the writer's text — and one whose result the writer never saw on screen.
  */
 import type { Clock } from "./autosave.ts";
-import {
-  exportScreenplay,
-  importScreenplay,
-  type ImportedScreenplay,
-} from "../screenplay/import.ts";
-import type { ScreenplayDocument } from "../screenplay/document.ts";
+import type { BroughtInReport } from "../surface.ts";
 import { MANUSCRIPT_FILE, type Project } from "./bundle.ts";
 import type { Filesystem } from "./filesystem.ts";
 import type { OpenedProject } from "./open.ts";
@@ -80,13 +75,19 @@ import { safeSave, type SaveOutcome } from "./safe-save.ts";
 
 export { copyNameFor, DISK_LIMIT, identical, withinLimit, type SaveOutcome } from "./safe-save.ts";
 
+/** A manuscript brought in from the disk: the model with the surface's normalisations applied, and the report naming them. */
+export interface BroughtIn<Manuscript> {
+  readonly document: Manuscript;
+  readonly report: BroughtInReport;
+}
+
 /**
  * What the editor does when the manuscript was changed by something else
  * (ADR-0028). **Required**, because a session that found a change and had
  * nowhere to load it would go on saving the old words — and the next typed
  * save would put them over the new ones with nobody told.
  */
-export interface ChangedElsewhere {
+export interface ChangedElsewhere<Manuscript = unknown> {
   /**
    * Nothing was typed since the last save, so the version on disk replaces the
    * one on screen. It arrives as an import: the model with ADR-0020's
@@ -95,7 +96,7 @@ export interface ChangedElsewhere {
    * Called synchronously, and the session's `manuscript` must answer with the
    * new document once it returns.
    */
-  readonly reload: (imported: ImportedScreenplay) => void;
+  readonly reload: (imported: BroughtIn<Manuscript>) => void;
   /**
    * The writer had typed too, so both were kept: theirs as the manuscript, the
    * other at this path, beside it. Tell them where. Called only once the
@@ -149,12 +150,13 @@ export interface EditingSession {
  * *Measure the measurer*. A save is the only thing that needs it, so a save is
  * when it is asked for.
  */
-export function editingSession(
+export function editingSession<Manuscript>(
   filesystem: Filesystem,
-  opened: OpenedProject,
-  manuscript: () => ScreenplayDocument,
-  { reload, keptBoth, now, clock }: ChangedElsewhere,
+  opened: OpenedProject<Manuscript>,
+  manuscript: () => Manuscript,
+  { reload, keptBoth, now, clock }: ChangedElsewhere<Manuscript>,
 ): EditingSession {
+  const { format } = opened;
   const file = safeSave(
     {
       filesystem,
@@ -169,12 +171,13 @@ export function editingSession(
       // A manuscript that is not there is a read that fails: never a blank page
       // written over whatever happened to it.
       mayBeAbsent: false,
-      // From the existing serialiser and nothing else (#37).
-      encode: () => exportScreenplay(manuscript()),
-      // Loaded as an import. A version that will not read rejects the save,
-      // with nothing written.
+      // From the surface's serialiser and nothing else (#37).
+      encode: () => format.write(manuscript()),
+      // Brought in, as an import is. A version that will not read rejects the
+      // save, with nothing written.
       load: (found) => {
-        reload(importScreenplay(found!));
+        const brought = format.project.bringIn(found!);
+        reload({ document: brought.manuscript, report: brought.report });
         return true;
       },
       keptBoth,

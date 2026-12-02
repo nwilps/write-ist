@@ -5,6 +5,7 @@
  * Real files in a temporary folder, a driven autosave clock and a clock the
  * test sets, as in `manuscript-session.test.ts`.
  */
+import type { ScreenplayDocument } from "../../src/screenplay/document.ts";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { TextSelection } from "prosemirror-state";
@@ -35,25 +36,25 @@ afterEach(() => temporary.remove());
 
 const TUESDAY_EVENING = new Date(2026, 10, 3, 21, 0);
 
-async function aProject(fixture = "Brick-&-Steel.fountain"): Promise<OpenedProject> {
+async function aProject(fixture = "Brick-&-Steel.fountain"): Promise<OpenedProject<ScreenplayDocument>> {
   const source = join(temporary.path, fixture);
   writeFileSync(source, readFixtureBytes(fixture));
   const imported = await importProject(
-    { filesystem: nodeFilesystem, newProjectId: () => "3f2a1c44-0000-4000-8000-0123456789ab" },
+    { filesystem: nodeFilesystem, surface: screenplaySurface, newProjectId: () => "3f2a1c44-0000-4000-8000-0123456789ab" },
     { sourcePath: source, projectsDirectory: join(temporary.path, "write-ist") },
   );
-  return openProject(nodeFilesystem, imported.project);
+  return openProject(nodeFilesystem, imported.project, screenplaySurface);
 }
 
 interface Made {
   readonly session: ManuscriptSession;
   readonly reports: string[];
   readonly pills: (GoalPill | undefined)[];
-  readonly opened: OpenedProject;
+  readonly opened: OpenedProject<ScreenplayDocument>;
   readonly clock: { now: Date };
 }
 
-async function aSession(opened?: OpenedProject, clock = { now: TUESDAY_EVENING }): Promise<Made> {
+async function aSession(opened?: OpenedProject<ScreenplayDocument>, clock = { now: TUESDAY_EVENING }): Promise<Made> {
   const project = opened ?? (await aProject());
   const reports: string[] = [];
   const pills: (GoalPill | undefined)[] = [];
@@ -77,7 +78,7 @@ async function aSession(opened?: OpenedProject, clock = { now: TUESDAY_EVENING }
     reloaded: () => {},
     autosaveClock: quiet,
   };
-  const read = await readManuscript(nodeFilesystem, ports.project, ports.report);
+  const read = await readManuscript(nodeFilesystem, ports.project, screenplaySurface, ports.report);
   return { session: manuscriptSession(ports, read), reports, pills, opened: project, clock };
 }
 
@@ -248,7 +249,7 @@ describe("persistence", () => {
     // The pause is driven, to see the write happen.
     const reports: string[] = [];
     const clock: Clock = { wait: (run) => (pending.push(run), run), cancel: () => {} };
-    const read = await readManuscript(nodeFilesystem, project.project, (t) => reports.push(t));
+    const read = await readManuscript(nodeFilesystem, project.project, screenplaySurface, (t) => reports.push(t));
     const session = manuscriptSession(
       {
         surface: screenplaySurface,
@@ -294,7 +295,7 @@ describe("persistence", () => {
         path.endsWith(GOALS_FILE) ? Promise.reject(new Error("the disk is full")) : nodeFilesystem.writeFile(path, bytes),
     };
     const reports: string[] = [];
-    const read = await readManuscript(failing, opened.project, (t) => reports.push(t));
+    const read = await readManuscript(failing, opened.project, screenplaySurface, (t) => reports.push(t));
     const session = manuscriptSession(
       {
         surface: screenplaySurface,

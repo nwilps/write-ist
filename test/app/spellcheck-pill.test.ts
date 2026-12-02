@@ -14,6 +14,7 @@ import { readFixtureBytes } from "../support/files.ts";
 import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
 import { fakeEngine } from "../support/spell-engine.ts";
 import { mountOnToolbox } from "../support/toolbox.ts";
+import { screenplaySurface } from "../../src/screenplay/surface.ts";
 
 // The Rust dictionary is not here; the fake stands in for it.
 vi.mock("../../app/src/spell-tauri.ts", () => ({ tauriSpellEngine: fakeEngine() }));
@@ -32,10 +33,10 @@ async function editing(): Promise<{ told: boolean[]; paper: HTMLElement; into: H
   const source = join(temporary.path, "Brick-&-Steel.fountain");
   writeFileSync(source, readFixtureBytes("Brick-&-Steel.fountain"));
   const imported = await importProject(
-    { filesystem: nodeFilesystem, newProjectId: () => "3f2a1c44-0000-4000-8000-0123456789ab" },
+    { filesystem: nodeFilesystem, surface: screenplaySurface, newProjectId: () => "3f2a1c44-0000-4000-8000-0123456789ab" },
     { sourcePath: source, projectsDirectory: join(temporary.path, "write-ist") },
   );
-  const opened = await openProject(nodeFilesystem, imported.project);
+  const opened = await openProject(nodeFilesystem, imported.project, screenplaySurface);
   const told: boolean[] = [];
   const into = document.createElement("div");
   document.body.append(into);

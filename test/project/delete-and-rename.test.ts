@@ -17,6 +17,7 @@ import { listProjects } from "../../src/project/projects.ts";
 import { parseMarker } from "../../src/project/marker.ts";
 import type { Filesystem } from "../../src/project/filesystem.ts";
 import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
+import { screenplaySurface } from "../../src/screenplay/surface.ts";
 
 let temporary: { path: string; remove: () => void };
 let projects: string;
@@ -29,7 +30,7 @@ afterEach(() => temporary.remove());
 
 let minted = 0;
 const make = (title: string) =>
-  createProject({ filesystem: nodeFilesystem, newProjectId: () => `id-${++minted}` }, projects, {
+  createProject({ filesystem: nodeFilesystem, surface: screenplaySurface, newProjectId: () => `id-${++minted}` }, projects, {
     title,
     type: "Feature",
   });

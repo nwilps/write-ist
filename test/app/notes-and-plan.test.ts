@@ -23,6 +23,7 @@ import { readDetails } from "../../src/project/details.ts";
 import { openWorkspacePlaces, type WorkspacePlaces } from "../../src/project/workspace-places.ts";
 import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
 import { fakeEngine } from "../support/spell-engine.ts";
+import { screenplaySurface } from "../../src/screenplay/surface.ts";
 
 // Every editing view made, so a test can type into Notes' as the writer would.
 const views = vi.hoisted(() => ({ all: [] as unknown[] }));
@@ -67,7 +68,7 @@ let settingsAsked: { into: HTMLElement; opensAt?: string | undefined }[] = [];
 beforeEach(async () => {
   temporary = temporaryDirectory();
   projects = join(temporary.path, "write-ist");
-  opened = await createProject({ filesystem: nodeFilesystem, newProjectId: () => "id-paper-boats" }, projects, {
+  opened = await createProject({ filesystem: nodeFilesystem, surface: screenplaySurface, newProjectId: () => "id-paper-boats" }, projects, {
     title: "Paper Boats",
     type: "Feature",
   });

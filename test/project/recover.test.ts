@@ -14,6 +14,7 @@ import { deleteProject, graveyardIn } from "../../src/project/delete.ts";
 import { listProjects } from "../../src/project/projects.ts";
 import { CannotRecover, listGraveyard, recoverProject } from "../../src/project/recover.ts";
 import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
+import { screenplaySurface } from "../../src/screenplay/surface.ts";
 
 let temporary: { path: string; remove: () => void };
 let projects: string;
@@ -26,7 +27,7 @@ afterEach(() => temporary.remove());
 
 let minted = 0;
 const make = (title: string) =>
-  createProject({ filesystem: nodeFilesystem, newProjectId: () => `id-${++minted}` }, projects, { title, type: "Feature" });
+  createProject({ filesystem: nodeFilesystem, surface: screenplaySurface, newProjectId: () => `id-${++minted}` }, projects, { title, type: "Feature" });
 const bury = async (title: string): Promise<Project> => {
   const project = await make(title);
   return { ...project, path: await deleteProject(nodeFilesystem, projects, project) };

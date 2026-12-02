@@ -28,6 +28,7 @@ import { startOfElement } from "../support/editor-positions.ts";
 import { readFixtureBytes } from "../support/files.ts";
 import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
 import { unwatched } from "../support/unwatched.ts";
+import { screenplaySurface } from "../../src/screenplay/surface.ts";
 
 let temporary: { path: string; remove: () => void };
 let projects: string;
@@ -40,21 +41,21 @@ beforeEach(() => {
 afterEach(() => temporary.remove());
 
 /** A project on disk, imported the way the writer's would be, then opened. */
-async function aProject(fixture = "Brick-&-Steel.fountain"): Promise<OpenedProject> {
+async function aProject(fixture = "Brick-&-Steel.fountain"): Promise<OpenedProject<ScreenplayDocument>> {
   const source = join(temporary.path, fixture);
   writeFileSync(source, readFixtureBytes(fixture));
   const imported = await importProject(
-    { filesystem: nodeFilesystem, newProjectId: () => "3f2a1c44-0000-4000-8000-0123456789ab" },
+    { filesystem: nodeFilesystem, surface: screenplaySurface, newProjectId: () => "3f2a1c44-0000-4000-8000-0123456789ab" },
     { sourcePath: source, projectsDirectory: projects },
   );
-  return openProject(nodeFilesystem, imported.project);
+  return openProject(nodeFilesystem, imported.project, screenplaySurface);
 }
 
-function manuscriptPath(opened: OpenedProject): string {
+function manuscriptPath(opened: OpenedProject<ScreenplayDocument>): string {
   return join(opened.project.path, MANUSCRIPT_FILE);
 }
 
-function onDisk(opened: OpenedProject): Uint8Array {
+function onDisk(opened: OpenedProject<ScreenplayDocument>): Uint8Array {
   return new Uint8Array(readFileSync(manuscriptPath(opened)));
 }
 
@@ -148,7 +149,7 @@ describe("the one save routine (ADR-0028)", () => {
     session.changed();
     await session.save();
 
-    const reopened = await openProject(nodeFilesystem, opened.project);
+    const reopened = await openProject(nodeFilesystem, opened.project, screenplaySurface);
     expect(reopened.document.elements[2]!.text).toBe("Brick hesitates at the door.");
     expect(reopened.document.elements).toHaveLength(opened.document.elements.length);
     // The title page is above the elements and nothing was typed into it.
@@ -379,7 +380,7 @@ describe("the port really is temp, flush, rename (ADR-0008 rule 5)", () => {
     // temporary file, the manuscript untouched.
     writeFileSync(`${manuscriptPath(opened)}.writing`, new TextEncoder().encode("INT. LOST - DAY"));
 
-    const reopened = await openProject(nodeFilesystem, opened.project);
+    const reopened = await openProject(nodeFilesystem, opened.project, screenplaySurface);
     expect(reopened.manuscript).toEqual(before);
     expect(reopened.document.elements[0]!.text).toBe(opened.document.elements[0]!.text);
   });
@@ -402,9 +403,9 @@ describe("a manuscript that could not be read is never written over (ADR-0008 ru
     };
 
     // There is no way past this line: an `EditingSession` is made from an
-    // `OpenedProject`, and a read that failed produces none. The rule is the
+    // `OpenedProject<ScreenplayDocument>`, and a read that failed produces none. The rule is the
     // type rather than a check somebody has to remember.
-    await expect(openProject(unreadable, opened.project)).rejects.toThrow("input/output error");
+    await expect(openProject(unreadable, opened.project, screenplaySurface)).rejects.toThrow("input/output error");
 
     expect(written).toBe(0);
     expect(onDisk(opened)).toEqual(before);
@@ -549,7 +550,7 @@ describe("a keystroke, a pause, and the words are on disk", () => {
     await session.save();
 
     expect(session.unsaved()).toBe(false);
-    const reopened = await openProject(nodeFilesystem, opened.project);
+    const reopened = await openProject(nodeFilesystem, opened.project, screenplaySurface);
     expect(reopened.document.elements[0]!.text).toBe(typed + opened.document.elements[0]!.text);
     expect(reopened.document.elements).toHaveLength(opened.document.elements.length);
     // The title page is above the elements and nothing was typed into it.
@@ -572,7 +573,7 @@ describe("a keystroke, a pause, and the words are on disk", () => {
     const written = onDisk(opened);
 
     // Reopened and saved again with nothing typed: the file must not move.
-    const again = await openProject(nodeFilesystem, opened.project);
+    const again = await openProject(nodeFilesystem, opened.project, screenplaySurface);
     const second = editingSession(nodeFilesystem, again, () => again.document, unwatched);
     second.changed();
     const outcome = await second.save();

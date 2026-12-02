@@ -32,6 +32,7 @@ import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.t
 import { fakeEngine } from "../support/spell-engine.ts";
 import { toggleHotkeysDialog } from "../../app/src/screens/hotkeys-dialog.ts";
 import { mountOnToolbox } from "../support/toolbox.ts";
+import { screenplaySurface } from "../../src/screenplay/surface.ts";
 
 // The Rust dictionary is not here; the fake stands in for it.
 vi.mock("../../app/src/spell-tauri.ts", () => ({ tauriSpellEngine: fakeEngine() }));
@@ -203,10 +204,10 @@ describe("in the Editor", () => {
     const source = join(temporary.path, "Brick-&-Steel.fountain");
     writeFileSync(source, readFixtureBytes("Brick-&-Steel.fountain"));
     const imported = await importProject(
-      { filesystem: nodeFilesystem, newProjectId: () => "3f2a1c44-0000-4000-8000-0123456789ab" },
+      { filesystem: nodeFilesystem, surface: screenplaySurface, newProjectId: () => "3f2a1c44-0000-4000-8000-0123456789ab" },
       { sourcePath: source, projectsDirectory: join(temporary.path, `write-ist-${Math.random()}`) },
     );
-    const project = await openProject(nodeFilesystem, imported.project);
+    const project = await openProject(nodeFilesystem, imported.project, screenplaySurface);
     const workspace = mountOnToolbox(editorWorkspace, into, {
       project: project.project,
       filesystem: nodeFilesystem,

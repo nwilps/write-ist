@@ -6,11 +6,12 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { askToImportProject, IMPORT_PICKER, showImportProject } from "../../app/src/screens/import-project.ts";
+import { askToImportProject, importPicker, showImportProject } from "../../app/src/screens/import-project.ts";
 import { showNewProject } from "../../app/src/screens/new-project.ts";
 import { MARKER_FILE } from "../../src/project/bundle.ts";
 import { listProjects } from "../../src/project/projects.ts";
 import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
+import { screenplaySurface } from "../../src/screenplay/surface.ts";
 
 // jsdom has no modal dialog.
 beforeAll(() => {
@@ -332,6 +333,7 @@ describe("importing through the dialog", () => {
     const reread = vi.fn(async () => {});
     askToImportProject({
       filesystem: nodeFilesystem,
+      surface: screenplaySurface,
       newProjectId: () => "6ba7b810-9dad-11d1-80b4-00c04fd430c8",
       projectsDirectory: async () => overrides.directory ?? projects,
       chooseSource: async () => source,
@@ -445,10 +447,12 @@ describe("importing through the dialog", () => {
 describe("the way in", () => {
   const read = (path: string) => readFileSync(path, "utf8");
 
-  it("offers the picker what can be imported, one file at a time", () => {
-    expect(IMPORT_PICKER.multiple).toBe(false);
-    expect(IMPORT_PICKER.directory).toBe(false);
-    expect(IMPORT_PICKER.filters).toEqual([{ name: "Fountain screenplay", extensions: ["fountain", "spmd", "txt"] }]);
+  it("offers the picker what the surface can import, one file at a time, as before", () => {
+    const picker = importPicker(screenplaySurface);
+    expect(picker.multiple).toBe(false);
+    expect(picker.directory).toBe(false);
+    expect(picker.title).toBe("Import a screenplay");
+    expect(picker.filters).toEqual([{ name: "Fountain screenplay", extensions: ["fountain", "spmd", "txt"] }]);
   });
 
   it("is Open Project's Import, through the dialog, and the report popup is gone", () => {

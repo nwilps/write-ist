@@ -75,13 +75,13 @@ describe("in a project", () => {
     const source = join(temporary.path, "script.fountain");
     writeFileSync(source, SCRIPT);
     const imported = await importProject(
-      { filesystem: nodeFilesystem, newProjectId: () => "3f2a1c44-0000-4000-8000-0123456789ab" },
+      { filesystem: nodeFilesystem, surface: screenplaySurface, newProjectId: () => "3f2a1c44-0000-4000-8000-0123456789ab" },
       { sourcePath: source, projectsDirectory: join(temporary.path, "write-ist") },
     );
-    const opened = await openProject(nodeFilesystem, imported.project);
+    const opened = await openProject(nodeFilesystem, imported.project, screenplaySurface);
     const reports: string[] = [];
     const ports = { ...portsFor(opened.project), report: (text: string) => void reports.push(text) };
-    const read = await readManuscript(nodeFilesystem, opened.project, ports.report);
+    const read = await readManuscript(nodeFilesystem, opened.project, screenplaySurface, ports.report);
     return { session: manuscriptSession(ports, read), reports, path: opened.project.path, project: opened.project };
   }
 
@@ -228,7 +228,7 @@ describe("in a project", () => {
     first.session.addName("location", "THE ATTIC");
     await first.session.settled();
     // Opened again: read from the names file, and made into the lists.
-    const read = await readManuscript(nodeFilesystem, first.project, () => {});
+    const read = await readManuscript(nodeFilesystem, first.project, screenplaySurface, () => {});
     expect(read.namesByHand?.removed?.character).toEqual(["EDWARD"]);
     expect(read.namesByHand?.location).toEqual(["THE ATTIC"]);
     const again = manuscriptSession({ ...portsFor(first.project), report: () => {} }, read);
@@ -242,7 +242,7 @@ describe("in a project", () => {
   it("opens an older names file's hidden names as removed", async () => {
     const first = await open();
     writeFileSync(join(first.path, NAMES_FILE), "characters\n  ZELDA\nhidden characters\n  EDWARD\t3\n");
-    const read = await readManuscript(nodeFilesystem, first.project, () => {});
+    const read = await readManuscript(nodeFilesystem, first.project, screenplaySurface, () => {});
     const again = manuscriptSession({ ...portsFor(first.project), report: () => {} }, read);
     expect(again.nameList("character")).toEqual(["EDNA", "ZELDA"]);
     // The next change writes the file in today's form.

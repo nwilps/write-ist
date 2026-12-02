@@ -13,6 +13,7 @@ import { createProject } from "../../src/project/create.ts";
 import { draftDesk, fileOnPaper, type OnPaper, type Paper } from "../../src/project/draft-desk.ts";
 import { branchFrom, chooseOpenDraft, lockDraft, lockedDraftFile, readDrafts, TRUNK } from "../../src/project/drafts.ts";
 import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
+import { screenplaySurface } from "../../src/screenplay/surface.ts";
 
 const SCRIPT = "INT. FERRY - NIGHT\n\nThe engines [[c:a1 louder?]]hum[[/c:a1]].\n";
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text);
@@ -21,7 +22,7 @@ let temporary: { path: string; remove: () => void };
 let project: Project;
 beforeEach(async () => {
   temporary = temporaryDirectory();
-  project = await createProject({ filesystem: nodeFilesystem, newProjectId: () => "id-draft-desk" }, join(temporary.path, "write-ist"), {
+  project = await createProject({ filesystem: nodeFilesystem, surface: screenplaySurface, newProjectId: () => "id-draft-desk" }, join(temporary.path, "write-ist"), {
     title: "Night Ferry",
     type: "Feature",
   });

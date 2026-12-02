@@ -149,7 +149,8 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
   const page = element("div", { className: "page" });
   const reading = element("p", {
     className: "page__reading",
-    textContent: "Reading your screenplay…",
+    // Named by the surface: "screenplay" today (the toolbox survey, 1i).
+    textContent: `Reading your ${surface.name.toLowerCase()}…`,
   });
   page.append(reading);
   // Until the manuscript has been read there is nothing to do with it, and
@@ -632,7 +633,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     let place: SurfaceCaretPlace | undefined;
     try {
       [read, details, place] = await Promise.all([
-        readManuscript(disk, toolbox.project, toolbox.report, file, namesFile),
+        readManuscript(disk, toolbox.project, surface, toolbox.report, file, namesFile),
         // The project's own formatting (`details.md`); never throws.
         toolbox.details.read(),
         // Where the caret was left in this draft; nothing when it never was. Never throws.

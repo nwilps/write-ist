@@ -49,6 +49,8 @@ import {
   type Settings,
 } from "../../../src/settings/settings.ts";
 import { settingValue, withSetting } from "../../../src/settings/workspace-settings.ts";
+import type { FormattingChoice } from "../../../src/surface.ts";
+import { surfaceFor } from "../surfaces/index.ts";
 import { LOOKS } from "../background/presets.ts";
 import { dialogAction } from "./dialog-action.ts";
 import { dialogKeys } from "./dialog-keys.ts";
@@ -387,7 +389,6 @@ export function openSettingsDialog(into: HTMLElement, options: SettingsDialogOpt
     const change = (next: Partial<ProjectDefaults>): void =>
       update({ ...current, projectDefaults: { ...current.projectDefaults, [type]: { ...defaultsOf(), ...next } } });
     const coming = !DEFAULTS_FOR.includes(type);
-    const screenplay = !coming;
 
     const shown = dialogToggle({ id: `${key}-shown`, onChange: (on) => change({ shown: on }) });
     const goalOn = dialogToggle({
@@ -418,17 +419,26 @@ export function openSettingsDialog(into: HTMLElement, options: SettingsDialogOpt
     pages.min = "0";
     pages.max = String(MOST_PAGES);
     pages.placeholder = "None";
-    const boldHeadings = dialogToggle({ id: `${key}-bold-headings`, onChange: (on) => change({ boldSceneHeadings: on }) });
-    const boldTransitions = dialogToggle({ id: `${key}-bold-transitions`, onChange: (on) => change({ boldTransitions: on }) });
-    const blankLines = dialogSelect({
-      id: `${key}-blank-lines`,
-      label: "Blank lines before scene headings",
-      choices: [
-        { value: "1", label: "1" },
-        { value: "2", label: "2" },
-      ],
-      onChange: (value) => change({ blankLinesBeforeSceneHeadings: value === "2" ? 2 : 1 }),
-    });
+    // The formatting a project of this type keeps: its surface's to declare
+    // (`SurfaceProject.formattingChoices`, the toolbox survey, 1i), drawn
+    // under the surface's name. A type still coming has none yet.
+    const surface = coming ? undefined : surfaceFor(type);
+    const formatting = (surface?.project.formattingChoices ?? []).map((choice) => formattingControl(choice));
+    function formattingControl(choice: FormattingChoice): { readonly row: HTMLElement; readonly control: HTMLElement; readonly set: () => void } {
+      const kept = (): unknown => (defaultsOf() as unknown as Readonly<Record<string, unknown>>)[choice.setting];
+      if (choice.kind === "switch") {
+        const toggle = dialogToggle({ id: `${key}-${choice.id}`, onChange: (on) => change({ [choice.setting]: on }) });
+        return { row: switchRow(choice.label, toggle), control: toggle.control, set: () => toggle.set(kept() === true) };
+      }
+      const select = dialogSelect({
+        id: `${key}-${choice.id}`,
+        label: choice.label,
+        choices: choice.values.map((value) => ({ value: String(value), label: String(value) })),
+        // Anything not offered is the first value offered, as before.
+        onChange: (value) => change({ [choice.setting]: choice.values.find((offered) => String(offered) === value) ?? choice.values[0] }),
+      });
+      return { row: selectField(choice.label, select), control: select.control, set: () => select.set(String(kept())) };
+    }
     // A switch for each workspace a project may do without, as in Edit Project
     // Details. The Editor is in every project, so it is not listed.
     const optional = workspaces.filter((workspace) => !workspace.alwaysOn);
@@ -481,9 +491,7 @@ export function openSettingsDialog(into: HTMLElement, options: SettingsDialogOpt
     goal.value = String(defaults.dailyGoal);
     goal.disabled = !defaults.dailyGoalOn;
     pages.value = defaults.targetPages === 0 ? "" : String(defaults.targetPages);
-    boldHeadings.set(defaults.boldSceneHeadings);
-    boldTransitions.set(defaults.boldTransitions);
-    blankLines.set(String(defaults.blankLinesBeforeSceneHeadings));
+    for (const each of formatting) each.set();
 
     const options = element("div", { id: `${key}-options`, className: "settings__cell-body", hidden: true }, [
       switchRow("Show in New Project", shown),
@@ -495,14 +503,7 @@ export function openSettingsDialog(into: HTMLElement, options: SettingsDialogOpt
         element("label", { htmlFor: pages.id, className: "new-project-dialog__label", textContent: "Target page count" }),
         element("div", { className: "settings__line" }, [pages, element("span", { className: "settings__unit", textContent: "pages" })]),
       ]),
-      ...(screenplay
-        ? [
-            subheading("Screenplay"),
-            switchRow("Bold scene headings", boldHeadings),
-            switchRow("Bold transitions", boldTransitions),
-            selectField("Blank lines before scene headings", blankLines),
-          ]
-        : []),
+      ...(surface === undefined || formatting.length === 0 ? [] : [subheading(surface.name), ...formatting.map((each) => each.row)]),
       ...(workspaceSwitches.length === 0
         ? []
         : [subheading("Workspaces"), ...workspaceSwitches.map(([workspace, toggle]) => switchRow(workspace.name, toggle))]),
@@ -533,7 +534,7 @@ export function openSettingsDialog(into: HTMLElement, options: SettingsDialogOpt
               [goalOn.control],
               [goal],
               [pages],
-              ...(screenplay ? [[boldHeadings.control], [boldTransitions.control], [blankLines.control]] : []),
+              ...formatting.map((each) => [each.control]),
               ...workspaceSwitches.map(([, toggle]) => [toggle.control]),
               ...settingSwitches.map(({ toggle }) => [toggle.control]),
             ]

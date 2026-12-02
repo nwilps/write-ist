@@ -15,6 +15,7 @@ import { listProjects } from "../../src/project/projects.ts";
 import type { Project } from "../../src/project/bundle.ts";
 import { readFixtureBytes } from "../support/files.ts";
 import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
+import { screenplaySurface } from "../../src/screenplay/surface.ts";
 
 let temporary: { path: string; remove: () => void };
 let projects: string;
@@ -281,7 +282,7 @@ describe("importing where a folder of that name already sits", () => {
     const source = join(temporary.path, "Big Fish.fountain");
     writeFileSync(source, readFixtureBytes("Big-Fish.fountain"));
     const imported = await importProject(
-      { filesystem: nodeFilesystem, newProjectId: () => "minted-id" },
+      { filesystem: nodeFilesystem, surface: screenplaySurface, newProjectId: () => "minted-id" },
       { sourcePath: source, projectsDirectory: projects },
     );
 
@@ -295,13 +296,13 @@ describe("importing where a folder of that name already sits", () => {
     writeFileSync(source, readFixtureBytes("Big-Fish.fountain"));
 
     const first = await importProject(
-      { filesystem: nodeFilesystem, newProjectId: () => "id-1" },
+      { filesystem: nodeFilesystem, surface: screenplaySurface, newProjectId: () => "id-1" },
       { sourcePath: source, projectsDirectory: projects },
     );
     const before = contentsOf(first.bundlePath);
 
     const second = await importProject(
-      { filesystem: nodeFilesystem, newProjectId: () => "id-2" },
+      { filesystem: nodeFilesystem, surface: screenplaySurface, newProjectId: () => "id-2" },
       { sourcePath: source, projectsDirectory: projects },
     );
 
@@ -320,7 +321,7 @@ describe("what import leaves for the list to find", () => {
     writeFileSync(source, readFixtureBytes("Big-Fish.fountain"));
 
     const imported = await importProject(
-      { filesystem: nodeFilesystem, newProjectId: () => "minted-id" },
+      { filesystem: nodeFilesystem, surface: screenplaySurface, newProjectId: () => "minted-id" },
       { sourcePath: source, projectsDirectory: projects },
     );
 
@@ -334,7 +335,7 @@ describe("what import leaves for the list to find", () => {
     writeFileSync(source, readFixtureBytes("Brick-&-Steel.fountain"));
 
     const imported = await importProject(
-      { filesystem: nodeFilesystem, newProjectId: () => "minted-id" },
+      { filesystem: nodeFilesystem, surface: screenplaySurface, newProjectId: () => "minted-id" },
       { sourcePath: source, projectsDirectory: projects },
     );
 
