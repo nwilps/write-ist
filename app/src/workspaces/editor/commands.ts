@@ -16,13 +16,17 @@
  * rule.
  *
  * **The writer's own keys** (Settings ▸ Hotkeys). The table holds
- * each command's own keys; the writer may change the keys of any command that
- * is not `fixed`, and those changes (`useKeyBindings`) are what the key
- * handlers, the menus' hints and the Hotkeys dialog read, live,
- * through `chordsOf`. The standard keys — the clipboard, Undo, Redo, Save and
- * Escape — are fixed, and so are the keys other code answers (the workspace
- * tabs are the shell's). A key one command has is never given to another, nor
- * one of the `RESERVED_KEYS`: Settings refuses it, and says whose it is.
+ * each command's own keys, and **the writer may change the keys of every
+ * command** — there is no way to lock one — and those changes
+ * (`useKeyBindings`) are what the key handlers, the menus' hints and the
+ * Hotkeys dialog read, live, through `chordsOf`. The only keys no writer may
+ * change are the application's fixed set (ADR-0045, amended 2026-12-01): its
+ * own keys — Escape, Ctrl+S, the workspace tabs, Alt+Left and Alt+Right — and
+ * the Editor's typing keys (`TYPING_KEYS`: Enter, Tab, the clipboard, Bold…).
+ * A command whose key is one of them is fixed by that, not by a flag of its
+ * own: Save Project, Home, Cut, Copy, Paste, Select All. A key one command has
+ * is never given to another, nor one of the fixed set: Settings refuses it,
+ * and says whose it is.
  *
  * **The context menu.** ADR-0034 has Write-ist drawing its own right-click
  * menus, and says a menu item "must reach the same code as the keyboard
@@ -78,10 +82,10 @@ import { canRemovePageBreak } from "../../../../src/screenplay/page-break-editin
 import { commentRange } from "../../../../src/screenplay/comment-editing.ts";
 import type { NameKind } from "../../../../src/screenplay/names.ts";
 import {
-  addedGroups,
   chordHint,
   chordMatches,
-  keysOf,
+  chordsOverlap,
+  isApplicationKey,
   NEXT_WORKSPACE,
   PREVIOUS_WORKSPACE,
   workspaceRows,
@@ -92,6 +96,9 @@ import {
 } from "../../toolbox/index.ts";
 import { ZOOM_LEVELS } from "./paper-zoom.ts";
 import { jumpToScene, type SceneHeading } from "./scene-jump.ts";
+
+/** The Editor's manifest id: whose keys these are (`editorWorkspace.id`). */
+const EDITOR = "editor";
 
 /** What the window does for the Editor: the parts of a command that need a window. */
 export interface EditorActions {
@@ -192,21 +199,14 @@ export interface Command {
    * another name for the same key under the same modifier.)
    */
   readonly alsoChords?: readonly Chord[];
-  /**
-   * Its keys are not the writer's to change: the standard ones (the clipboard,
-   * Undo, Redo, Save, Escape). Listed in Settings, locked.
-   */
-  readonly fixed?: true;
   /** Never given a key, and not listed in Settings ▸ Hotkeys (Settings itself). */
   readonly keyless?: true;
   /** The key is another command's: shown beside this one, and answered by that one. */
   readonly sameKeyAs?: string;
   /**
-   * The key is one the Editor added through its toolbox (`toolbox.hotkeys`,
-   * ADR-0045), under this id: shown beside this one, answered and listed there.
+   * Where the key is answered. Default `editor`. `elsewhere` is only for a key
+   * of the fixed set, which other code answers (a test holds it to that).
    */
-  readonly addedKey?: string;
-  /** Where the key is answered. Default `editor`. */
   readonly keys?: KeyPlace;
   /**
    * A held key asks again, as it repeats. Only for a `window` key, which
@@ -299,7 +299,7 @@ function atPlace(
 
 export const COMMANDS: readonly Command[] = [
   // File
-  { id: "save", label: "Save Project", icon: Save, chord: { key: "s", mod: true }, fixed: true, menu: { name: "File", group: "save" }, run: (host) => host.save() },
+  { id: "save", label: "Save Project", icon: Save, chord: { key: "s", mod: true }, menu: { name: "File", group: "save" }, run: (host) => host.save() },
   { id: "export-as", label: "Export As…", icon: FileOutput, menu: { name: "File", group: "save" }, run: (host) => host.exportAs() },
   // Drafts (ADR-0002): from the File menu only, with no pill on the desk (Noah).
   { id: "lock-draft", label: "Lock this Draft…", icon: Lock, menu: { name: "File", group: "drafts" }, run: (host) => host.lockDraft() },
@@ -310,12 +310,13 @@ export const COMMANDS: readonly Command[] = [
   // usual one, and here it is Previous Scene's.)
   { id: "settings", label: "Settings…", icon: Settings, keyless: true, menu: { name: "File", group: "settings" }, run: (host) => host.openSettings() },
   // Escape is the shell's: it answers it on every screen (`LEAVE`).
-  { id: "to-home", label: "Home", icon: House, chord: { key: "Escape" }, keys: "elsewhere", fixed: true, menu: { name: "File", group: "leave" }, run: (host) => host.toHome() },
+  { id: "to-home", label: "Home", icon: House, chord: { key: "Escape" }, keys: "elsewhere", menu: { name: "File", group: "leave" }, run: (host) => host.toHome() },
 
-  // Edit. Undo's keys are the screenplay surface's keymap (`editing.ts`), which
-  // runs the same commands; Ctrl+Shift+Z redoes too.
-  { id: "undo", label: "Undo", icon: Undo2, chord: { key: "z", mod: true }, keys: "elsewhere", fixed: true, menu: { name: "Edit", group: "undo" }, run: (host) => host.undo() },
-  { id: "redo", label: "Redo", icon: Redo2, chord: { key: "y", mod: true }, keys: "elsewhere", fixed: true, menu: { name: "Edit", group: "undo" }, run: (host) => host.redo() },
+  // Edit. Undo and Redo are the writer's to rebind, so the Editor answers them,
+  // before the screenplay surface's own keymap (`editing.ts`) would; they run
+  // the same commands. Ctrl+Shift+Z, Undo's key with Shift, redoes (`editor.ts`).
+  { id: "undo", label: "Undo", icon: Undo2, chord: { key: "z", mod: true }, menu: { name: "Edit", group: "undo" }, run: (host) => host.undo() },
+  { id: "redo", label: "Redo", icon: Redo2, chord: { key: "y", mod: true }, menu: { name: "Edit", group: "undo" }, run: (host) => host.redo() },
   { id: "edit-title-page", label: "Edit Title Page…", icon: FileText, menu: { name: "Edit", group: "title-page" }, run: (host) => host.editTitlePage() },
   { id: "edit-goals", label: "Edit Goals…", icon: Target, menu: { name: "Edit", group: "goals" }, run: (host) => host.editGoals() },
   { id: "character-list", label: "Character List", icon: Users, menu: { name: "Edit", group: "names" }, run: (host) => host.editNameList("character") },
@@ -377,27 +378,31 @@ export const COMMANDS: readonly Command[] = [
 
   // The right-click menu, at the caret, from the keyboard (Noah). The Menu key
   // and Shift+F10 open it too, as a native menu opens (ADR-0034); those two are
-  // fixed and the Editor answers them itself, and this one the writer may
-  // change. Ctrl with Alt is allowed here because Enter is a named key, never a
+  // typing keys of the fixed set (`TYPING_KEYS`) and the Editor answers them
+  // itself, and this one the writer may change. Ctrl with Alt is allowed here because Enter is a named key, never a
   // character AltGr types (`ctrlAltAllowed`).
   { id: "context-menu", label: "Right-Click Menu", chord: { key: "Enter", mod: true, alt: true }, run: (host) => host.openContextMenu() },
 
   // The clipboard and selection. The keys are the webview's and the surface's
-  // (`clipboard.ts`): the table knows them to draw the hint, and the items
-  // reach that same code through the host (ADR-0034).
-  { id: "cut", label: "Cut", icon: Scissors, chord: { key: "x", mod: true }, keys: "elsewhere", fixed: true, context: { group: "clipboard" }, available: (host) => writable(host) && hasSelection(host), run: (host) => host.cut() },
-  { id: "copy", label: "Copy", icon: Copy, chord: { key: "c", mod: true }, keys: "elsewhere", fixed: true, context: { group: "clipboard" }, available: hasSelection, run: (host) => host.copy() },
-  { id: "paste", label: "Paste", icon: ClipboardPaste, chord: { key: "v", mod: true }, keys: "elsewhere", fixed: true, context: { group: "clipboard" }, available: writable, run: (host) => host.paste() },
-  { id: "select-all", label: "Select All", chord: { key: "a", mod: true }, keys: "elsewhere", fixed: true, context: { group: "clipboard" }, run: (host) => host.selectAll() },
+  // (`clipboard.ts`), typing keys of the fixed set (`TYPING_KEYS`): the table
+  // knows them to draw the hint, and the items reach that same code through
+  // the host (ADR-0034).
+  { id: "cut", label: "Cut", icon: Scissors, chord: { key: "x", mod: true }, keys: "elsewhere", context: { group: "clipboard" }, available: (host) => writable(host) && hasSelection(host), run: (host) => host.cut() },
+  { id: "copy", label: "Copy", icon: Copy, chord: { key: "c", mod: true }, keys: "elsewhere", context: { group: "clipboard" }, available: hasSelection, run: (host) => host.copy() },
+  { id: "paste", label: "Paste", icon: ClipboardPaste, chord: { key: "v", mod: true }, keys: "elsewhere", context: { group: "clipboard" }, available: writable, run: (host) => host.paste() },
+  { id: "select-all", label: "Select All", chord: { key: "a", mod: true }, keys: "elsewhere", context: { group: "clipboard" }, run: (host) => host.selectAll() },
 
-  // A comment over the selection, or the caret's line (ADR-0018). Its key,
-  // Ctrl+M, is the Editor's through its toolbox (`editor.ts`), so it is
-  // listed under the Editor and answered wherever focus is but a card.
+  // A comment over the selection, or the caret's line (ADR-0018). Ctrl+M,
+  // heard wherever focus is, and not while a dialog is open (`editor.ts`).
+  // Ctrl+Alt+M, the other word processors' key, cannot be one here: Ctrl and
+  // Alt with a letter is AltGr typing it (`ctrlAltAllowed`); Shift is never
+  // counted, so Ctrl+M is the nearest.
   {
     id: "add-comment",
     label: "Add Comment",
     icon: MessageSquareText,
-    addedKey: "add-comment",
+    chord: { key: "m", mod: true },
+    keys: "window",
     context: { group: "comment" },
     available: (host, at) => {
       const view = host.view();
@@ -466,11 +471,17 @@ export function isListed(command: Command): boolean {
 }
 
 /**
- * Whether the writer may change its keys: listed, not fixed, and answered by
- * the Editor (a key other code answers — the shell's tabs — is that code's).
+ * Whether its key is one of the application's fixed set: an application key
+ * (Save Project's Ctrl+S, Home's Escape, the tabs) or one of the Editor's
+ * typing keys (the clipboard's). Fixed by its key, never by a flag of its own.
  */
+export function isFixed(command: Command): boolean {
+  return defaultChords(command).some((chord) => isApplicationKey(chord) || isTypingKey(chord));
+}
+
+/** Whether the writer may change its keys: listed, and its key is not one of the fixed set. */
 export function isRebindable(command: Command): boolean {
-  return isListed(command) && command.fixed !== true && command.keys !== "elsewhere";
+  return isListed(command) && !isFixed(command);
 }
 
 /** Every key that asks for it now: the writer's, where they changed them, else its own. */
@@ -504,74 +515,84 @@ export function keyTakenAway(press: KeyPress, place: KeyPlace): boolean {
 }
 
 /**
- * Keys that are no command's in the table and are still taken: the menus'
- * access keys and the screenplay surface's own. Never given to a command.
+ * **The Editor's typing keys**: the Editor's part of the application's fixed
+ * set (ADR-0045, amended 2026-12-01). The screenplay surface's own keys
+ * (`element-keys.ts`, `editing.ts`), the webview's clipboard, and the menus'
+ * access keys: never the writer's to change, and never given to a command.
+ * Settings ▸ Hotkeys lists every one, greyed and locked, after the Editor's
+ * commands. Shift is never counted, so Tab is Shift+Tab too.
  */
-export const RESERVED_KEYS: readonly { readonly label: string; readonly chord: Chord }[] = [
-  { label: "File menu", chord: { key: "f", alt: true } },
-  { label: "Edit menu", chord: { key: "e", alt: true } },
-  { label: "View menu", chord: { key: "v", alt: true } },
-  { label: "Bold", chord: { key: "b", mod: true } },
-  { label: "Italic", chord: { key: "i", mod: true } },
-  { label: "Underline", chord: { key: "u", mod: true } },
-  { label: "New element", chord: { key: "Enter", mod: true } },
-  { label: "Join with the element before", chord: { key: "Backspace", mod: true } },
-  { label: "Join with the element after", chord: { key: "Delete", mod: true } },
+export const TYPING_KEYS: readonly { readonly id: string; readonly label: string; readonly chords: readonly Chord[] }[] = [
+  { id: "typing-new-element", label: "New Element", chords: [{ key: "Enter" }, { key: "Enter", mod: true }] },
+  { id: "typing-element-type", label: "Next or Previous Element Type", chords: [{ key: "Tab" }] },
+  { id: "typing-join-before", label: "Join with the Element Before", chords: [{ key: "Backspace" }, { key: "Backspace", mod: true }] },
+  { id: "typing-join-after", label: "Join with the Element After", chords: [{ key: "Delete" }, { key: "Delete", mod: true }] },
+  { id: "typing-bold", label: "Bold", chords: [{ key: "b", mod: true }] },
+  { id: "typing-italic", label: "Italic", chords: [{ key: "i", mod: true }] },
+  { id: "typing-underline", label: "Underline", chords: [{ key: "u", mod: true }] },
+  { id: "typing-cut", label: "Cut", chords: [{ key: "x", mod: true }] },
+  { id: "typing-copy", label: "Copy", chords: [{ key: "c", mod: true }] },
+  { id: "typing-paste", label: "Paste", chords: [{ key: "v", mod: true }] },
+  { id: "typing-select-all", label: "Select All", chords: [{ key: "a", mod: true }] },
+  { id: "typing-menu-key", label: "Right-Click Menu (Menu key, Shift + F10)", chords: [{ key: "ContextMenu" }, { key: "F10" }] },
+  { id: "typing-file-menu", label: "File menu", chords: [{ key: "f", alt: true }] },
+  { id: "typing-edit-menu", label: "Edit menu", chords: [{ key: "e", alt: true }] },
+  { id: "typing-view-menu", label: "View menu", chords: [{ key: "v", alt: true }] },
 ];
 
-/**
- * The commands Settings ▸ Hotkeys lists, in table order: each with
- * its own keys, and whether they are locked.
- */
-export function shortcutCommands(): readonly ListedHotkey[] {
-  const own = listedCommands();
-  // The keys workspaces added through their toolbox, after the table's: theirs, so not the writer's to change here.
-  const added = addedGroups().flatMap((group) =>
-    // Named by workspace, so two workspaces' keys of one id are two rows.
-    group.rows.map((row) => ({ id: `${group.id}-${row.id}`, label: `${row.label} (${group.name})`, defaults: [row.chord], fixed: true })),
-  );
-  return [...own, ...added];
+/** The typing keys, one entry a key: what no command of the Editor may be given (`EDITOR_KEY_TABLE.reserved`). */
+export const RESERVED_KEYS: readonly { readonly label: string; readonly chord: Chord }[] = TYPING_KEYS.flatMap((key) =>
+  key.chords.map((chord) => ({ label: key.label, chord })),
+);
+
+function isTypingKey(chord: Chord): boolean {
+  return RESERVED_KEYS.some((key) => chordsOverlap(key.chord, chord));
 }
 
-/** The table's own rows in Settings ▸ Hotkeys, the workspace tabs among them, under the ids the writer's keys are kept by. */
+/**
+ * Every row of the Editor's in Settings ▸ Hotkeys: its commands, each the
+ * writer's to rebind, then its typing keys, locked. A command whose key is an
+ * application key or a typing key is listed by that row, not twice.
+ */
+export function shortcutCommands(): readonly ListedHotkey[] {
+  return listedCommands();
+}
+
+/** The Editor's rows in Settings ▸ Hotkeys, under the ids the writer's keys are kept by. */
 function listedCommands(): readonly ListedHotkey[] {
-  return withWorkspaceTabs()
-    .filter(isListed)
-    .map((command) => ({
-      id: command.id,
-      label: command.label,
-      defaults: defaultChords(command),
-      fixed: !isRebindable(command),
-    }));
+  // Answered only while the Editor is on screen: another workspace may have the same key.
+  const commands = COMMANDS.filter(isRebindable).map((command) => ({
+    id: command.id,
+    label: command.label,
+    defaults: defaultChords(command),
+    fixed: false,
+    scope: EDITOR,
+  }));
+  const typing = TYPING_KEYS.map((key) => ({ id: key.id, label: key.label, defaults: key.chords, fixed: true, scope: EDITOR }));
+  return [...commands, ...typing];
 }
 
 /**
  * **The command table, as the Editor declares it** (`editorWorkspace.hotkeys`,
- * ADR-0046): Settings ▸ Hotkeys lists its rows from launch, the writer's own
- * keys come back through `useKeyBindings` under the same ids as always, and no
- * workspace's `toolbox.hotkeys.add` is given a key it answers. The Editor
- * answers the keys itself, where each one says (`KeyPlace`).
+ * ADR-0046): Settings ▸ Hotkeys lists its rows from launch, and the writer's
+ * own keys come back through `useKeyBindings` under the same ids as always.
+ * The Editor answers the keys itself, where each one says (`KeyPlace`).
  */
 export const EDITOR_KEY_TABLE: WorkspaceKeyTable = {
   listed: listedCommands,
-  reserved: RESERVED_KEYS,
+  reserved: RESERVED_KEYS.map((key) => ({ ...key, scope: EDITOR })),
   taken: () => takenKeys(),
   use: (bindings) => useKeyBindings(bindings),
 };
 
-/** Every key the table and the writer have given its commands, for `hotkeys.ts` to refuse to a workspace. */
+/** Every key the table and the writer have given its commands, and the typing keys. */
 export function takenKeys(): readonly { readonly label: string; readonly chord: Chord }[] {
   return [...COMMANDS.flatMap((command) => chordsOf(command).map((chord) => ({ label: command.label, chord }))), ...RESERVED_KEYS];
 }
 
 /** The hint beside a command — `[Ctrl + S]` — or nothing if it has no key. */
 export function hintOf(command: Command): string | undefined {
-  const chord =
-    command.addedKey !== undefined
-      ? keysOf("editor").find((key) => key.id === command.addedKey)?.chord
-      : command.sameKeyAs === undefined
-        ? chordsOf(command)[0]
-        : chordsOf(commandById(command.sameKeyAs) ?? command)[0];
+  const chord = command.sameKeyAs === undefined ? chordsOf(command)[0] : chordsOf(commandById(command.sameKeyAs) ?? command)[0];
   return chord === undefined ? undefined : chordHint(chord);
 }
 

@@ -8,11 +8,11 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { importProject } from "../../src/project/import.ts";
 import { openProject } from "../../src/project/open.ts";
-import type { MountedWorkspace, WorkspaceContext } from "../../app/src/shell/workspace.ts";
+import type { MountedWorkspace } from "../../app/src/shell/workspace.ts";
 import { readFixtureBytes } from "../support/files.ts";
 import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
 import { fakeEngine } from "../support/spell-engine.ts";
-import { forgetfulMemory } from "../support/memory.ts";
+import { mountOnToolbox } from "../support/toolbox.ts";
 
 // The Rust dictionary is not here; the fake stands in for it.
 vi.mock("../../app/src/spell-tauri.ts", () => ({ tauriSpellEngine: fakeEngine() }));
@@ -35,27 +35,7 @@ async function opening(into: HTMLElement): Promise<MountedWorkspace> {
     { sourcePath: source, projectsDirectory: join(temporary.path, "write-ist") },
   );
   const opened = await openProject(nodeFilesystem, imported.project);
-  const quiet = (): (() => void) => () => {};
-  const context = {
-    project: opened.project,
-    filesystem: nodeFilesystem,
-    report: () => {},
-    setStatus: () => {},
-    setGoal: () => {},
-    whenGoalsAsked: quiet,
-    whenDetailsAsked: quiet,
-    setSaved: () => {},
-    setSpellcheck: () => {},
-    whenSwitchedAway: quiet,
-    whenSwitchedBack: quiet,
-    leave: { toProjects: () => {}, toHome: () => {} },
-    ledger: () => undefined,
-    places: () => undefined,
-    memory: forgetfulMemory(),
-    chooseCopyLocation: async () => undefined,
-    choosePdfLocation: async () => undefined,
-  } as unknown as WorkspaceContext;
-  const mounted = editorWorkspace.mount(into, context);
+  const mounted = mountOnToolbox(editorWorkspace, into, { project: opened.project, filesystem: nodeFilesystem });
   await vi.waitFor(() => expect(into.querySelector(".ProseMirror")).not.toBeNull());
   return mounted;
 }

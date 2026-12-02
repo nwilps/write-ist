@@ -8,7 +8,8 @@
  * 1. Copy `app/src/workspaces/_template/` to `app/src/workspaces/<your-id>/`,
  *    and rename this file and `templateWorkspace`.
  * 2. Fill in the manifest below: an id, a name for the tab, a free Alt key, a
- *    Lucide icon (ADR-0035), and the files and folders your work is kept in.
+ *    Lucide icon (ADR-0035), and the files and folders your work is kept in;
+ *    and the same id and name in `KEYS`, with your own keys.
  * 3. Add the manifest to `WORKSPACES` in `app/src/workspaces/registry.ts`.
  *    That is the only line outside your folder.
  *
@@ -25,9 +26,12 @@
  * kept in `scratch.md`, saved by itself, its scroll remembered, its length in
  * the counts pill, a key and a right-click menu of its own, and a confirm
  * before it is emptied.
+ *
+ * Written against toolbox version 2 (`TOOLBOX_VERSION`, ADR-0045).
  */
 import { FileText, Eraser } from "lucide";
 import {
+  declareHotkeys,
   element,
   message,
   type MountedWorkspace,
@@ -38,6 +42,19 @@ import {
 
 /** Your work's file, inside the project's folder. Declared in the manifest, so `toolbox.files` lets you touch it. */
 const FILE = "scratch.md";
+
+/**
+ * Your keys, declared: listed in Settings ▸ Hotkeys under your workspace's
+ * name (from Home too), and **every one is the writer's to rebind** there —
+ * there is no way to lock one. Every key you have is declared like this. The
+ * application's own keys (Escape, Ctrl+S, the tabs' Alt keys, Alt+Left and
+ * Alt+Right) are never yours to declare: answer Save with `SAVE_KEY`. Any
+ * other key is yours while your workspace is on screen, even one another
+ * workspace also uses.
+ */
+const KEYS = declareHotkeys({ id: "template", name: "Template" }, [
+  { id: "empty", label: "Empty Scratch", chord: { key: "e", mod: true } },
+]);
 
 export const templateWorkspace: WorkspaceManifest = {
   // Stable, lower case, never shown. Also the key your places and settings are kept under.
@@ -51,6 +68,8 @@ export const templateWorkspace: WorkspaceManifest = {
   files: [FILE],
   // Settings of your own, if any: switches the application draws for you (`toolbox.settings`).
   // settings: [{ id: "wrap", label: "Wrap long lines", place: "app", default: true }],
+  // Your keys, from `KEYS` above.
+  hotkeys: KEYS,
   mount,
 };
 
@@ -130,8 +149,13 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
   };
   box.addEventListener("contextmenu", onMenu);
 
-  // A key of its own, listed in View ▸ Hotkeys. `undefined` means someone has it already: pick another.
-  toolbox.hotkeys.add({ id: "empty", label: "Empty Scratch", chord: { key: "e", mod: true }, act: empty });
+  // Your declared key, answered by you, with the writer's own key if they changed it.
+  const onKey = (event: KeyboardEvent): void => {
+    if (!KEYS.matches("empty", event)) return;
+    event.preventDefault();
+    empty();
+  };
+  box.addEventListener("keydown", onKey);
 
   // The project name pill at the foot of the desk opens Edit Project Details over the workspace.
   const stopDetails = toolbox.details.whenAsked(() => {
@@ -161,6 +185,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
       await keepPlace();
       toolbox.memory.stop();
       box.removeEventListener("contextmenu", onMenu);
+      box.removeEventListener("keydown", onKey);
       box.removeEventListener("scroll", onScroll);
       stopDetails();
       return true;

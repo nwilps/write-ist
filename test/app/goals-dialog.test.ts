@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { showDeleteProject, showProjectDetails } from "../../app/src/screens/project-dialogs.ts";
 import { mountShell } from "../../app/src/shell/shell.ts";
-import type { WorkspaceContext } from "../../app/src/shell/workspace.ts";
+import type { Toolbox } from "../../app/src/shell/workspace.ts";
 import { commandById, runCommand, type CommandHost } from "../../app/src/workspaces/editor/commands.ts";
 import { openExportDialog } from "../../app/src/workspaces/editor/export-dialog.ts";
 import { openGoalsDialog } from "../../app/src/workspaces/editor/goals-dialog.ts";
@@ -919,7 +919,7 @@ describe("the Goals dialog from the keyboard", () => {
 
 function shell() {
   const into = document.createElement("div");
-  let given: WorkspaceContext | undefined;
+  let given: Toolbox | undefined;
   const quiet = (): (() => void) => () => {};
   mountShell(into, {
     project: { path: "/p", marker: { name: "Big Fish" } } as never,
@@ -934,7 +934,6 @@ function shell() {
     askToEditDetails: () => {},
     openSettings: () => {},
     ledger: () => undefined,
-    places: () => undefined,
   });
   return { into, context: given! };
 }
@@ -945,14 +944,14 @@ describe("the Goal pill", () => {
     const pill = into.querySelector<HTMLElement>(".pills--left .pill--goal")!;
     expect(pill.hidden).toBe(true);
     expect(pill.previousElementSibling?.classList.contains("pill--project")).toBe(true);
-    context.setGoal({ text: "320 / 500 today", kind: "daily", state: "progress" });
+    context.pills.setGoal({ text: "320 / 500 today", kind: "daily", state: "progress" });
     expect(pill.hidden).toBe(false);
     expect(pill.textContent).toBe("320 / 500 today");
     expect(pill.dataset["state"]).toBe("progress");
-    context.setGoal({ text: "620 / 500 today", kind: "daily", state: "exceeded" });
+    context.pills.setGoal({ text: "620 / 500 today", kind: "daily", state: "exceeded" });
     expect(pill.textContent).toBe("620 / 500 today");
     expect(pill.dataset["state"]).toBe("exceeded");
-    context.setGoal(undefined);
+    context.pills.setGoal(undefined);
     expect(pill.hidden).toBe(true);
   });
 
@@ -968,9 +967,9 @@ describe("the Goal pill", () => {
   it("asks for the Goals dialog when pressed, and so does the word count", () => {
     const { into, context } = shell();
     const asked = vi.fn();
-    const stop = context.whenGoalsAsked(asked);
-    context.setGoal({ text: "1 / 500 today", kind: "daily", state: "progress" });
-    context.setStatus("p. ~1 / 4 | w. 445");
+    const stop = context.pills.whenGoalsAsked(asked);
+    context.pills.setGoal({ text: "1 / 500 today", kind: "daily", state: "progress" });
+    context.pills.setStatus("p. ~1 / 4 | w. 445");
     into.querySelector<HTMLElement>(".pill--goal")!.click();
     expect(asked).toHaveBeenCalledTimes(1);
     const counts = into.querySelector<HTMLElement>(".pill--counts")!;

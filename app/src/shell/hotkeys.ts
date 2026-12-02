@@ -1,21 +1,31 @@
 /**
- * The application's list of hotkeys beyond the Editor's command table: the
- * keys that switch workspaces, read from the registry, and the keys each
- * workspace adds through its toolbox (`toolbox.hotkeys.add`, ADR-0045).
+ * **The application's one registry of keys** (ADR-0045, amended 2026-12-01):
+ * the keys that switch workspaces, read from the registry, and the key tables
+ * workspaces declare in their manifests (`WorkspaceManifest.hotkeys` — the
+ * Editor's command table, and the short lists Notes and Plan declare with
+ * `declareHotkeys`).
  *
- * View ▸ Hotkeys and Settings ▸ Hotkeys read this, so a workspace's keys are
+ * Settings ▸ Hotkeys, and View ▸ Hotkeys, read this, so a workspace's keys are
  * listed where every other key is, and a workspace that is not registered has
- * no row: nothing here names one. Adding a workspace adds its Alt key's row by
- * itself.
+ * no row: nothing here names one. Adding a workspace adds its Alt key's row,
+ * and its declared keys, by itself.
  *
- * **Conflicts are refused quietly.** A key a workspace adds is checked against
- * every key already taken — the workspace switches, Escape, the keys other
- * workspaces added, and whatever else the application says is taken
- * (`alsoTaken`: the Editor's commands and the menus' access keys). One that
- * overlaps is not added: `add` answers `undefined` and nothing is said, the way
- * a greyed menu item says nothing.
+ * **Every declared key is the writer's to rebind.** There is no way for a
+ * workspace to lock one. The only keys no writer may change are the
+ * application's small **fixed set**: its own keys — Escape, Ctrl+S, the
+ * workspace tabs' Alt keys, Alt+Left and Alt+Right — which are the same
+ * everywhere, and the Editor's typing keys (Enter, Tab, the clipboard, Bold…,
+ * `TYPING_KEYS`). Settings lists them all, greyed and locked; nothing is
+ * hidden.
+ *
+ * **One rule for who may have a key.** No workspace may give an application
+ * key to anything else. Every other key belongs to one workspace and is
+ * answered only while that workspace is on screen, so two workspaces may each
+ * have the same key: Notes' Spellcheck and the Editor's are both Ctrl+;. A key
+ * clashes only with an application key or another key of the same workspace,
+ * and Settings refuses a clash **quietly**, in a line under the command.
  */
-import { chordsOverlap, ctrlAltAllowed, type Chord } from "../screens/shortcuts.ts";
+import { chordHint, chordMatches, chordsOverlap, type Chord, type KeyPress } from "../screens/shortcuts.ts";
 import type { ListedHotkey, TakenKey, WorkspaceKeyTable } from "./workspace.ts";
 import { NEXT_WORKSPACE, PREVIOUS_WORKSPACE, workspaceChord } from "./workspace-keys.ts";
 
@@ -24,11 +34,6 @@ export interface HotkeyRow {
   readonly id: string;
   readonly label: string;
   readonly chord: Chord;
-}
-
-/** A key a workspace adds, and what pressing it does. */
-export interface Hotkey extends HotkeyRow {
-  readonly act: () => void;
 }
 
 /** A workspace as this list needs it: what it is called, and its Alt key. */
@@ -42,13 +47,23 @@ export interface OfferedWorkspace {
 
 /** Escape: Home, everywhere (`LEAVE`). Never a workspace's. */
 const ESCAPE: Chord = { key: "Escape" };
+/**
+ * Ctrl+S: Save, in every workspace that writes. Each answers it itself, through
+ * the toolbox's safe save, but none may give it to anything else.
+ */
+export const SAVE_KEY: Chord = { key: "s", mod: true };
+
+/** The application's keys that never change with the workspaces offered: no table may declare one. */
+const FIXED_EVERYWHERE: readonly TakenKey[] = [
+  { label: "Home", chord: ESCAPE },
+  { label: "Save", chord: SAVE_KEY },
+  { label: "Previous Workspace", chord: PREVIOUS_WORKSPACE },
+  { label: "Next Workspace", chord: NEXT_WORKSPACE },
+];
 
 let offered: readonly OfferedWorkspace[] = [];
-/** The key tables the offered workspaces declare (`WorkspaceManifest.hotkeys`), in the bar's order. */
-let tables: readonly WorkspaceKeyTable[] = [];
-/** The keys each workspace has added, by workspace id. */
-const added = new Map<string, { readonly name: string; readonly keys: Hotkey[] }>();
-const taken = new Set<() => readonly { readonly label: string; readonly chord: Chord }[]>();
+/** The key tables the offered workspaces declare (`WorkspaceManifest.hotkeys`), in the bar's order, each by whose it is. */
+let tables: readonly { readonly id: string; readonly table: WorkspaceKeyTable }[] = [];
 
 /**
  * These are the workspaces the application offers now, in the order the bar
@@ -57,9 +72,7 @@ const taken = new Set<() => readonly { readonly label: string; readonly chord: C
  */
 export function offerWorkspaces(workspaces: readonly OfferedWorkspace[]): void {
   offered = workspaces.map(({ id, name, key }) => ({ id, name, key }));
-  tables = workspaces.flatMap((workspace) => (workspace.hotkeys === undefined ? [] : [workspace.hotkeys]));
-  // A workspace no longer offered has no keys to list.
-  for (const id of [...added.keys()]) if (!offered.some((workspace) => workspace.id === id)) added.delete(id);
+  tables = workspaces.flatMap((workspace) => (workspace.hotkeys === undefined ? [] : [{ id: workspace.id, table: workspace.hotkeys }]));
 }
 
 /** One row a workspace tab's key: `Notes [Alt + 2]`, from its manifest. */
@@ -67,66 +80,45 @@ export function workspaceRows(): readonly HotkeyRow[] {
   return offered.map((workspace) => ({ id: `workspace-${workspace.id}`, label: workspace.name, chord: workspaceChord(workspace.key) }));
 }
 
-/** The keys workspaces have added, grouped under each workspace (its id and name), in the bar's order. */
-export function addedGroups(): readonly { readonly id: string; readonly name: string; readonly rows: readonly HotkeyRow[] }[] {
-  return offered.flatMap((workspace) => {
-    const keys = added.get(workspace.id)?.keys ?? [];
-    return keys.length === 0 ? [] : [{ id: workspace.id, name: workspace.name, rows: keys.map(({ id, label, chord }) => ({ id, label, chord })) }];
-  });
+/**
+ * The application's own keys: Home, Save, the workspace tabs, and Previous and
+ * Next Workspace. The same on every screen, so never a workspace's to declare,
+ * never the writer's to change, and never the writer's to give another command
+ * in Settings. The first of the fixed set.
+ */
+export function applicationKeys(): readonly TakenKey[] {
+  return [...FIXED_EVERYWHERE, ...workspaceRows()];
 }
 
-/** The keys a workspace has added, to answer while it is on screen. */
-export function keysOf(workspaceId: string): readonly Hotkey[] {
-  return added.get(workspaceId)?.keys ?? [];
+/**
+ * Who has this key already, if anyone: a label, or `undefined` when it is
+ * free. For one workspace (`scope`), only the application's keys and that
+ * workspace's own count, because another workspace's keys answer only while
+ * it is on screen; with no scope, every key anyone has.
+ */
+export function ownerOf(chord: Chord, scope?: string): string | undefined {
+  const mine = (id: string): boolean => scope === undefined || id === scope;
+  const held = [...applicationKeys(), ...tables.filter(({ id }) => mine(id)).flatMap(({ table }) => [...table.taken(), ...table.reserved])];
+  return held.find((each) => chordsOverlap(each.chord, chord))?.label;
 }
 
-/** Keys taken elsewhere, asked each time a key is added. Answers the call that stops it. */
-export function alsoTaken(source: () => readonly { readonly label: string; readonly chord: Chord }[]): () => void {
-  taken.add(source);
-  return () => void taken.delete(source);
-}
-
-/** Who has this key already, if anyone: a label, or `undefined` when it is free. */
-export function ownerOf(chord: Chord): string | undefined {
-  const fixed = [
-    { label: "Home", chord: ESCAPE },
-    { label: "Previous Workspace", chord: PREVIOUS_WORKSPACE },
-    { label: "Next Workspace", chord: NEXT_WORKSPACE },
-    ...workspaceRows(),
-    ...[...added.values()].flatMap((each) => each.keys),
-    ...[...taken].flatMap((source) => source()),
-    ...tables.flatMap((table) => table.taken()),
+/**
+ * The application's own keys as Settings ▸ Hotkeys lists them: first, greyed
+ * and locked. Under ids of their own, which no writer's keys are kept under.
+ */
+export function applicationRows(): readonly ListedHotkey[] {
+  return [
+    { id: "app-home", label: "Home", defaults: [ESCAPE], fixed: true },
+    { id: "app-save", label: "Save", defaults: [SAVE_KEY], fixed: true },
+    ...workspaceRows().map((row) => ({ id: row.id, label: row.label, defaults: [row.chord], fixed: true })),
+    { id: "app-previous-workspace", label: "Previous Workspace", defaults: [PREVIOUS_WORKSPACE], fixed: true },
+    { id: "app-next-workspace", label: "Next Workspace", defaults: [NEXT_WORKSPACE], fixed: true },
   ];
-  return fixed.find((held) => chordsOverlap(held.chord, chord))?.label;
 }
 
-/**
- * Whether a chord may be a key at all (`shortcuts.ts`): never a bare
- * character, which is the writer typing, and Ctrl with Alt only on a named
- * key, never a character AltGr types.
- */
-export function isKeyable(chord: Chord): boolean {
-  const named = ctrlAltAllowed(chord.key);
-  if (chord.mod === true && chord.alt === true) return named;
-  return chord.mod === true || chord.alt === true || named;
-}
-
-/**
- * Add a key for a workspace. Answers how to take it away again, or
- * `undefined` — quietly — when the key is already someone's, or the id is,
- * or it is not a key a writer could press without typing (`isKeyable`).
- */
-export function addHotkey(workspace: { readonly id: string; readonly name: string }, hotkey: Hotkey): (() => void) | undefined {
-  if (!isKeyable(hotkey.chord) || ownerOf(hotkey.chord) !== undefined) return undefined;
-  const own = added.get(workspace.id) ?? { name: workspace.name, keys: [] };
-  if (own.keys.some((key) => key.id === hotkey.id)) return undefined;
-  own.keys.push(hotkey);
-  added.set(workspace.id, own);
-  return () => {
-    const at = own.keys.indexOf(hotkey);
-    if (at >= 0) own.keys.splice(at, 1);
-    if (own.keys.length === 0 && added.get(workspace.id) === own) added.delete(workspace.id);
-  };
+/** Whether a key is one of the application's own (`applicationKeys`): fixed, everywhere. */
+export function isApplicationKey(chord: Chord): boolean {
+  return applicationKeys().some((key) => chordsOverlap(key.chord, chord));
 }
 
 // --- The keys the writer may rebind (Settings ▸ Hotkeys) ----------------------------
@@ -137,24 +129,91 @@ export function addHotkey(workspace: { readonly id: string; readonly name: strin
  * the tables list, so a binding a writer made before is the same binding now.
  */
 export function useKeyBindings(bindings: Readonly<Record<string, readonly Chord[]>>): void {
-  for (const table of tables) table.use(bindings);
+  for (const { table } of tables) table.use(bindings);
 }
 
 /**
- * What Settings ▸ Hotkeys lists, in order: each declared table's commands,
- * then the keys workspaces added through their toolbox — theirs, so locked.
+ * What Settings ▸ Hotkeys lists, in order: **every key**. The application's
+ * own first, locked; then each declared table's — its commands, the writer's
+ * to rebind, and after them any of the fixed set that is only that workspace's
+ * (the Editor's typing keys), locked.
  */
 export function listedHotkeys(): readonly ListedHotkey[] {
-  return [
-    ...tables.flatMap((table) => table.listed()),
-    // Named by workspace, so two workspaces' keys of one id are two rows.
-    ...addedGroups().flatMap((group) =>
-      group.rows.map((row) => ({ id: `${group.id}-${row.id}`, label: `${row.label} (${group.name})`, defaults: [row.chord], fixed: true })),
-    ),
-  ];
+  return [...applicationRows(), ...tables.flatMap(({ table }) => table.listed())];
 }
 
-/** Keys no command may be given, from every table declared. */
+/** Keys no command may be given: the application's, everywhere; then each table's own, for its workspace. */
 export function reservedKeys(): readonly TakenKey[] {
-  return tables.flatMap((table) => table.reserved);
+  return [...applicationKeys(), ...tables.flatMap(({ table }) => table.reserved)];
+}
+
+// --- A workspace's declared keys ------------------------------------------------------
+
+/** A key a workspace declares (`declareHotkeys`): a command's name and its own key. */
+export interface DeclaredHotkey {
+  /** Stable within the workspace; the writer's own keys for it are kept under it. Lower case letters, digits and `-`. */
+  readonly id: string;
+  /** What Settings ▸ Hotkeys calls it, after which the workspace's name is said. */
+  readonly label: string;
+  /** Its own key, before the writer changes any. */
+  readonly chord: Chord;
+  /** Other keys of its own that ask for the same. */
+  readonly alsoChords?: readonly Chord[];
+}
+
+/**
+ * A workspace's declared keys, as the registry keeps them: a `WorkspaceKeyTable`
+ * for the manifest, and the questions the workspace asks it while answering a
+ * key press.
+ */
+export interface DeclaredHotkeys extends WorkspaceKeyTable {
+  /** Whether a press is one of this command's keys now, the writer's own included. */
+  readonly matches: (id: string, press: KeyPress) => boolean;
+  /** Every key that asks for it now: the writer's, where they changed them, else its own. */
+  readonly chordsOf: (id: string) => readonly Chord[];
+  /** The hint beside it in a menu, `[F2]`, from its first key now; `undefined` when the writer took them all away. */
+  readonly hint: (id: string) => string | undefined;
+}
+
+/**
+ * **Declare a workspace's keys** for its manifest (`hotkeys`): each is listed
+ * in Settings ▸ Hotkeys from launch, from Home too, under the workspace's
+ * name, and **every one is the writer's to rebind** — there is no way to lock
+ * one. Their keys are kept in `settings.json` under `<workspace id>-<key id>`.
+ * An application key (Escape, Ctrl+S, Alt+Left, Alt+Right) is not a
+ * workspace's to declare: it is refused when the table is made. The workspace
+ * answers its keys itself, where and when it chooses, asking `matches`; the
+ * keeping, the conflicts and the list are the registry's. Save is answered
+ * with `SAVE_KEY`, the application's.
+ */
+export function declareHotkeys(workspace: { readonly id: string; readonly name: string }, keys: readonly DeclaredHotkey[]): DeclaredHotkeys {
+  const idOf = (key: DeclaredHotkey): string => `${workspace.id}-${key.id}`;
+  for (const key of keys) {
+    if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(idOf(key))) throw new Error(`${key.id} cannot be kept as a key's id: use lower case letters, digits and "-".`);
+    const owner = FIXED_EVERYWHERE.find((fixed) => [key.chord, ...(key.alsoChords ?? [])].some((chord) => chordsOverlap(fixed.chord, chord)));
+    if (owner !== undefined) throw new Error(`${chordHint(owner.chord)} is the application's ${owner.label} key, so ${workspace.name} cannot declare it.`);
+  }
+  let writers: Readonly<Record<string, readonly Chord[]>> = {};
+  const defaults = (key: DeclaredHotkey): readonly Chord[] => [key.chord, ...(key.alsoChords ?? [])];
+  const now = (key: DeclaredHotkey): readonly Chord[] => writers[idOf(key)] ?? defaults(key);
+  const find = (id: string): DeclaredHotkey => {
+    const found = keys.find((key) => key.id === id);
+    if (found === undefined) throw new Error(`${id} is not one of ${workspace.name}'s keys.`);
+    return found;
+  };
+  return {
+    listed: () =>
+      keys.map((key) => ({ id: idOf(key), label: `${key.label} (${workspace.name})`, defaults: defaults(key), fixed: false, scope: workspace.id })),
+    reserved: [],
+    taken: () => keys.flatMap((key) => now(key).map((chord) => ({ label: `${key.label} (${workspace.name})`, chord, scope: workspace.id }))),
+    use: (next) => {
+      writers = next;
+    },
+    matches: (id, press) => now(find(id)).some((chord) => chordMatches(chord, press)),
+    chordsOf: (id) => now(find(id)),
+    hint: (id) => {
+      const first = now(find(id))[0];
+      return first === undefined ? undefined : chordHint(first);
+    },
+  };
 }

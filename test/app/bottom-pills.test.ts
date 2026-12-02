@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { createElement, SpellCheck, type IconNode } from "lucide";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mountShell } from "../../app/src/shell/shell.ts";
-import type { WorkspaceContext } from "../../app/src/shell/workspace.ts";
+import type { Toolbox } from "../../app/src/shell/workspace.ts";
 import { countsText, wordsIn } from "../../src/screenplay/counts.ts";
 import { wordCount } from "../../src/project/ledger.ts";
 import { editorStateFor } from "../../src/screenplay/editing.ts";
@@ -25,10 +25,10 @@ function rule(selector: string): string {
   return found.map((match) => match[1]).join("\n");
 }
 
-function shell(): { into: HTMLElement; context: () => WorkspaceContext } {
+function shell(): { into: HTMLElement; context: () => Toolbox } {
   const into = document.createElement("div");
   const quiet = (): (() => void) => () => {};
-  let given: WorkspaceContext | undefined;
+  let given: Toolbox | undefined;
   mountShell(into, {
     project: { path: "/p", marker: { name: "Big Fish" } } as never,
     filesystem: {} as never,
@@ -54,7 +54,6 @@ function shell(): { into: HTMLElement; context: () => WorkspaceContext } {
     askToEditDetails: () => {},
     openSettings: () => {},
     ledger: () => undefined,
-    places: () => undefined,
   });
   return { into, context: () => given! };
 }
@@ -71,7 +70,7 @@ describe("the bottom pills", () => {
     const { into, context } = shell();
     const counts = into.querySelector<HTMLElement>(".pills--right .pill--counts")!;
     expect(counts.hidden).toBe(true);
-    context().setStatus("p. ~3 / 112 | w. 18,402");
+    context().pills.setStatus("p. ~3 / 112 | w. 18,402");
     expect(counts.hidden).toBe(false);
     expect(counts.textContent).toBe("p. ~3 / 112 | w. 18,402");
   });
@@ -87,23 +86,23 @@ describe("the bottom pills", () => {
     const drawn = (): string => save.innerHTML;
     const savedDrawing = drawn();
 
-    context().setSaved("saving");
+    context().pills.setSaved("saving");
     expect(save.dataset["state"]).toBe("saving");
     expect(save.getAttribute("aria-label")).toBe("Saving");
     expect(drawn()).not.toBe(savedDrawing);
 
-    context().setSaved("unsaved");
+    context().pills.setSaved("unsaved");
     expect(save.dataset["state"]).toBe("unsaved");
-    context().setSaved("saved");
+    context().pills.setSaved("saved");
     expect(drawn()).toBe(savedDrawing);
   });
 
   it("show no hover tooltip: the save pill and the Goal pill carry no title", () => {
     const { into, context } = shell();
-    context().setGoal({ text: "Today: 120 / 500", kind: "daily", state: "under" });
-    context().setStatus("p. ~3 / 112 | w. 18,402");
+    context().pills.setGoal({ text: "Today: 120 / 500", kind: "daily", state: "under" });
+    context().pills.setStatus("p. ~3 / 112 | w. 18,402");
     for (const state of ["saving", "unsaved", "saved"] as const) {
-      context().setSaved(state);
+      context().pills.setSaved(state);
       expect(into.querySelector("[title]"), state).toBeNull();
     }
     // The save pill still says what it shows to a screen reader.
@@ -121,12 +120,12 @@ describe("the bottom pills", () => {
       document.documentElement.style.removeProperty("--duration-saving");
     });
 
-    function saving(): { save: HTMLElement; told: WorkspaceContext["setSaved"] } {
+    function saving(): { save: HTMLElement; told: Toolbox["pills"]["setSaved"] } {
       vi.useFakeTimers();
       document.documentElement.style.setProperty("--duration-saving", look);
       const { into, context } = shell();
       const save = into.querySelector<HTMLElement>(".pill--save")!;
-      return { save, told: context().setSaved };
+      return { save, told: context().pills.setSaved };
     }
 
     it("lasts three seconds, pulsing once a second, and not at all under reduced motion", () => {
@@ -240,24 +239,24 @@ describe("the bottom pills", () => {
 
     it("appears just left of the counts when spellcheck is turned on, and goes when it is off", () => {
       const { into, context } = shell();
-      context().setStatus("p. ~3 / 112 | w. 18,402");
+      context().pills.setStatus("p. ~3 / 112 | w. 18,402");
       const counts = into.querySelector<HTMLElement>(".pills--right .pill--counts")!;
       const spelling = into.querySelector<HTMLElement>(".pills--right .pill--spellcheck")!;
 
-      context().setSpellcheck(true);
+      context().pills.setSpellcheck(true);
       expect(spelling.hidden).toBe(false);
       expect(counts.previousElementSibling).toBe(spelling);
       expect(spelling.getAttribute("aria-label")).toBe("Spellcheck is on");
 
-      context().setSpellcheck(false);
+      context().pills.setSpellcheck(false);
       expect(spelling.hidden).toBe(true);
-      context().setSpellcheck(true);
+      context().pills.setSpellcheck(true);
       expect(spelling.hidden).toBe(false);
     });
 
     it("holds the spell-check icon, and is a status like the save pill: no button, no tooltip", () => {
       const { into, context } = shell();
-      context().setSpellcheck(true);
+      context().pills.setSpellcheck(true);
       const spelling = into.querySelector<HTMLElement>(".pill--spellcheck")!;
       const save = into.querySelector<HTMLElement>(".pill--save")!;
       const icon = spelling.querySelector("svg")!;

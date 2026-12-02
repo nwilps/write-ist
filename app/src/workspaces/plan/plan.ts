@@ -61,11 +61,12 @@ import { CARD_COLOURS, fits, type CardColour, type PlacedCard, type PlanLayout }
 import { PLAN_FILE, planSession, readPlan, type PlanSession } from "../../../../src/plan/plan-session.ts";
 import { STRUCTURE_SHEETS, layoutBeats } from "../../../../src/plan/structure.ts";
 import {
-  chordHint,
   chordMatches,
+  declareHotkeys,
   element,
   isCapturedKey,
   message,
+  SAVE_KEY,
   type Chord,
   type ContextMenu,
   type MenuEntry,
@@ -103,16 +104,23 @@ const ARROWS: Readonly<Record<string, readonly [number, number]>> = {
 /** The colour picker's swatches across a row; the arrows move by one, or by a row. */
 const PALETTE_COLUMNS = 3;
 
-const KEYS = {
-  save: { key: "s", mod: true },
-  undo: { key: "z", mod: true },
-  redo: { key: "y", mod: true },
-  contextMenu: { key: "Enter", mod: true, alt: true },
+/**
+ * The keys Plan answers itself and declares (ADR-0045, amended 2026-12-01):
+ * listed in Settings ▸ Hotkeys under its name, from Home too, and every one
+ * is the writer's to rebind there, Undo and Redo included. Save is not Plan's
+ * to declare: Ctrl+S is the application's (`SAVE_KEY`), the same in every
+ * workspace, and Plan answers it with the safe save. Plan asks
+ * `PLAN_KEYS.matches` as it answers a press.
+ */
+const PLAN_KEYS = declareHotkeys({ id: "plan", name: "Plan" }, [
+  { id: "undo", label: "Undo", chord: { key: "z", mod: true } },
+  { id: "redo", label: "Redo", chord: { key: "y", mod: true } },
+  { id: "context-menu", label: "Right-Click Menu", chord: { key: "Enter", mod: true, alt: true } },
   // Enter opens the card under the outline, or makes one on an empty square; F2 renames, as a note's tab does.
-  open: { key: "Enter" },
-  rename: { key: "F2" },
-  remove: { key: "Delete", alsoKeys: ["Backspace"] },
-} as const satisfies Record<string, Chord>;
+  { id: "open", label: "Open Card", chord: { key: "Enter" } },
+  { id: "rename", label: "Rename Card", chord: { key: "F2" } },
+  { id: "delete", label: "Delete Card", chord: { key: "Delete", alsoKeys: ["Backspace"] } },
+]);
 
 
 /** The webview's own zoom keys, which would zoom the whole window: answered with nothing. */
@@ -132,6 +140,7 @@ export const planWorkspace: WorkspaceManifest = {
   showsProjectName: false,
   // The paper's fades are the Editor's: over Plan they faded the open cards' text at the foot of the desk.
   showsPaperFade: false,
+  hotkeys: PLAN_KEYS,
   mount,
 };
 
@@ -650,7 +659,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     const card = session?.plan().cards.find((each) => each.id === id);
     if (card === undefined) return [];
     return [
-      { label: "Rename", icon: Pencil, hint: chordHint(KEYS.rename), act: () => editTitle(id) },
+      { label: "Rename", icon: Pencil, hint: () => PLAN_KEYS.hint("rename"), act: () => editTitle(id) },
       { divider: true },
       ...CARD_COLOURS.map((colour) => ({
         label: COLOUR_NAMES[colour],
@@ -661,7 +670,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
         },
       })),
       { divider: true },
-      { label: "Delete Card", icon: Trash2, hint: chordHint({ key: "Delete" }), act: () => removeCard(id) },
+      { label: "Delete Card", icon: Trash2, hint: () => PLAN_KEYS.hint("delete"), act: () => removeCard(id) },
     ];
   };
   const onGridMenu = (event: MouseEvent): void => {
@@ -736,7 +745,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
       event.preventDefault();
       return;
     }
-    if (chordMatches(KEYS.save, event)) {
+    if (chordMatches(SAVE_KEY, event)) {
       event.preventDefault();
       void session.save();
       return;
@@ -750,8 +759,8 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
       event.preventDefault();
       if (act()) changed();
     };
-    if (chordMatches(KEYS.undo, event)) return step(() => (event.shiftKey ? writing.redo() : writing.undo()));
-    if (chordMatches(KEYS.redo, event)) return step(writing.redo);
+    if (PLAN_KEYS.matches("undo", event)) return step(() => (event.shiftKey ? writing.redo() : writing.undo()));
+    if (PLAN_KEYS.matches("redo", event)) return step(writing.redo);
     // The grid's own keys are the grid's: not an open card's buttons, which have Enter and the arrows of their own.
     if (!(target === null || target === document.body || board.contains(target))) return;
     const layout = writing.layout();
@@ -766,7 +775,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     if (outline === undefined) return;
     const at = outline;
     const placed = cardAt(layout, at);
-    if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey) || chordMatches(KEYS.contextMenu, event)) {
+    if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey) || PLAN_KEYS.matches("context-menu", event)) {
       event.preventDefault();
       const box = (surface.querySelector<HTMLElement>(placed === undefined ? ".plan__outline" : `.plan__card[data-id="${placed.card.id}"]`))?.getBoundingClientRect();
       const items: MenuEntry[] =
@@ -776,7 +785,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
       openMenu(items, box?.left ?? 0, box?.bottom ?? 0, true);
       return;
     }
-    if (chordMatches(KEYS.open, event)) {
+    if (PLAN_KEYS.matches("open", event)) {
       event.preventDefault();
       if (placed === undefined) createAndOpen(at);
       else openToWrite(placed.card.id);
@@ -784,12 +793,12 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     }
     if (placed === undefined) return;
     const id = placed.card.id;
-    if (chordMatches(KEYS.rename, event)) {
+    if (PLAN_KEYS.matches("rename", event)) {
       event.preventDefault();
       editTitle(id);
       return;
     }
-    if (chordMatches(KEYS.remove, event)) {
+    if (PLAN_KEYS.matches("delete", event)) {
       event.preventDefault();
       removeCard(id);
       return;

@@ -19,14 +19,13 @@ import {
   type SettingsGraveyard,
 } from "../../app/src/screens/settings.ts";
 import { mountGround } from "../../app/src/background/ground.ts";
-import { offerWorkspaces } from "../../app/src/shell/hotkeys.ts";
+import { listedHotkeys, offerWorkspaces, reservedKeys } from "../../app/src/shell/hotkeys.ts";
 import { CAPTURES_KEYS, isCapturedKey } from "../../app/src/screens/shortcuts.ts";
 import {
   commandById,
   commandForKey,
+  EDITOR_KEY_TABLE,
   hintOf,
-  RESERVED_KEYS,
-  shortcutCommands,
   useKeyBindings,
 } from "../../app/src/workspaces/editor/commands.ts";
 import type { Project } from "../../src/project/bundle.ts";
@@ -34,7 +33,7 @@ import { DEFAULT_SETTINGS, settingsFrom, settingsText, type Settings } from "../
 
 // `main.ts` offers the registry's workspaces at launch, and their tabs' keys are
 // listed, and taken, from there. The Editor, always on, is the one these tests need.
-beforeEach(() => offerWorkspaces([{ id: "editor", name: "Editor", key: "1" }]));
+beforeEach(() => offerWorkspaces([{ id: "editor", name: "Editor", key: "1", hotkeys: EDITOR_KEY_TABLE }]));
 
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
@@ -119,7 +118,8 @@ function open(overrides: Partial<SettingsDialogOptions> = {}, start: Settings = 
       useKeyBindings(next.keyBindings);
       return undefined;
     },
-    shortcuts: { commands: shortcutCommands(), reserved: RESERVED_KEYS },
+    // As `main.ts` hands them in: every key, the application's first.
+    shortcuts: { commands: listedHotkeys(), reserved: reservedKeys() },
     dictionary,
     graveyard,
     closed,
@@ -853,11 +853,11 @@ describe("Hotkeys", () => {
     return opened;
   };
 
-  it("lists every command in one scrolling column, in the table's order, and never Settings", () => {
+  it("lists every key in one scrolling column, in the table's order, and never Settings", () => {
     const { modal } = openKeys();
     const names = [...keyList(modal).querySelectorAll(".settings__row-name")].map((name) => name.textContent);
-    expect(names).toEqual(shortcutCommands().map((command) => command.label));
-    expect(names).toEqual(expect.arrayContaining(["Save Project", "Export As…", "Search", "Spellcheck", "Scene Heading", "Copy"]));
+    expect(names).toEqual(listedHotkeys().map((command) => command.label));
+    expect(names).toEqual(expect.arrayContaining(["Save", "Export As…", "Search", "Spellcheck", "Scene Heading", "Copy", "Add Comment", "Bold"]));
     expect(names).not.toContain("Settings…");
     expect(modal.querySelectorAll('[aria-label="Commands and their keys"]')).toHaveLength(1);
     // No filter: Noah's call.
@@ -882,23 +882,41 @@ describe("Hotkeys", () => {
     expect(button(modal, "Add a key for Export As…")).not.toBeNull();
   });
 
-  it("locks the standard keys: plain chips, nothing to press", () => {
+  it("lists the fixed set, greyed with a lock: plain chips, nothing to press", () => {
     const { modal } = openKeys();
-    for (const [label, key] of [
-      ["Cut", "Ctrl + X"],
-      ["Copy", "Ctrl + C"],
-      ["Paste", "Ctrl + V"],
-      ["Select All", "Ctrl + A"],
-      ["Undo", "Ctrl + Z"],
-      ["Redo", "Ctrl + Y"],
-      ["Home", "Esc"],
-      ["Save Project", "Ctrl + S"],
+    for (const [label, keys] of [
+      ["Home", ["Esc"]],
+      ["Save", ["Ctrl + S"]],
+      ["Editor", ["Alt + 1"]],
+      ["Cut", ["Ctrl + X"]],
+      ["Copy", ["Ctrl + C"]],
+      ["Paste", ["Ctrl + V"]],
+      ["Select All", ["Ctrl + A"]],
+      ["Bold", ["Ctrl + B"]],
+      ["New Element", ["Enter", "Ctrl + Enter"]],
+      ["Next or Previous Element Type", ["Tab"]],
     ] as const) {
       const cell = cellOf(modal, label);
-      expect(chipsOf(modal, label), label).toEqual([key]);
+      expect(chipsOf(modal, label), label).toEqual(keys);
       expect(cell.querySelector("button"), label).toBeNull();
+      expect(cell.classList.contains("settings__cell--fixed"), label).toBe(true);
       expect(cell.querySelector(".settings__chip--fixed"), label).not.toBeNull();
+      expect(cell.querySelector('.settings__lock[aria-label="Locked"] svg'), label).not.toBeNull();
     }
+  });
+
+  it("lets the writer rebind every declared key, Undo, Redo and Add Comment among them", () => {
+    const { modal } = openKeys();
+    for (const [label, key] of [
+      ["Undo", "Ctrl + Z"],
+      ["Redo", "Ctrl + Y"],
+      ["Add Comment", "Ctrl + M"],
+    ] as const) {
+      expect(button(modal, `Change ${label}: ${key}`), label).not.toBeNull();
+      expect(cellOf(modal, label).querySelector(".settings__lock"), label).toBeNull();
+    }
+    // No row of a declared command is locked.
+    expect(listedHotkeys().filter((row) => row.scope === "editor" && row.fixed).every((row) => row.id.startsWith("typing-"))).toBe(true);
   });
 
   it("replaces a key: the chip listens, a modifier alone is not a key, and the new one is used at once", () => {
@@ -974,7 +992,7 @@ describe("Hotkeys", () => {
     ["Alt + Enter", { key: "Enter", altKey: true }, "Search"],
     ["Ctrl + ,", { key: ",", ctrlKey: true }, "Previous Scene"],
     ["Ctrl + C", { key: "c", ctrlKey: true }, "Copy"],
-    ["Ctrl + S", { key: "s", ctrlKey: true }, "Save Project"],
+    ["Ctrl + S", { key: "s", ctrlKey: true }, "Save"],
     ["Alt + 1", { key: "1", altKey: true }, "Editor"],
     ["Alt + F", { key: "f", altKey: true }, "File menu"],
     ["Ctrl + B", { key: "b", ctrlKey: true }, "Bold"],

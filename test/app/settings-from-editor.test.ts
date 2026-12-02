@@ -90,7 +90,6 @@ async function editing() {
     whenSwitchedAway: quiet,
     whenSwitchedBack: quiet,
     ledger: () => undefined,
-    places: () => undefined,
     chooseCopyLocation: async () => undefined,
     choosePdfLocation: async () => undefined,
     askToEditDetails: () => {},

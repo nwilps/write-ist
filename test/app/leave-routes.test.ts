@@ -6,11 +6,11 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 import { mountShell } from "../../app/src/shell/shell.ts";
-import type { WorkspaceContext } from "../../app/src/shell/workspace.ts";
+import type { Toolbox } from "../../app/src/shell/workspace.ts";
 
 describe("the ways out the shell gives a workspace", () => {
   it("are the application's own close routes, one for the list and one for Home", () => {
-    let given: WorkspaceContext | undefined;
+    let given: Toolbox | undefined;
     const onClose = vi.fn();
     const onHome = vi.fn();
     const quiet = (): (() => void) => () => {};
@@ -39,7 +39,6 @@ describe("the ways out the shell gives a workspace", () => {
       askToEditDetails: () => {},
       openSettings: () => {},
       ledger: () => undefined,
-      places: () => undefined,
     });
     given!.leave.toProjects();
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -67,7 +66,6 @@ describe("the ways out the shell gives a workspace", () => {
       askToEditDetails: () => {},
       openSettings: () => {},
       ledger: () => undefined,
-      places: () => undefined,
     });
     const escape = gestures.find((gesture) => gesture.key === "escape");
     escape!.act();

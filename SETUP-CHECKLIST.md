@@ -522,7 +522,12 @@ declared files (`toolbox.files`, `src/project/workspace-files.ts`), the writer's
 manifest and drawn in Settings, Edit Project Details and New Project Defaults), menus, and the
 application's confirm. They import only `app/src/toolbox/index.ts`. The registry is a plain list;
 the Hotkeys lists read it; deleting a file is one generic, narrow command for any declared folder
-(`remove_workspace_file`, replacing the note-only one). The Editor keeps the earlier calls for now.
+(`remove_workspace_file`, replacing the note-only one). The Editor moved onto it on 2026-12-01
+(ADR-0046, PR #172), and the earlier calls then retired: **version 2** (ADR-0045, amended
+2026-12-01), with one rule for keys — every key a workspace has is declared in a manifest and is
+the writer's to rebind (`hotkeys.add` retired; Add Comment's Ctrl+M joined the Editor's table), and
+the only locked keys are the application's fixed set, which Settings ▸ Hotkeys lists greyed with a
+lock.
 `docs/WORKSPACES.md` is the guide, `app/src/workspaces/_template/` the folder to copy, and
 `test/app/toolbox.test.ts` the proof (Notes and Plan unplugged; a test-only workspace plugged in).
 

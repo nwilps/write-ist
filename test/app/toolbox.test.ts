@@ -26,7 +26,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { askToEditProjectDetails, type WorkspaceChoice } from "../../app/src/screens/project-dialogs.ts";
 import { openSettingsDialog } from "../../app/src/screens/settings.ts";
-import { addedGroups, offerWorkspaces } from "../../app/src/shell/hotkeys.ts";
+import { declareHotkeys, listedHotkeys, offerWorkspaces } from "../../app/src/shell/hotkeys.ts";
 import { mountShell, type MountedShell } from "../../app/src/shell/shell.ts";
 import { TOOLBOX_VERSION, type WorkspaceManifest } from "../../app/src/shell/workspace.ts";
 import type { Project } from "../../src/project/bundle.ts";
@@ -41,8 +41,7 @@ import { SKETCH_FILE, SKETCH_FOLDER, sketchWorkspace } from "../support/sketch-w
 
 vi.mock("../../app/src/spell-tauri.ts", () => ({ tauriSpellEngine: fakeEngine() }));
 const { WORKSPACES } = await import("../../app/src/workspaces/registry.ts");
-const { alsoTaken } = await import("../../app/src/shell/hotkeys.ts");
-const { RESERVED_KEYS, shortcutCommands, takenKeys } = await import("../../app/src/workspaces/editor/commands.ts");
+const { RESERVED_KEYS, shortcutCommands } = await import("../../app/src/workspaces/editor/commands.ts");
 const { shortcutGroups } = await import("../../app/src/workspaces/editor/keyboard-shortcuts-dialog.ts");
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -56,8 +55,6 @@ beforeAll(() => {
     this.removeAttribute("open");
     this.dispatchEvent(new Event("close"));
   };
-  // As `main.ts` does at launch: a workspace's key is never one the Editor's commands have.
-  alsoTaken(takenKeys);
 });
 
 // --- The only door ------------------------------------------------------------
@@ -93,8 +90,24 @@ const reachesPast = (file: string, code?: string): string[] => {
     .filter((target) => target.startsWith(APP) && target !== TOOLBOX && !target.startsWith(own))
     .map((target) => relative(root, target));
 };
-/** The earlier calls, which reach the whole disk or every workspace. */
-const EARLIER = /\b(?:toolbox|context)\.(?:filesystem|workspacePlaces|places|setStatus|setGoal|setSaved|setSpellcheck|whenSwitchedAway|whenSwitchedBack|whenGoalsAsked|whenDetailsAsked|whenDetailsChanged|editProjectDetails|openSettings)\b/;
+/** The earlier calls, retired in version 2 (ADR-0045, amended 2026-12-01), which reached the whole disk or every workspace. */
+const RETIRED = [
+  "filesystem",
+  "workspacePlaces",
+  "places",
+  "setStatus",
+  "setGoal",
+  "setSaved",
+  "setSpellcheck",
+  "whenSwitchedAway",
+  "whenSwitchedBack",
+  "whenGoalsAsked",
+  "whenDetailsAsked",
+  "whenDetailsChanged",
+  "editProjectDetails",
+  "openSettings",
+] as const;
+const EARLIER = new RegExp(`\\b(?:toolbox|context)\\.(?:${RETIRED.join("|")})\\b`);
 
 describe("the toolbox is the only door (ADR-0045)", () => {
   it("objects to a workspace file that reaches past it, or uses an earlier call — the check can fail", () => {
@@ -131,14 +144,16 @@ describe("the toolbox is the only door (ADR-0045)", () => {
     expect(WORKSPACES.map((workspace) => workspace.id)).not.toContain("sketch");
   });
 
-  it("is version 1, and says so on every toolbox", async () => {
-    expect(TOOLBOX_VERSION).toBe(1);
+  it("is version 2, and says so on every toolbox", async () => {
+    expect(TOOLBOX_VERSION).toBe(2);
     const { manifest, probe } = sketchWorkspace();
     await openProject([...WORKSPACES, manifest]);
     alt(manifest.key);
     await probe.ready;
     expect(probe.toolbox!.version).toBe(TOOLBOX_VERSION);
     expect(probe.toolbox!.workspace).toEqual({ id: "sketch", name: "Sketch" });
+    // The earlier calls retired with version 1: not on a toolbox at all, so nothing can reach the whole disk through it.
+    for (const retired of RETIRED) expect(retired in probe.toolbox!, retired).toBe(false);
   });
 });
 
@@ -190,7 +205,6 @@ async function openProject(workspaces: readonly WorkspaceManifest[]): Promise<HT
     whenSwitchedAway: quiet,
     whenSwitchedBack: quiet,
     ledger: () => undefined,
-    places: () => undefined,
     workspacePlaces: () => places,
     spellEngine: fakeEngine(),
     workspaceSettings: () => settings.workspaceSettings,
@@ -366,41 +380,37 @@ describe("Sketch, a workspace registered only in this test, through its toolbox 
     expect(box(reopened).selectionStart).toBe(9);
   });
 
-  it("adds a hotkey, listed under its name in both Hotkeys lists and answered only while it is on screen", async () => {
+  it("declares a hotkey: listed under its name in Settings, the writer's to rebind, and answered only while it is on screen", async () => {
     const { into, probe } = await withSketch();
-    expect(probe.added).toBe(true);
-    // The Editor's own Add Comment is listed too, under its name, first as its tab is.
-    expect(addedGroups().map((group) => group.id)).toEqual(["editor", "sketch"]);
-    expect(addedGroups().find((group) => group.id === "sketch")).toEqual({ id: "sketch", name: "Sketch", rows: [{ id: "tidy", label: "Tidy Sketch", chord: { key: "j", mod: true } }] });
-    expect(shortcutGroups().find((group) => group.name === "Sketch")?.rows).toEqual([{ label: "Tidy Sketch", hints: ["[Ctrl + J]"] }]);
-    expect(shortcutCommands().find((command) => command.id === "sketch-tidy")).toMatchObject({ label: "Tidy Sketch (Sketch)", fixed: true });
+    expect(listedHotkeys().find((row) => row.id === "sketch-tidy")).toEqual({
+      id: "sketch-tidy",
+      label: "Tidy Sketch (Sketch)",
+      defaults: [{ key: "j", mod: true }],
+      fixed: false,
+      scope: "sketch",
+    });
+    // The Editor's Ctrl+K list is the Editor's own: Sketch's key is in Settings.
+    expect(shortcutGroups().map((group) => group.name)).toEqual(["File", "Edit", "View", "Writing"]);
 
     expect(press("j", { ctrlKey: true }).defaultPrevented).toBe(true);
     expect(probe.tidied).toBe(1);
-    // Not while a dialog is open, and not from behind another workspace.
+    // Not from behind another workspace.
     alt("1");
     expect(press("j", { ctrlKey: true }).defaultPrevented).toBe(false);
     expect(probe.tidied).toBe(1);
     expect(tabNames(into)).toContain("Sketch");
   });
 
-  it("is refused a key someone already has, or one that is only typing — quietly", async () => {
-    const { probe } = await withSketch();
-    const add = (chord: { key: string; mod?: true; alt?: true }) =>
-      probe.toolbox!.hotkeys.add({ id: `try-${chord.key}`, label: "Try", chord, act: () => {} });
-    expect(add({ key: "1", alt: true })).toBeUndefined(); // the Editor's tab
-    expect(add({ key: "ArrowLeft", alt: true })).toBeUndefined(); // Previous Workspace
-    expect(add({ key: "k", mod: true })).toBeUndefined(); // the Editor's Hotkeys
-    expect(add({ key: "b", mod: true })).toBeUndefined(); // the surface's Bold
-    expect(add({ key: "m", mod: true })).toBeUndefined(); // the Editor's Add Comment, added through its own toolbox
-    expect(add({ key: "j", mod: true })).toBeUndefined(); // its own Tidy
-    expect(add({ key: "q" })).toBeUndefined(); // a bare letter is typing
-    expect(add({ key: "q", mod: true, alt: true })).toBeUndefined(); // AltGr's
-    expect(document.querySelector(".trouble")).toBeNull();
-    const taken = add({ key: "F9" });
-    expect(taken).toBeTypeOf("function");
-    taken!();
-    expect(addedGroups().find((group) => group.id === "sketch")!.rows.map((row) => row.id)).toEqual(["tidy"]);
+  it("may not declare an application key, and may declare a key another workspace has (ADR-0045, amended 2026-12-01)", () => {
+    const sketch = { id: "sketch", name: "Sketch" };
+    for (const chord of [{ key: "Escape" }, { key: "s", mod: true }, { key: "ArrowLeft", alt: true }, { key: "ArrowRight", alt: true }] as const) {
+      expect(() => declareHotkeys(sketch, [{ id: "try", label: "Try", chord }]), chord.key).toThrow(/is the application's .* key, so Sketch cannot declare it/);
+    }
+    // The Editor's keys — its Hotkeys, the surface's Bold, its Add Comment — and Notes' Spellcheck answer only
+    // while those workspaces are on screen, so Sketch may have them for its own.
+    for (const chord of [{ key: "k", mod: true }, { key: "b", mod: true }, { key: "m", mod: true }, { key: ";", mod: true }] as const) {
+      expect(() => declareHotkeys(sketch, [{ id: "try", label: "Try", chord }]), chord.key).not.toThrow();
+    }
   });
 
   it("opens Write-ist's own menu, and deletes a sketch only after the destructive confirm, in its own words", async () => {
@@ -515,17 +525,15 @@ describe("Sketch, a workspace registered only in this test, through its toolbox 
 
   it("taken out of the list again, leaves nothing behind in the Hotkeys lists", async () => {
     await withSketch();
-    expect(addedGroups().map((group) => group.name)).toEqual(["Editor", "Sketch"]);
+    expect(listedHotkeys().map((row) => row.id)).toContain("sketch-tidy");
     await shell!.unmount();
     shell = undefined;
     document.body.replaceChildren();
-    // Taken down with the shell, the Editor's key goes too, and comes back with it.
-    expect(addedGroups()).toEqual([]);
     await openProject(WORKSPACES);
-    expect(addedGroups()).toEqual([
-      { id: "editor", name: "Editor", rows: [{ id: "add-comment", label: "Add Comment", chord: { key: "m", mod: true } }] },
-    ]);
-    expect(shortcutGroups().map((group) => group.name)).toEqual(["File", "Edit", "View", "Editor", "Writing"]);
+    expect(listedHotkeys().map((row) => row.id)).not.toContain("sketch-tidy");
+    // Add Comment is the Editor's declared command, in its table: listed under Writing.
+    expect(shortcutGroups().map((group) => group.name)).toEqual(["File", "Edit", "View", "Writing"]);
+    expect(shortcutGroups().find((group) => group.name === "Writing")!.rows).toContainEqual({ label: "Add Comment", hints: ["[Ctrl + M]"] });
     expect(viewRows().join("\n")).not.toContain("Sketch");
   });
 });

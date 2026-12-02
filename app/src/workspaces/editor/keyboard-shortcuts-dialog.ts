@@ -14,9 +14,8 @@
  * the screenplay surface's own `TAB_CYCLE`. It is its own section and its own
  * helper, so it can be taken out whole.
  *
- * Keys a workspace added through its toolbox (`toolbox.hotkeys.add`,
- * ADR-0045) are listed after View, under the workspace's own name. None of
- * the workspaces adds one today, so the dialog is the four groups.
+ * The Editor's keys only: Notes' and Plan's are listed in Settings ▸ Hotkeys,
+ * with every other key.
  *
  * New Project's dialog, built from its pieces, its shared button and keys among
  * them: a modal `<dialog>` with no heading, Escape closes it natively, and it
@@ -24,7 +23,7 @@
  */
 import { TAB_CYCLE } from "../../../../src/screenplay/element-keys.ts";
 import { chordsOf, commandById, hintsOf, withWorkspaceTabs, type Command } from "./commands.ts";
-import { addedGroups, chordHint, chordMatches, dialogAction, dialogKeys, element } from "../../toolbox/index.ts";
+import { chordMatches, dialogAction, dialogKeys, element } from "../../toolbox/index.ts";
 
 export interface KeyboardShortcutsDialogOptions {
   readonly closed: () => void;
@@ -40,8 +39,7 @@ export interface ShortcutRow {
 }
 
 export interface ShortcutGroup {
-  /** One of the four, or the name of a workspace that added keys of its own. */
-  readonly name: string;
+  readonly name: ShortcutGroupName;
   readonly rows: readonly ShortcutRow[];
 }
 
@@ -60,19 +58,17 @@ function groupOf(command: Command): ShortcutGroupName {
   return "Writing";
 }
 
-/** Every command with a key, grouped, in table order within each group; then each workspace's own keys. */
+/** Every command with a key, grouped, in table order within each group. */
 export function shortcutGroups(): readonly ShortcutGroup[] {
   const names: readonly ShortcutGroupName[] = ["File", "Edit", "View", "Writing"];
   const commands = withWorkspaceTabs();
-  const own = names.map((name) => ({
+  return names.map((name) => ({
     name,
     rows: commands.flatMap((command) => {
       const hints = hintsOf(command);
       return hints.length === 0 || groupOf(command) !== name ? [] : [{ label: command.label, hints }];
     }),
   }));
-  const added = addedGroups().map((group) => ({ name: group.name, rows: group.rows.map((row) => ({ label: row.label, hints: [chordHint(row.chord)] })) }));
-  return [...own.slice(0, 3), ...added, ...own.slice(3)];
 }
 
 /** The element types Tab steps through, by the names the command table gives them. */
@@ -146,8 +142,6 @@ function drawTabOrder(): HTMLElement {
 export function openKeyboardShortcutsDialog(into: HTMLElement, options: KeyboardShortcutsDialogOptions): HTMLDialogElement {
   const groups = shortcutGroups();
   const group = (name: ShortcutGroupName): ShortcutGroup => groups.find((one) => one.name === name)!;
-  // A workspace's own keys go under File, Edit and View, under its name.
-  const added = groups.filter((one) => !(["File", "Edit", "View", "Writing"] as readonly string[]).includes(one.name));
   const column = (children: readonly HTMLElement[]): HTMLElement => element("div", { className: "shortcuts__column" }, children);
 
   // Esc, because it closes from anywhere; the dialog's own key is in the list.
@@ -157,7 +151,7 @@ export function openKeyboardShortcutsDialog(into: HTMLElement, options: Keyboard
   const modal = element("dialog", { className: "new-project-dialog shortcuts", ariaLabel: "Hotkeys" }, [
     element("div", { className: "new-project-dialog__form" }, [
       element("div", { className: "shortcuts__columns" }, [
-        column([...(["File", "Edit", "View"] as const).map((name) => drawGroup(group(name))), ...added.map((one) => drawGroup(one))]),
+        column((["File", "Edit", "View"] as const).map((name) => drawGroup(group(name)))),
         element("div", { className: "shortcuts__divider", role: "separator", ariaOrientation: "vertical" }),
         column([drawGroup(group("Writing"), [drawTabOrder()])]),
       ]),

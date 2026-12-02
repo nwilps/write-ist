@@ -68,11 +68,9 @@ import { askToImportProject, IMPORT_PICKER } from "./screens/import-project.ts";
 import { answerKey, type Gesture, type KeyPress } from "./screens/shortcuts.ts";
 import { message } from "./screens/trouble.ts";
 import { mountShell, type MountedShell } from "./shell/shell.ts";
-import { editorWorkspace } from "./workspaces/editor/editor.ts";
 import { WORKSPACES } from "./workspaces/registry.ts";
 import type { Project } from "../../src/project/bundle.ts";
 import { openLedger } from "../../src/project/ledger.ts";
-import { editorPlacesIn, type Places } from "../../src/project/places.ts";
 import { openWorkspacePlaces, type WorkspacePlaces } from "../../src/project/workspace-places.ts";
 import {
   defaultLedgerDirectory,
@@ -175,12 +173,9 @@ function useSettings(next: Settings): void {
  * and if it never is, every project simply opens at the top.
  */
 let workspacePlaces: WorkspacePlaces | undefined;
-/** The toolbox's earlier `places` call, kept for version 1: the Editor's places in that same store. */
-let places: Places | undefined;
 void defaultLedgerDirectory().then(
   (directory) => {
     workspacePlaces = openWorkspacePlaces(tauriFilesystem, directory);
-    places = editorPlacesIn(workspacePlaces, editorWorkspace.id);
   },
   () => {},
 );
@@ -211,7 +206,6 @@ function draw(): void {
       whenSwitchedAway,
       whenSwitchedBack,
       ledger: () => ledger,
-      places: () => places,
       workspacePlaces: () => workspacePlaces,
       // The same dictionary as the Editor's, for every workspace's toolbox.
       spellEngine: tauriSpellEngine,

@@ -26,7 +26,7 @@
  * that touches the disk arrives as a port, and the commands and their keys
  * arrive as data, so this draws and listens.
  */
-import { ChevronRight, CirclePlus, createElement, RotateCcw, X, type IconNode } from "lucide";
+import { ChevronRight, CirclePlus, createElement, Lock, RotateCcw, X, type IconNode } from "lucide";
 import type { Project } from "../../../src/project/bundle.ts";
 import {
   DEFAULTS_ALL,
@@ -77,15 +77,25 @@ export interface ShortcutCommand {
   readonly label: string;
   /** Its own keys, before the writer changed any. */
   readonly defaults: readonly Chord[];
-  /** Standard keys (Copy, Save, Escape…): shown, and never changed. */
+  /**
+   * One of the application's fixed set (Home, Save, the tabs, the Editor's
+   * typing keys): shown greyed with a lock, and never changed. Every other
+   * key is the writer's to rebind.
+   */
   readonly fixed: boolean;
+  /** The workspace that answers it, so its keys clash only with that one's and the application's. None: everywhere. */
+  readonly scope?: string | undefined;
 }
 
 /** What Hotkeys edits: the commands, and the keys no command may take. */
 export interface SettingsShortcuts {
   readonly commands: readonly ShortcutCommand[];
-  /** Keys that are taken without being a command's here: the menus' Alt+F, the surface's Ctrl+B. */
-  readonly reserved: readonly { readonly label: string; readonly chord: Chord }[];
+  /**
+   * Keys that are taken without being a command's here: the application's
+   * Escape and Alt keys, everywhere; the menus' Alt+F and the surface's
+   * Ctrl+B, in the Editor (`scope`).
+   */
+  readonly reserved: readonly { readonly label: string; readonly chord: Chord; readonly scope?: string | undefined }[];
 }
 
 /** The writer's own words (ADR-0032): the custom dictionary, never the shipped one. */
@@ -542,10 +552,17 @@ export function openSettingsDialog(into: HTMLElement, options: SettingsDialogOpt
   /** The keys a command answers now: the writer's, where they changed them. */
   const keysOf = (command: ShortcutCommand): readonly KeyBinding[] =>
     (command.fixed ? undefined : current.keyBindings[command.id]) ?? command.defaults;
-  /** Who has this key now, if anyone but `except`: a command, or a reserved key. */
+  /**
+   * Whether two keys could be asked for in one place: either is everywhere, or
+   * both are one workspace's. Notes' Spellcheck and the Editor's never are.
+   */
+  const meet = (one: string | undefined, other: string | undefined): boolean => one === undefined || other === undefined || one === other;
+  /** Who has this key now where `except` answers, if anyone but it: a command, or a reserved key. */
   const ownerOf = (chord: Chord, except: ShortcutCommand): string | undefined =>
-    commands.find((command) => command !== except && keysOf(command).some((held) => chordsOverlap(held, chord)))?.label ??
-    options.shortcuts.reserved.find((reserved) => chordsOverlap(reserved.chord, chord))?.label;
+    commands.find(
+      (command) => command !== except && meet(command.scope, except.scope) && keysOf(command).some((held) => chordsOverlap(held, chord)),
+    )?.label ??
+    options.shortcuts.reserved.find((reserved) => meet(reserved.scope, except.scope) && chordsOverlap(reserved.chord, chord))?.label;
   /** Keep a command's keys: dropped from the file when they are its own again. */
   const setKeys = (command: ShortcutCommand, keys: readonly KeyBinding[]): void => {
     const { [command.id]: _old, ...others } = current.keyBindings;
@@ -555,7 +572,8 @@ export function openSettingsDialog(into: HTMLElement, options: SettingsDialogOpt
   /**
    * One command's cell: its name, and at the far right its keys as chips, or
    * `Blank`; then + to add a key, and ↺ to put back its own keys when they
-   * have changed. A fixed command's chips are only words.
+   * have changed. A fixed key's row is listed too — nothing is hidden — greyed,
+   * its chips only words, and a lock where the + would be.
    */
   function keyCell(command: ShortcutCommand): { readonly cell: HTMLLIElement; readonly rows: () => HTMLElement[][] } {
     const chips = element("div", { className: "settings__chips" });
@@ -570,8 +588,10 @@ export function openSettingsDialog(into: HTMLElement, options: SettingsDialogOpt
     /** Draw the chips again, and put focus on the one at `focusAt` (an index in `controls`, or `"add"`). */
     const draw = (focusAt?: number | "add"): void => {
       if (command.fixed) {
+        const lock = element("span", { className: "settings__lock", role: "img", ariaLabel: "Locked" }, [icon(Lock, "settings__icon")]);
         chips.replaceChildren(
           ...command.defaults.map((chord) => element("span", { className: "settings__chip settings__chip--fixed", textContent: chordName(chord) })),
+          lock,
         );
         controls = [];
         return;

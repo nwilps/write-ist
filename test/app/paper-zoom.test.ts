@@ -14,7 +14,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { EditorView } from "prosemirror-view";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { MountedWorkspace, WorkspaceContext } from "../../app/src/shell/workspace.ts";
+import type { MountedWorkspace } from "../../app/src/shell/workspace.ts";
 import {
   paperZoomLevel,
   setPaperZoomLevel,
@@ -30,7 +30,7 @@ import { openProject } from "../../src/project/open.ts";
 import { readFixtureBytes } from "../support/files.ts";
 import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
 import { fakeEngine } from "../support/spell-engine.ts";
-import { forgetfulMemory } from "../support/memory.ts";
+import { mountOnToolbox } from "../support/toolbox.ts";
 
 // The Rust dictionary is not here; the fake stands in for it.
 vi.mock("../../app/src/spell-tauri.ts", () => ({ tauriSpellEngine: fakeEngine() }));
@@ -206,27 +206,11 @@ describe("in the Editor", () => {
       { sourcePath: source, projectsDirectory: join(temporary.path, `write-ist-${Math.random()}`) },
     );
     const project = await openProject(nodeFilesystem, imported.project);
-    const quiet = (): (() => void) => () => {};
-    const context = {
+    const workspace = mountOnToolbox(editorWorkspace, into, {
       project: project.project,
       filesystem: nodeFilesystem,
-      report: () => {},
-      setStatus: (text: string) => statuses.push(text),
-      setGoal: () => {},
-      whenGoalsAsked: quiet,
-      whenDetailsAsked: quiet,
-      setSaved: () => {},
-      setSpellcheck: () => {},
-      whenSwitchedAway: quiet,
-      whenSwitchedBack: quiet,
-      leave: { toProjects: () => {}, toHome: () => {} },
-      ledger: () => undefined,
-      places: () => undefined,
-      memory: forgetfulMemory(),
-      chooseCopyLocation: async () => undefined,
-      choosePdfLocation: async () => undefined,
-    } as unknown as WorkspaceContext;
-    const workspace = editorWorkspace.mount(into, context);
+      pills: { setStatus: (text: string) => void statuses.push(text) },
+    });
     const mounted: MountedWorkspace = {
       ...workspace,
       unmount: () => {

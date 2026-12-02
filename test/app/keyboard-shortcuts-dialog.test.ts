@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHome } from "../../app/src/screens/home.ts";
 import { answerKey } from "../../app/src/screens/shortcuts.ts";
-import type { MountedWorkspace, WorkspaceContext } from "../../app/src/shell/workspace.ts";
+import type { MountedWorkspace } from "../../app/src/shell/workspace.ts";
 import {
   COMMANDS,
   commandById,
@@ -37,7 +37,7 @@ import { NUMBERED_TYPES, TAB_CYCLE } from "../../src/screenplay/element-keys.ts"
 import { readFixtureBytes } from "../support/files.ts";
 import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
 import { fakeEngine } from "../support/spell-engine.ts";
-import { forgetfulMemory } from "../support/memory.ts";
+import { mountOnToolbox } from "../support/toolbox.ts";
 
 // The Rust dictionary is not here; the fake stands in for it.
 vi.mock("../../app/src/spell-tauri.ts", () => ({ tauriSpellEngine: fakeEngine() }));
@@ -161,7 +161,7 @@ describe("the list, generated from the command table", () => {
       "previous-workspace",
       "next-workspace",
     ]);
-    expect(ids("Writing")).toEqual(["search", "previous-scene", "next-scene", ...NUMBERED_TYPES.map((type) => `element-${type}`), "context-menu"]);
+    expect(ids("Writing")).toEqual(["search", "previous-scene", "next-scene", ...NUMBERED_TYPES.map((type) => `element-${type}`), "context-menu", "add-comment"]);
   });
 
   it("lists Zoom In, Zoom Out and Reset Zoom under View, with their keys", () => {
@@ -630,27 +630,7 @@ describe("Ctrl+K in the Editor", () => {
       { sourcePath: source, projectsDirectory: join(temporary.path, "write-ist") },
     );
     const project = await openProject(nodeFilesystem, imported.project);
-    const quiet = (): (() => void) => () => {};
-    const context = {
-      project: project.project,
-      filesystem: nodeFilesystem,
-      report: () => {},
-      setStatus: () => {},
-      setGoal: () => {},
-      whenGoalsAsked: quiet,
-      whenDetailsAsked: quiet,
-      setSaved: () => {},
-      setSpellcheck: () => {},
-      whenSwitchedAway: quiet,
-      whenSwitchedBack: quiet,
-      leave: { toProjects: () => {}, toHome: () => {} },
-      ledger: () => undefined,
-      places: () => undefined,
-      memory: forgetfulMemory(),
-      chooseCopyLocation: async () => undefined,
-      choosePdfLocation: async () => undefined,
-    } as unknown as WorkspaceContext;
-    const mounted = editorWorkspace.mount(into, context);
+    const mounted = mountOnToolbox(editorWorkspace, into, { project: project.project, filesystem: nodeFilesystem });
     await vi.waitFor(() => expect(into.querySelector(".ProseMirror")).not.toBeNull());
     return { into, mounted };
   }
@@ -776,19 +756,22 @@ describe("one page, nothing scrolled, in the app's window", () => {
     expect([appWindow.width, appWindow.height]).toEqual([1100, 820]);
   });
 
-  it("packs to 891 by about 671, inside 1100 by 820, with 40px margins", () => {
+  it("packs to 891 by about 676, inside 1100 by 820, with 40px margins", () => {
     expect(packed().width).toBe(891);
-    expect(packed().height).toBeCloseTo(670.8, 5);
+    expect(packed().height).toBeCloseTo(675.6, 5);
     // It was 579.6, with Writing the taller side by 28.8. Writing has gained the
     // two scene rows and View the five workspace rows, so File, Edit and View
     // are now the taller side, by 43.2, and the dialog is taller by View's five
     // rows less the 28.8 Writing used to lead by: 91.2. Writing has since
     // gained Right-Click Menu (Ctrl + Alt + Enter), a third row, so File, Edit
-    // and View lead by 19.2 and the dialog is the same height as it was.
-    expect(packed().left).toBeGreaterThan(packed().right);
-    expect(packed().left - packed().right).toBeCloseTo(5 * px("--size-row") - 3 * px("--size-row") - 28.8, 5);
-    expect(packed().left - packed().right).toBeCloseTo(19.2, 5);
-    expect(packed().height - 579.6).toBeCloseTo(5 * px("--size-row") - 28.8, 5);
+    // and View led by 19.2. Then Add Comment (Ctrl + M) came into the table
+    // (ADR-0045, amended 2026-12-01), a fourth row under Writing, where it had
+    // been a group of its own under View while the Editor was up: Writing now
+    // leads by 4.8, and the dialog is that much taller.
+    expect(packed().right).toBeGreaterThan(packed().left);
+    expect(packed().right - packed().left).toBeCloseTo(4 * px("--size-row") - 5 * px("--size-row") + 28.8, 5);
+    expect(packed().right - packed().left).toBeCloseTo(4.8, 5);
+    expect(packed().height - 579.6).toBeCloseTo(4 * px("--size-row"), 5);
     // Room to spare all round, so nothing scrolls.
     expect(packed().width + px("--space-loose") * 2).toBeLessThanOrEqual(appWindow.width);
     expect(packed().height + px("--space-loose") * 2).toBeLessThanOrEqual(appWindow.height);

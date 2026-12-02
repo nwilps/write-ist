@@ -20,7 +20,6 @@ import { openContextMenu, placeMenu, type ContextMenu } from "../../app/src/menu
 import { dropMenu, type MenuEntry, type MenuItem } from "../../app/src/menus/drop-menu.ts";
 import { COMMANDS, type Command, type CommandHost, type Misspelling } from "../../app/src/workspaces/editor/commands.ts";
 import { contextMenuItems, MAX_SUGGESTIONS } from "../../app/src/workspaces/editor/context-menu-items.ts";
-import { addHotkey } from "../../app/src/shell/hotkeys.ts";
 import { pasteInto } from "../../src/screenplay/clipboard.ts";
 import { editorStateFor, manuscriptOf } from "../../src/screenplay/editing.ts";
 import { parse } from "../../src/screenplay/parse.ts";
@@ -252,23 +251,17 @@ describe("what the menu holds", () => {
       "Paste[Ctrl + V]",
       "Select All[Ctrl + A]",
       "---",
-      "Add Comment",
+      "Add Comment[Ctrl + M]",
     ]);
   });
 
-  it("offers Add Comment over the line or the selection, with the key the Editor added through its toolbox", async () => {
+  it("offers Add Comment over the line or the selection, with its key from the Editor's command table", async () => {
     const writing = editing(ACTION);
     const at = startOfElement(writing.state(), 1);
-    // The Editor adds Ctrl+M when it is mounted (`editor.ts`); here, by hand.
-    const remove = addHotkey({ id: "editor", name: "Editor" }, { id: "add-comment", label: "Add Comment", chord: { key: "m", mod: true }, act: () => {} });
-    try {
-      const entries = await contextMenuItems(writing.host, at);
-      expect(drawn(entries).slice(4)).toEqual(["---", "Add Comment[Ctrl + M]"]);
-      itemNamed(entries, "Add Comment").act();
-      expect(writing.host.addComment).toHaveBeenCalledOnce();
-    } finally {
-      remove?.();
-    }
+    const entries = await contextMenuItems(writing.host, at);
+    expect(drawn(entries).slice(4)).toEqual(["---", "Add Comment[Ctrl + M]"]);
+    itemNamed(entries, "Add Comment").act();
+    expect(writing.host.addComment).toHaveBeenCalledOnce();
   });
 
   it("offers Cut and Copy once something is selected", async () => {
@@ -291,13 +284,13 @@ describe("what the menu holds", () => {
   it("adds Dual Dialogue where two speeches can pair, greyed where they could not do it", async () => {
     const writing = editing(TWO);
     const entries = await contextMenuItems(writing.host, startOfElement(writing.state(), 4));
-    expect(drawn(entries).slice(4)).toEqual(["---", "Add Comment", "---", "Make Dual Dialogue", "~Make Normal Dialogue", "~Swap Speakers"]);
+    expect(drawn(entries).slice(4)).toEqual(["---", "Add Comment[Ctrl + M]", "---", "Make Dual Dialogue", "~Make Normal Dialogue", "~Swap Speakers"]);
   });
 
   it("offers Make Normal and Swap on a pair, and not Make Dual", async () => {
     const writing = editing(PAIR);
     const entries = await contextMenuItems(writing.host, startOfElement(writing.state(), 4));
-    expect(drawn(entries).slice(4)).toEqual(["---", "Add Comment", "---", "~Make Dual Dialogue", "Make Normal Dialogue", "Swap Speakers"]);
+    expect(drawn(entries).slice(4)).toEqual(["---", "Add Comment[Ctrl + M]", "---", "~Make Dual Dialogue", "Make Normal Dialogue", "Swap Speakers"]);
   });
 
   it("leaves Dual Dialogue out where no speech is", async () => {
@@ -319,7 +312,7 @@ describe("what the menu holds", () => {
     const writing = editing(BROKEN);
     const onBreak = startOfElement(writing.state(), 2) + 2;
     // A break's `===` is syntax, not words: there is nothing on it to comment on.
-    expect(drawn(await contextMenuItems(writing.host, onBreak)).slice(4)).toEqual(["---", "~Add Comment", "---", "Remove Page Break"]);
+    expect(drawn(await contextMenuItems(writing.host, onBreak)).slice(4)).toEqual(["---", "~Add Comment[Ctrl + M]", "---", "Remove Page Break"]);
     for (const element of [0, 1, 3]) {
       const labels = drawn(await contextMenuItems(writing.host, startOfElement(writing.state(), element) + 1)).join();
       expect(labels, `element ${element}`).not.toContain("Page Break");

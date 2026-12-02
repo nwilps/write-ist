@@ -27,7 +27,6 @@ import { createElement, Save, SaveCheck, SpellCheck, type IconNode } from "lucid
 import type { Project } from "../../../src/project/bundle.ts";
 import type { Filesystem } from "../../../src/project/filesystem.ts";
 import type { Ledger } from "../../../src/project/ledger.ts";
-import type { Places } from "../../../src/project/places.ts";
 import type { ProjectDetails } from "../../../src/project/details.ts";
 import type { WorkspacePlaces } from "../../../src/project/workspace-places.ts";
 import type { PlainSpellEngine } from "../../../src/spelling/plain.ts";
@@ -37,10 +36,9 @@ import { LEAVE, type Gesture } from "../screens/shortcuts.ts";
 import { trouble as troublePanel } from "../screens/trouble.ts";
 import type { ProjectDetailsRoute } from "../screens/project-dialogs.ts";
 import { offerWorkspaces } from "./hotkeys.ts";
-import { buildToolbox, type ProjectShared } from "./toolbox.ts";
+import { buildToolbox, type ProjectShared, type ShellCalls } from "./toolbox.ts";
 import type {
   DetailsRequest,
-  EarlierCalls,
   MountedWorkspace,
   SaveState,
   SettingsRequest,
@@ -81,9 +79,7 @@ export interface ShellScreen {
    * is. The shell does not record a day and does not know what is being counted.
    */
   readonly ledger: () => Ledger | undefined;
-  /** Where the writer was in each project. Handed straight on, like the ledger. */
-  readonly places: () => Places | undefined;
-  /** Where the writer was in each workspace of each project. Handed straight on, like the ledger. */
+  /** Where the writer was in each workspace of each project: the one place store, which `memory` scopes to each. */
   readonly workspacePlaces?: () => WorkspacePlaces | undefined;
   /** Where a copy should go, asked of the writer. Handed straight to the workspace. */
   readonly chooseCopyLocation: (suggestedName: string) => Promise<string | undefined>;
@@ -100,9 +96,6 @@ export interface ShellScreen {
   /** The writer changed Settings. Answers how to stop listening. */
   readonly whenSettingsChanged?: (act: () => void) => () => void;
 }
-
-/** What the shell makes for a workspace before its toolbox is built round it. */
-type ToolboxEarlier = EarlierCalls & Pick<Toolbox, "project" | "report" | "leave" | "ledger" | "chooseCopyLocation" | "choosePdfLocation">;
 
 /** A shell that has been drawn, and what the window answers to while it is up. */
 export interface MountedShell {
@@ -144,7 +137,7 @@ interface Hosted {
   /** The element it was drawn into, its own; hidden while another workspace is on screen. */
   readonly host: HTMLElement;
   mounted: MountedWorkspace | undefined;
-  /** Puts its toolbox away (its hotkeys) when it comes down. */
+  /** Puts its toolbox away (what it shares) when it comes down. */
   dispose: () => void;
   readonly pills: Pills;
   readonly goalsAsked: Set<() => void>;
@@ -251,60 +244,66 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
         return relocate === undefined ? inner : (move) => relocate(() => inner(move));
       }, carryOut);
 
-  /** What every workspace was given before the toolbox, and the toolbox is built round (`EarlierCalls`). */
-  const earlierFor = (record: Hosted): ToolboxEarlier => ({
+  /** What the shell hands over for each workspace, unscoped, that its toolbox is built from (`ShellCalls`). */
+  const shellCallsFor = (record: Hosted): ShellCalls => ({
     get project() {
       return project;
     },
     filesystem: screen.filesystem,
     report: (wrong) => void record.host.append(troublePanel(wrong)),
-    setStatus: (text) => {
-      record.pills.status = text;
-      if (onScreen(record)) drawPills(record);
+    pills: {
+      setStatus: (text) => {
+        record.pills.status = text;
+        if (onScreen(record)) drawPills(record);
+      },
+      setGoal: (pill) => {
+        record.pills.goal = pill;
+        if (onScreen(record)) drawPills(record);
+      },
+      whenGoalsAsked: (act) => {
+        record.goalsAsked.add(act);
+        return () => void record.goalsAsked.delete(act);
+      },
+      setSaved: (state) => {
+        record.pills.saved = state;
+        if (onScreen(record)) saved.set(state);
+      },
+      setSpellcheck: (on) => {
+        record.pills.spellcheck = on;
+        if (onScreen(record)) spelling.hidden = !on;
+      },
+      setBesideBar: (pill) => {
+        record.pills.beside = pill;
+        if (onScreen(record)) bar.setBeside(pill);
+      },
     },
-    setGoal: (pill) => {
-      record.pills.goal = pill;
-      if (onScreen(record)) drawPills(record);
+    details: {
+      whenAsked: (act) => {
+        record.detailsAsked.add(act);
+        return () => void record.detailsAsked.delete(act);
+      },
+      whenChanged: (act) => {
+        record.detailsChanged.add(act);
+        return () => void record.detailsChanged.delete(act);
+      },
+      edit: (request: DetailsRequest) =>
+        screen.askToEditDetails({
+          ...request,
+          carryOut: carryOutAround(record, request.carryOut),
+          renamed: (now) => {
+            project = now;
+            projectName.textContent = now.marker.name;
+          },
+          detailsChanged: (details) => {
+            bar.show(details.workspaces);
+            for (const each of hosted.values()) each.detailsChanged.forEach((act) => act(details));
+          },
+        }),
     },
-    whenGoalsAsked: (act) => {
-      record.goalsAsked.add(act);
-      return () => void record.goalsAsked.delete(act);
-    },
-    whenDetailsAsked: (act) => {
-      record.detailsAsked.add(act);
-      return () => void record.detailsAsked.delete(act);
-    },
-    whenDetailsChanged: (act) => {
-      record.detailsChanged.add(act);
-      return () => void record.detailsChanged.delete(act);
-    },
-    editProjectDetails: (request: DetailsRequest) =>
-      screen.askToEditDetails({
-        ...request,
-        carryOut: carryOutAround(record, request.carryOut),
-        renamed: (now) => {
-          project = now;
-          projectName.textContent = now.marker.name;
-        },
-        detailsChanged: (details) => {
-          bar.show(details.workspaces);
-          for (const each of hosted.values()) each.detailsChanged.forEach((act) => act(details));
-        },
-      }),
     openSettings: screen.openSettings,
-    setSaved: (state) => {
-      record.pills.saved = state;
-      if (onScreen(record)) saved.set(state);
-    },
-    setSpellcheck: (on) => {
-      record.pills.spellcheck = on;
-      if (onScreen(record)) spelling.hidden = !on;
-    },
-    whenSwitchedAway: screen.whenSwitchedAway,
-    whenSwitchedBack: screen.whenSwitchedBack,
+    window: { whenSwitchedAway: screen.whenSwitchedAway, whenSwitchedBack: screen.whenSwitchedBack },
     leave: { toProjects: screen.onClose, toHome: screen.onHome },
     ledger: screen.ledger,
-    places: screen.places,
     workspacePlaces: screen.workspacePlaces ?? (() => undefined),
     chooseCopyLocation: screen.chooseCopyLocation,
     choosePdfLocation: screen.choosePdfLocation,
@@ -318,14 +317,9 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
     const built = buildToolbox({
       manifest: record.manifest,
       host: record.host,
-      earlier: earlierFor(record),
-      onScreen: () => onScreen(record),
+      shell: shellCallsFor(record),
       spellEngine: screen.spellEngine,
       shared,
-      setBesideBar: (pill) => {
-        record.pills.beside = pill;
-        if (onScreen(record)) bar.setBeside(pill);
-      },
       appSettings: screen.workspaceSettings ?? (() => undefined),
       whenAppSettingsChanged: screen.whenSettingsChanged ?? (() => () => {}),
     });
