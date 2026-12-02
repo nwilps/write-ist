@@ -329,7 +329,10 @@ Writing.
 - **The application, the Editor and each workspace only declare commands**: a name, its own keys,
   and whose they are (`scope`, the workspace's id; none for the application's).
 - **Surfaces will declare theirs through the surface contract** (ADR-0046, PR 3). Not built: today
-  the screenplay's keys are rows in the Editor's command table and its typing keys.
+  the screenplay's keys are rows in the Editor's command table and its typing keys. *(Built the same
+  day: a surface's keys are a level of their own in the registry — `declareSurfaceHotkeys`, the
+  manifest's `surfaceHotkeys`, listed in Settings ▸ Hotkeys under the surface's name. Both are
+  additions, so `TOOLBOX_VERSION` stays 2. ADR-0046, amended 2026-12-01.)*
 
 **Who wins:**
 

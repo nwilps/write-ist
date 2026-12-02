@@ -19,6 +19,11 @@ rather than added through `hotkeys.add`. PR 3 is not started.
 **The earlier calls retired, 2026-12-01:** `TOOLBOX_VERSION` is 2 (ADR-0045, amended the same day,
 which also writes down one rule for keys, and that surfaces declare theirs in PR 3).
 
+**PR 3 built, 2026-12-01:** the surface contract is written (`src/surface.ts`, `SURFACE_VERSION` 1),
+screenplay fills it, and the Editor's folder and the manuscript session import no `src/screenplay`.
+The amendment at the end says what was built, and records Noah's decision that a surface's keys are
+a level of their own in the key registry.
+
 ## In one minute
 
 - **Today** the Editor is the only workspace that still goes around the toolbox (ADR-0045), and it
@@ -453,3 +458,63 @@ six answers:
 - **Search commands are planned, after PR 3.** For example, `pg: 23` goes to a page; `ac: text`
   searches action lines only. Search stays the Editor's; the surface supplies element kinds and their prefixes,
   the Editor supplies pages. Not built, and not part of PR 2 or PR 3.
+
+## Amended 2026-12-01: PR 3 built, and a surface's keys are a level of their own (Noah, YUG-16)
+
+PR 3 followed the six steps above. What was built, and the one decision Noah added for it:
+
+**A surface declares its own keys, at a level of their own (Noah, 2026-12-01).** The sorting table
+had dual dialogue, element types and page breaks become "rows the surface adds" to the Editor's
+command table. For their **keys**, Noah decided otherwise: the surface declares them to the
+application's one registry of keys (ADR-0045, amended 2026-12-01) as a distinct **surface** level,
+not as rows inside the Editor's own key table.
+
+- **How.** The surface's commands (`Surface.commands`: Ctrl+1…7, Make Dual Dialogue, Make Normal
+  Dialogue, Swap Speakers, Remove Page Break) carry their own keys. `declareSurfaceHotkeys` (in the
+  toolbox's public module, an addition) makes a key table of those with keys, and the Editor's
+  manifest lists it as `surfaceHotkeys` (an addition to `WorkspaceManifest`), so Settings lists
+  them from Home, before any project is open, as it lists every declared key.
+- **What the writer sees.** Settings ▸ Hotkeys lists them after the Editor's own keys, under a small
+  heading with the surface's name — **Screenplay** — every one the writer's to rebind, as every
+  declared key is. The application's fixed set stays listed, greyed and locked. There is still no
+  per-command rebindable flag, and no toast: a clash is said in a line under the command. This
+  heading is the only change on screen in PR 3.
+- **Kept as they were.** Their ids are the ones they always had (`element-action`), so a key a
+  writer rebound before is still theirs. They answer only while the Editor is on screen, so they
+  clash only with the Editor's keys and the application's. The Editor still answers them, draws
+  their hints in the side panel and View ▸ Hotkeys, and offers dual dialogue and Remove Page Break
+  on the right-click menu, exactly where it did: the command table the Editor runs is its own rows
+  with the surface's added (`tableFor`), only the keys' keeping and listing moved.
+- **Not moved.** Enter, Tab and Shift+Tab, Backspace, Delete and the marks' keys stay the Editor's
+  typing keys, in the application's fixed set (ADR-0045): moving them would change that set, which
+  is a decision of its own.
+
+**What else was built, step by step:**
+
+1. `src/surface.ts`: the `Surface` type, grouped in step 3's order, and `SURFACE_VERSION`, 1.
+   `src/screenplay/surface.ts` fills every part from functions that already existed;
+   `app/src/surfaces/screenplay/` adds the title page's hook. `test/app/surface-contract.test.ts`
+   checks every part is filled.
+2. `app/src/surfaces/index.ts`: the short list (`SURFACES`) and `surfaceFor(format)`, outside the
+   shell. The Editor's folder may read it, and nothing else of the application's but the toolbox
+   (`test/app/toolbox.test.ts`).
+3. The Editor's imports moved onto the surface, group by group. The names' menu items are made from
+   the surface's kinds; the Scenes panel's title and what starts a range are the surface's; the
+   title page's two menu items are offered where the surface has a title page.
+4. The manuscript session takes the surface as a port, and is generic in the surface's types, so
+   what it hands back is the surface's own.
+5. The title page dialogs moved to `app/src/surfaces/screenplay/`, held to the toolbox's public
+   module like a workspace. Dual dialogue and Remove Page Break moved with step 3, as commands.
+6. `test/app/surface-contract.test.ts` fails if the Editor's folder or the session imports
+   `src/screenplay`, a type included, and is first shown files it must object to.
+
+**General pieces that were under `src/screenplay/`.** Undo grouping and off-paper undo are General
+in the sorting table; they moved to `src/editing/`, and `src/screenplay/` re-exports them where they
+were.
+
+**Gaps, said plainly.** The project layer under the session — `openProject`, the save routine, the
+ledger and the export formats' writing — still reads and writes Fountain directly, typed on the
+screenplay's document; the session's `HostedTypes` names that. A second surface would need that
+layer to take the surface's `read` and `write` too. The Editor's and the session's words to the
+writer still say "screenplay" ("Reading your screenplay…"), and Export As's two bold switches are
+the screenplay's. Each is unchanged on screen, which this PR promised.
