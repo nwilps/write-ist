@@ -17,9 +17,12 @@
  *   lists is held in the lists and nowhere else, and written to the names file
  *   whole or not at all (ADR-0022, ADR-0025).
  *
- * What is *not* here is the window. The Editor workspace gives this the ports
- * it needs — somewhere to say things, how to draw a seam, the spelling engine —
- * and draws what comes back. `test/editor/keystroke-budget.test.ts` drives the
+ * What is *not* here is the window, nor any surface's format. The Editor
+ * workspace gives this the ports it needs — the surface the project runs on
+ * (ADR-0046), somewhere to say things, how to draw a seam, the spelling
+ * engine — and draws what comes back. Everything about the format — the
+ * editing state, the layout and its seams, the counts, the name lists'
+ * reader — is asked of the surface; this file imports none. `test/editor/keystroke-budget.test.ts` drives the
  * same interface, so the budget is measured on the code that runs.
  *
  * ## Why the state is held here and the view is told about it
@@ -39,27 +42,12 @@ import type { Weekday } from "../goals/day.ts";
 import type { Instant } from "../instant.ts";
 import { DEFAULT_PREFERENCES } from "../preferences.ts";
 import { message } from "../message.ts";
-import { countsText, wordsIn } from "../screenplay/counts.ts";
-import type { ScreenplayDocument } from "../screenplay/document.ts";
-import { editorStateFor, manuscriptOf } from "../screenplay/editing.ts";
-import { layout, type Layout } from "../screenplay/layout.ts";
-import { nameOf, type NameKind, type NameLists } from "../screenplay/names.ts";
-import { namesOf, syncNames } from "../screenplay/names-sync.ts";
-import { OffPaperHistory } from "../screenplay/off-paper-undo.ts";
-import { pageAtElement } from "../screenplay/paginate.ts";
-import { manuscriptElementAt } from "../screenplay/numbering.ts";
-import { elementUnder } from "../screenplay/place.ts";
-import { paperDecorations, type SheetBreak } from "../screenplay/sheets.ts";
-import { Spellcheck, type SpellIssue } from "../screenplay/spellcheck.ts";
-import type { SpellEngine } from "../screenplay/spelling.ts";
-import type { AutocompleteOptions, Drawing } from "../screenplay/autocomplete.ts";
-import type { Formatting } from "../screenplay/formatting.ts";
+import { OffPaperHistory } from "../editing/off-paper-undo.ts";
 import { autosave, type Clock } from "./autosave.ts";
 import type { Project } from "./bundle.ts";
 import type { Filesystem } from "./filesystem.ts";
 import type { Ledger } from "./ledger.ts";
 import {
-  NOTHING_BY_HAND,
   readNamesFile,
   writeNamesFile,
   type ListsByHand,
@@ -67,7 +55,7 @@ import {
 import { openProject, type OpenedProject } from "./open.ts";
 import type { formattingOf } from "./details.ts";
 import type { NamedThings } from "../names/named-things.ts";
-import type { PaperLayout, Surface, SurfaceSpellcheck } from "../surface.ts";
+import type { OfferDrawer, OfferDrawing, PaperLayout, Seam, SpellEngine, SpellIssue, Surface, SurfaceSpellcheck } from "../surface.ts";
 import { autosaved } from "./safe-save.ts";
 import { editingSession } from "./save.ts";
 
@@ -105,7 +93,9 @@ export interface SessionNamesFile {
 }
 
 /** What a session needs of the world. The Editor hands it what its toolbox gives: `files.disk`, the pills, `report`, the ledger. */
-export interface SessionPorts {
+export interface SessionPorts<T extends HostedTypes = HostedTypes> {
+  /** The surface the project runs on (ADR-0046): its format's every detail. */
+  readonly surface: Surface<T>;
   readonly filesystem: Filesystem;
   /** The project as it was opened; `moveProject` is how it changes after that. */
   readonly project: Project;
@@ -127,13 +117,13 @@ export interface SessionPorts {
   /** Our own dictionary (ADR-0032). */
   readonly spellEngine: SpellEngine;
   /** The DOM of one seam between sheets; the session has none. */
-  readonly drawSeam: (seam: SheetBreak) => HTMLElement;
+  readonly drawSeam: (seam: Seam) => HTMLElement;
   /** The DOM of an autocomplete offer. */
-  readonly drawOffer: (drawing: Drawing) => HTMLElement;
-  /** Lines a drawn offer up on the paper (`AutocompleteOptions.place`); a test may leave it out. */
-  readonly placeOffer?: AutocompleteOptions["place"];
+  readonly drawOffer: (drawing: OfferDrawing) => HTMLElement;
+  /** Lines a drawn offer up on the paper (`OfferDrawer.place`); a test may leave it out. */
+  readonly placeOffer?: OfferDrawer["place"];
   /** The project's own formatting (`details.md`), which the sheets are laid out with. Default: as until now. */
-  readonly formatting?: Formatting;
+  readonly formatting?: T["formatting"];
   /**
    * Another application changed the manuscript and nothing was typed here, so
    * `state` is a fresh one. The view must be given it; `spellingWasOn` says
@@ -156,7 +146,7 @@ export interface SessionPorts {
 /** A line the caret is in: where it begins, and the name it gave when the caret arrived. */
 interface Visit {
   readonly at: number;
-  readonly was: ReturnType<typeof nameOf>;
+  readonly was: { readonly kind: string; readonly name: string } | undefined;
 }
 
 /** What opening a project's manuscript found. */
@@ -208,18 +198,18 @@ export async function readManuscript(
   return { opened, namesByHand, goals };
 }
 
-export interface ManuscriptSession {
+export interface ManuscriptSession<T extends HostedTypes = HostedTypes> {
   /** The editing state. Replaced on every transaction; the view is told, never the holder. */
   readonly state: EditorState;
   /** Where each sheet ends, and the pairs of dual dialogue (never in the document). */
   readonly seams: DecorationSet;
-  readonly layout: Layout;
-  /** The character and location lists, with what the writer added and removed by hand. */
-  readonly names: NameLists;
+  readonly layout: T["layout"];
+  /** The surface's name lists (character and location), with what the writer added and removed by hand. */
+  readonly names: T["names"];
   /** Underlining misspelt words. The session builds it; the view is turned on by the Editor. */
-  readonly spellcheck: Spellcheck;
+  readonly spellcheck: T["spellcheck"];
   /** The manuscript as the writer has it now, from the model. */
-  readonly manuscript: () => ScreenplayDocument;
+  readonly manuscript: () => T["manuscript"];
   /** Apply what the writer did. Everything that follows from it happens before this returns. */
   readonly apply: (transaction: Transaction) => void;
   readonly unsaved: () => boolean;
@@ -297,14 +287,21 @@ export interface ManuscriptSession {
   readonly redo: Command;
 }
 
-export function manuscriptSession(ports: SessionPorts, read: ManuscriptRead): ManuscriptSession {
+export function manuscriptSession<T extends HostedTypes>(ports: SessionPorts<T>, read: ManuscriptRead): ManuscriptSession<T> {
   const { opened } = read;
+  const { surface } = ports;
+  // The same surface, read as one whose kinds are the names file's: what the
+  // writer did by hand is written to `names.txt` and read back from it. `T`
+  // extends `HostedTypes`, so this is the one surface; TypeScript cannot see
+  // that through a type parameter, hence the cast.
+  const hosted = surface as unknown as HostedSurface;
+  const { editing, paper, counts } = surface;
   let state: EditorState;
-  let laid: Layout;
+  let laid: T["layout"];
   let seams: DecorationSet;
-  let names: NameLists;
+  let names: T["names"];
 
-  const spellcheck = new Spellcheck({ engine: ports.spellEngine, pause: DEFAULT_PREFERENCES.spellcheckPauseMs });
+  const spellcheck = surface.spellcheck({ engine: ports.spellEngine, pause: DEFAULT_PREFERENCES.spellcheckPauseMs });
   // The name lists are replaced when a manuscript is reloaded, hence a getter.
   const autocomplete = { names: () => names, draw: ports.drawOffer, place: ports.placeOffer };
   // Add to Dictionary's undo steps, which sit among the text's (`off-paper-undo.ts`).
@@ -312,16 +309,12 @@ export function manuscriptSession(ports: SessionPorts, read: ManuscriptRead): Ma
   const undo = { undo: offPaper.undo, redo: offPaper.redo };
 
   /** What the writer did by hand, as the lists hold it: the only copy there is. */
-  const byHandOf = (lists: NameLists): ListsByHand => ({
-    character: lists.added("character"),
-    location: lists.added("location"),
-    removed: { character: lists.removed("character"), location: lists.removed("location") },
-  });
+  const byHandOf = (lists: T["names"]): ListsByHand => hosted.names.byHandOf(lists);
 
-  /** Where the line holding `position` begins, and the name it gives now, if any. */
+  /** Where the line holding `position` begins, and the name it gives now, if any: the surface's reader. */
   const lineAt = (position: number): Visit | undefined => {
-    const under = elementUnder(state.doc, position);
-    return under === undefined ? undefined : { at: position - under.offset - 1, was: nameOf(under) };
+    const line = surface.names.lineAt(state.doc, position);
+    return line === undefined ? undefined : { at: line.start, was: line.named };
   };
 
   // The line the caret is in, and the name it gave when the caret arrived.
@@ -371,19 +364,16 @@ export function manuscriptSession(ports: SessionPorts, read: ManuscriptRead): Ma
    * the cost of the edit (#49, step 8).
    */
   const settle = (basis: { readonly replaced: ListsByHand } | { readonly editedFrom: EditorNode }): void => {
-    const document = manuscriptOf(state.doc);
+    const document = editing.manuscriptOf(state.doc);
     if ("replaced" in basis) {
-      names = namesOf(state.doc, {
-        added: basis.replaced,
-        ...(basis.replaced.removed === undefined ? {} : { removed: basis.replaced.removed }),
-      });
-      laid = layout(document, undefined, undefined, ports.formatting);
+      names = surface.names.listsOf(state.doc, basis.replaced);
+      laid = paper.layout(document, undefined, undefined, ports.formatting);
     } else {
-      syncNames(names, basis.editedFrom, state.doc);
-      laid = layout(document, laid, manuscriptElementAt(state.doc, state.selection.head), ports.formatting);
+      surface.names.sync(names, basis.editedFrom, state.doc);
+      laid = paper.layout(document, laid, paper.elementAt(state.doc, state.selection.head), ports.formatting);
     }
     // Decorations, so they are never part of the document and never reach the file.
-    seams = paperDecorations(state.doc, laid, ports.drawSeam);
+    seams = paper.seams(state.doc, laid, ports.drawSeam);
   };
 
   // The words in the manuscript now, held so a keystroke counts them once. The
@@ -392,19 +382,19 @@ export function manuscriptSession(ports: SessionPorts, read: ManuscriptRead): Ma
   let words = 0;
 
   const showCounts = (): void => {
-    const current = pageAtElement(laid.pagination, manuscriptElementAt(state.doc, state.selection.head));
-    ports.setStatus(countsText(current, laid.totalPages, words));
+    const current = counts.pageAt(laid, paper.elementAt(state.doc, state.selection.head));
+    ports.setStatus(counts.text(current, laid.totalPages, words));
   };
 
-  state = editorStateFor(opened.document, { autocomplete, spellcheck, undo });
-  words = wordsIn(state.doc);
-  settle({ replaced: read.namesByHand ?? NOTHING_BY_HAND });
+  state = editing.stateFor(opened.document, { autocomplete, spellcheck, undo });
+  words = counts.words(state.doc);
+  settle({ replaced: read.namesByHand ?? hosted.names.nothingByHand });
   visit = lineAt(state.selection.head);
 
   const tracker = new GoalsTracker(read.goals ?? NO_GOALS, ports.instant === undefined ? {} : { instant: ports.instant });
   const showGoal = (): void => ports.setGoal(tracker.view(words).pill);
 
-  const session = editingSession(ports.filesystem, opened, () => manuscriptOf(state.doc), {
+  const session = editingSession(ports.filesystem, opened, () => editing.manuscriptOf(state.doc), {
     // Changed elsewhere, and nothing typed here: the other version is the
     // screenplay now. A fresh state, so undo cannot walk back into the
     // version that was replaced.
@@ -413,10 +403,10 @@ export function manuscriptSession(ports: SessionPorts, read: ManuscriptRead): Ma
       // A removed name typed in the line the caret is in is back first; the
       // rest stay removed, whatever the other version uses.
       leaveInPlace();
-      state = editorStateFor(imported.document, { autocomplete, spellcheck, undo });
+      state = editing.stateFor(imported.document, { autocomplete, spellcheck, undo });
       offPaper.clear();
       // Someone else's words are not the writer's: counting starts from them.
-      words = wordsIn(state.doc);
+      words = counts.words(state.doc);
       settle({ replaced: byHandOf(names) });
       visit = lineAt(state.selection.head);
       showCounts();
@@ -513,7 +503,7 @@ export function manuscriptSession(ports: SessionPorts, read: ManuscriptRead): Ma
       try {
         await ledger.recordDay(
           { id: session.project.marker.projectId, name: session.project.marker.name },
-          manuscriptOf(state.doc),
+          editing.manuscriptOf(state.doc),
         );
       } catch (error) {
         if (!quiet) {
@@ -557,12 +547,12 @@ export function manuscriptSession(ports: SessionPorts, read: ManuscriptRead): Ma
     );
   };
   const addName = (kind: string, name: string): boolean => {
-    if (read.namesByHand === undefined || !names.add(kind as NameKind, name)) return false;
+    if (read.namesByHand === undefined || !names.add(kind, name)) return false;
     writeNames();
     return true;
   };
   const removeName = (kind: string, name: string): boolean => {
-    if (read.namesByHand === undefined || !names.remove(kind as NameKind, name)) return false;
+    if (read.namesByHand === undefined || !names.remove(kind, name)) return false;
     writeNames();
     return true;
   };
@@ -595,7 +585,7 @@ export function manuscriptSession(ports: SessionPorts, read: ManuscriptRead): Ma
       return names;
     },
     spellcheck,
-    manuscript: () => manuscriptOf(state.doc),
+    manuscript: () => editing.manuscriptOf(state.doc),
     apply: (transaction) => {
       // A locked draft is read, never changed: whatever asked to change it —
       // a key, a paste, a command, a card — changes nothing.
@@ -608,7 +598,7 @@ export function manuscriptSession(ports: SessionPorts, read: ManuscriptRead): Ma
         saving.changed();
         settle({ editedFrom: before });
         const wordsBefore = words;
-        words = wordsIn(state.doc);
+        words = counts.words(state.doc);
         if (words !== wordsBefore) {
           tracker.wordsChanged(words - wordsBefore);
           savingGoals.typed();
@@ -648,7 +638,7 @@ export function manuscriptSession(ports: SessionPorts, read: ManuscriptRead): Ma
     leave,
     moveProject: (move) => inFolderTurn(() => session.relocate(move)),
     settled: () => Promise.all([writingNames, spelling]).then(() => {}),
-    nameList: (kind) => names.list(kind as NameKind),
+    nameList: (kind) => names.list(kind),
     addName: (kind, name) => !readOnly && addName(kind, name),
     removeName: (kind, name) => !readOnly && removeName(kind, name),
     addToDictionary: async (view, issue) => {

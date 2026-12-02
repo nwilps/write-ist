@@ -684,6 +684,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
 
     const writing = manuscriptSession(
       {
+        surface,
         filesystem: disk,
         project: toolbox.project,
         report: toolbox.report,

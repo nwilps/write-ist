@@ -50,6 +50,7 @@ import { describe, expect, it } from "vitest";
 import { exportScreenplay, importScreenplay } from "../../src/screenplay/import.ts";
 import type { Filesystem } from "../../src/project/filesystem.ts";
 import { manuscriptSession } from "../../src/project/manuscript-session.ts";
+import { screenplaySurface } from "../../src/screenplay/surface.ts";
 import { FORMAT_VERSION } from "../../src/project/marker.ts";
 import { NOTHING_BY_HAND } from "../../src/project/names-file.ts";
 import type { ScreenplayDocument } from "../../src/screenplay/document.ts";
@@ -109,6 +110,7 @@ function budget(document: ScreenplayDocument, bytes: number): number {
   // by the view, outside the budget (ADR-0024), so what is drawn is stubbed.
   const session = manuscriptSession(
     {
+      surface: screenplaySurface,
       filesystem: nothing,
       project,
       report: () => {},
