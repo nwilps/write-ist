@@ -65,7 +65,8 @@ import { suppressNativeMenus } from "./menus/native-menu.ts";
 import { tauriDictionary, tauriSpellEngine } from "./spell-tauri.ts";
 import { GLOBAL_KEYS, HOTKEYS_KEY, listedHotkeys, offerWorkspaces, reservedKeys, useKeyBindings } from "./shell/hotkeys.ts";
 import { toggleHotkeysDialog } from "./screens/hotkeys-dialog.ts";
-import { askToImportProject, IMPORT_PICKER } from "./screens/import-project.ts";
+import { askToImportProject, importPicker } from "./screens/import-project.ts";
+import { FIRST_SURFACE, surfaceFor } from "./surfaces/index.ts";
 import { answerKey, isCapturedKey, type Gesture, type KeyPress } from "./screens/shortcuts.ts";
 import { message } from "./screens/trouble.ts";
 import { mountShell, type MountedShell } from "./shell/shell.ts";
@@ -217,12 +218,11 @@ function draw(): void {
       },
       // The dialog's answer is the only place a copy may be written outside the
       // home folder: the plugin widens the file scope to that one path.
-      chooseCopyLocation: async (suggestedName) =>
-        (await chooseSavePath({
-          title: "Save a copy as Fountain",
-          defaultPath: suggestedName,
-          filters: [{ name: "Fountain screenplay", extensions: ["fountain"] }],
-        })) ?? undefined,
+      // Save a Copy's file is the project's surface's (`SurfaceProject.copyFiles`, the toolbox survey, 1i).
+      chooseCopyLocation: async (suggestedName) => {
+        const { title, name, extension } = surfaceFor(projectOnScreen().marker.format).project.copyFiles;
+        return (await chooseSavePath({ title, defaultPath: suggestedName, filters: [{ name, extensions: [extension] }] })) ?? undefined;
+      },
       choosePdfLocation: async (suggestedName) =>
         (await chooseSavePath({
           title: "Export as PDF",
@@ -462,7 +462,8 @@ function askForNewProject(): void {
       try {
         // The type's New Project Defaults, read now: this project starts with them and keeps them.
         const project = await createProject(
-          { filesystem: tauriFilesystem, newProjectId },
+          // The new manuscript is the type's surface's (the toolbox survey, 1i).
+          { filesystem: tauriFilesystem, surface: surfaceFor(request.type), newProjectId },
           await defaultProjectsDirectory(),
           request,
           settings.projectDefaults[request.type],
@@ -630,10 +631,12 @@ function openSettings(over: HTMLElement = document.body, closed: () => void = ()
 function askToImport(): void {
   askToImportProject({
     filesystem: tauriFilesystem,
+    // What Import takes and how it reads it: the surface's (the toolbox survey, 1i). Every format is the screenplay's today.
+    surface: FIRST_SURFACE,
     newProjectId,
     projectsDirectory: defaultProjectsDirectory,
     chooseSource: async () => {
-      const chosen = await chooseFile(IMPORT_PICKER);
+      const chosen = await chooseFile(importPicker(FIRST_SURFACE));
       return typeof chosen === "string" ? chosen : undefined;
     },
     isImporting: () => importing,

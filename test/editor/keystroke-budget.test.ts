@@ -128,7 +128,7 @@ function budget(document: ScreenplayDocument, bytes: number): number {
       // `setTimeout`, and what is being measured is Write-ist's own work.
       autosaveClock: { wait: () => 0, cancel: () => {} },
     },
-    { opened: { project: project, document, manuscript: new Uint8Array() }, namesByHand: NOTHING_BY_HAND, goals: undefined },
+    { opened: { project: project, document, format: screenplaySurface, manuscript: new Uint8Array() }, namesByHand: NOTHING_BY_HAND, goals: undefined },
   );
 
   // Where the caret is: the middle of the manuscript, so the mapping has the

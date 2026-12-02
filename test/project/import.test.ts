@@ -16,6 +16,7 @@ import { FORMAT_VERSION, parseMarker, type ProjectFormat } from "../../src/proje
 import { readFixtureBytes } from "../support/files.ts";
 import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
 import { CORPUS_PATH, describeCorpus, readCorpusBytes } from "../support/corpus.ts";
+import { screenplaySurface } from "../../src/screenplay/surface.ts";
 
 let temporary: { path: string; remove: () => void };
 /** Stands in for `~/Documents/write-ist/` (ADR-0016). */
@@ -57,7 +58,7 @@ const ANOTHER_PROJECT_ID = "9c5b94b1-35ad-49bb-b118-8e8fc24abf80";
 
 async function importFrom(sourcePath: string, newProjectId = idsInOrder(A_PROJECT_ID)) {
   return importProject(
-    { filesystem: nodeFilesystem, newProjectId },
+    { filesystem: nodeFilesystem, surface: screenplaySurface, newProjectId },
     { sourcePath, projectsDirectory: projects },
   );
 }
@@ -160,7 +161,7 @@ describe("the name a project gets", () => {
 describe("a name the writer typed", () => {
   const importNamed = (name: string, source = fixtureSource("Big-Fish.fountain")) =>
     importProject(
-      { filesystem: nodeFilesystem, newProjectId: idsInOrder(A_PROJECT_ID) },
+      { filesystem: nodeFilesystem, surface: screenplaySurface, newProjectId: idsInOrder(A_PROJECT_ID) },
       { sourcePath: source, projectsDirectory: projects, name },
     );
 
@@ -197,7 +198,7 @@ describe("the type a project gets", () => {
   const script = () => sourceFile("Pilot.fountain", new TextEncoder().encode("INT. ROOM - DAY\n"));
   const importAs = (format: ProjectFormat) =>
     importProject(
-      { filesystem: nodeFilesystem, newProjectId: idsInOrder(A_PROJECT_ID) },
+      { filesystem: nodeFilesystem, surface: screenplaySurface, newProjectId: idsInOrder(A_PROJECT_ID) },
       { sourcePath: script(), projectsDirectory: projects, format },
     );
 

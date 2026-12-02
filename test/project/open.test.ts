@@ -19,6 +19,7 @@ import { openProject } from "../../src/project/open.ts";
 import { exportScreenplay } from "../../src/screenplay/import.ts";
 import { readFixtureBytes } from "../support/files.ts";
 import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
+import { screenplaySurface } from "../../src/screenplay/surface.ts";
 
 let temporary: { path: string; remove: () => void };
 let projects: string;
@@ -35,7 +36,7 @@ async function imported(fixture: string) {
   const sourcePath = join(temporary.path, fixture);
   writeFileSync(sourcePath, readFixtureBytes(fixture));
   return importProject(
-    { filesystem: nodeFilesystem, newProjectId: () => "6ba7b810-9dad-11d1-80b4-00c04fd430c8" },
+    { filesystem: nodeFilesystem, surface: screenplaySurface, newProjectId: () => "6ba7b810-9dad-11d1-80b4-00c04fd430c8" },
     { sourcePath, projectsDirectory: projects },
   );
 }
@@ -44,7 +45,7 @@ describe("opening a project reads its manuscript", () => {
   it("parses the elements the bundle holds", async () => {
     const { project } = await imported("Brick-&-Steel.fountain");
 
-    const opened = await openProject(nodeFilesystem, project);
+    const opened = await openProject(nodeFilesystem, project, screenplaySurface);
 
     expect(opened.project).toEqual(project);
     expect(opened.document.elements.length).toBeGreaterThan(0);
@@ -65,7 +66,7 @@ describe("opening a project reads its manuscript", () => {
     // reopening a project is not "exactly as I left it" (#37, story 13).
     const { project } = await imported("Big-Fish-augmented.fountain");
 
-    const opened = await openProject(nodeFilesystem, project);
+    const opened = await openProject(nodeFilesystem, project, screenplaySurface);
     const manuscript = readFileSync(join(project.path, MANUSCRIPT_FILE));
 
     expect(exportScreenplay(opened.document)).toEqual(new Uint8Array(manuscript));
@@ -85,7 +86,7 @@ describe("opening a project reads its manuscript", () => {
     const path = join(project.path, MANUSCRIPT_FILE);
     const before = new Uint8Array(readFileSync(path));
 
-    await openProject(nodeFilesystem, project);
+    await openProject(nodeFilesystem, project, screenplaySurface);
 
     expect(new Uint8Array(readFileSync(path))).toEqual(before);
   });
@@ -101,7 +102,7 @@ describe("opening a project reads its manuscript", () => {
     const edited = ".INT. KITCHEN - DAY\n\nShe waits.   \nHe does not come.";
     writeFileSync(path, edited);
 
-    const opened = await openProject(nodeFilesystem, project);
+    const opened = await openProject(nodeFilesystem, project, screenplaySurface);
 
     expect(opened.document.elements.map((element) => element.text)).toEqual([
       "INT. KITCHEN - DAY",
@@ -118,7 +119,7 @@ describe("opening a project reads its manuscript", () => {
     const { project } = await imported("Brick-&-Steel.fountain");
 
     await expect(
-      openProject(nodeFilesystem, { ...project, path: join(projects, "not-a-bundle") }),
+      openProject(nodeFilesystem, { ...project, path: join(projects, "not-a-bundle") }, screenplaySurface),
     ).rejects.toThrow();
   });
 });

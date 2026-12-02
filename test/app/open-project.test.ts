@@ -17,6 +17,7 @@ import { createProject } from "../../src/project/create.ts";
 import { listProjects, type ProjectsListing } from "../../src/project/projects.ts";
 import type { Project } from "../../src/project/bundle.ts";
 import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
+import { screenplaySurface } from "../../src/screenplay/surface.ts";
 
 // jsdom has no modal dialog.
 beforeAll(() => {
@@ -213,7 +214,7 @@ describe("Open Project, the list", () => {
       const folder = join(temporary.path, "write-ist");
       let minted = 0;
       for (const title of ["Kitchen Draft", "Big Fish", "The Long Winter"]) {
-        await createProject({ filesystem: nodeFilesystem, newProjectId: () => `id-${++minted}` }, folder, {
+        await createProject({ filesystem: nodeFilesystem, surface: screenplaySurface, newProjectId: () => `id-${++minted}` }, folder, {
           title,
           type: "Feature",
         });

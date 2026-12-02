@@ -34,7 +34,7 @@ async function aProject(title: string): Promise<Project> {
   const source = join(temporary.path, `${title}.fountain`);
   writeFileSync(source, SCRIPT);
   const imported = await importProject(
-    { filesystem: nodeFilesystem, newProjectId: () => `id-${title}` },
+    { filesystem: nodeFilesystem, surface: screenplaySurface, newProjectId: () => `id-${title}` },
     { sourcePath: source, projectsDirectory: projects },
   );
   return imported.project;
@@ -63,7 +63,7 @@ async function open(project: Project, filesystem: Filesystem = nodeFilesystem) {
     reloaded: () => {},
     autosaveClock: quiet,
   };
-  const read = await readManuscript(filesystem, project, ports.report);
+  const read = await readManuscript(filesystem, project, screenplaySurface, ports.report);
   return { session: manuscriptSession(ports, read), reports, recorded };
 }
 

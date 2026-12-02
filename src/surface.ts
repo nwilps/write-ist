@@ -240,6 +240,41 @@ export interface TitlePageHook {
   ) => void;
 }
 
+/** What was put right as a file was brought in (ADR-0020): each normalisation and how often, never a zero. */
+export interface BroughtInReport {
+  readonly applied: readonly { readonly kind: string; readonly count: number }[];
+}
+
+/**
+ * **The project's files, as the surface reads and writes them** (the toolbox
+ * survey, 1i): the parts the project layer asks for. Added 2026-12-02; the
+ * contract's version stays 1, as an addition.
+ */
+export interface SurfaceProject<Manuscript> {
+  /**
+   * A manuscript Write-ist wrote, read **exactly as it is** — nothing put
+   * right — as a project is opened (`openProject`). Rejects nothing: a file
+   * that will not read was refused before this, by the disk.
+   */
+  open(bytes: Uint8Array): Manuscript;
+  /**
+   * Bytes from outside — a file imported, or the manuscript changed by
+   * another program and loaded in place of the one on screen — with the
+   * surface's normalisations applied, and what they were (ADR-0020).
+   */
+  bringIn(bytes: Uint8Array): { readonly manuscript: Manuscript; readonly report: BroughtInReport };
+  /** A new project's manuscript, titled as the writer typed it (one line), as bytes to write. */
+  blank(title: string): Uint8Array;
+  /** The title a manuscript gives itself, to name an imported project by, if it has one. */
+  titleOf(manuscript: Manuscript): string | undefined;
+  /** What the ledger records of a day (ADR-0017): the manuscript's words and pages, as they were always counted. */
+  ledgerCounts(manuscript: Manuscript): { readonly words: number; readonly pages: number };
+  /** The files Import takes, as its file chooser lists them. */
+  readonly importFiles: { readonly name: string; readonly extensions: readonly string[] };
+  /** Save a Copy's file, as its save dialog offers it: its title, the kind of file, and its extension. */
+  readonly copyFiles: { readonly title: string; readonly name: string; readonly extension: string };
+}
+
 /**
  * **A surface**: a plain object the Editor is handed, holding every part
  * below. `Types` names what its parts pass between each other.
@@ -261,6 +296,17 @@ export interface Surface<Types extends SurfaceTypes = SurfaceTypes> {
   read(bytes: Uint8Array): Types["manuscript"];
   /** A manuscript to bytes, as the save routine writes it: the file's every byte. */
   write(manuscript: Types["manuscript"]): Uint8Array;
+
+  // --- The project's files (added 2026-12-02, the toolbox survey, 1i) --------
+  /**
+   * What the project layer asks of the surface — opening, saving, the ledger,
+   * New Project, Import and Save a Copy — so none of it reads a format
+   * itself. **The safe save does not move**: writing whole or not at all,
+   * the comparison with the disk and the copy kept beside a manuscript changed
+   * elsewhere stay the application's (`safe-save.ts`, ADR-0008, ADR-0028,
+   * ADR-0031). Only which bytes mean what is asked here.
+   */
+  readonly project: SurfaceProject<Types["manuscript"]>;
 
   // --- Elements and keys ----------------------------------------------------
   readonly editing: {

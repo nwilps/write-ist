@@ -47,13 +47,14 @@ import { importProject } from "../../src/project/import.ts";
 import { exportScreenplay, importScreenplay } from "../../src/screenplay/import.ts";
 import { readFixtureBytes } from "../support/files.ts";
 import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
+import { screenplaySurface } from "../../src/screenplay/surface.ts";
 
 let temporary: { path: string; remove: () => void };
 let project: Project;
 
 beforeEach(async () => {
   temporary = temporaryDirectory();
-  project = await createProject({ filesystem: nodeFilesystem, newProjectId: () => "id-drafts" }, join(temporary.path, "write-ist"), {
+  project = await createProject({ filesystem: nodeFilesystem, surface: screenplaySurface, newProjectId: () => "id-drafts" }, join(temporary.path, "write-ist"), {
     title: "Night Ferry",
     type: "Feature",
   });
@@ -256,7 +257,7 @@ describe("a project made before drafts", () => {
     const source = join(temporary.path, "Brick-&-Steel.fountain");
     writeFileSync(source, readFixtureBytes("Brick-&-Steel.fountain"));
     const imported = await importProject(
-      { filesystem: nodeFilesystem, newProjectId: () => "id-brick" },
+      { filesystem: nodeFilesystem, surface: screenplaySurface, newProjectId: () => "id-brick" },
       { sourcePath: source, projectsDirectory: join(temporary.path, "write-ist") },
     );
     const before = readdirSync(imported.project.path).sort();

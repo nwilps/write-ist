@@ -7,6 +7,7 @@
  * the state, the seams, the counts and what is said out. Real files in a
  * temporary folder, a driven autosave clock, a fake spelling engine.
  */
+import type { ScreenplayDocument } from "../../src/screenplay/document.ts";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -24,6 +25,8 @@ import { screenplaySurface } from "../../src/screenplay/surface.ts";
 import { openProject, type OpenedProject } from "../../src/project/open.ts";
 import { serialise } from "../../src/screenplay/serialise.ts";
 import { manuscriptOf } from "../../src/screenplay/editing.ts";
+import { pageCount } from "../../src/screenplay/paginate.ts";
+import { wordCount } from "../../src/screenplay/project-files.ts";
 import { layout } from "../../src/screenplay/layout.ts";
 import { paperDecorations } from "../../src/screenplay/sheets.ts";
 import { TextSelection, type Transaction } from "prosemirror-state";
@@ -41,14 +44,14 @@ beforeEach(() => {
 });
 afterEach(() => temporary.remove());
 
-async function aProject(fixture = "Brick-&-Steel.fountain"): Promise<OpenedProject> {
+async function aProject(fixture = "Brick-&-Steel.fountain"): Promise<OpenedProject<ScreenplayDocument>> {
   const source = join(temporary.path, fixture);
   writeFileSync(source, readFixtureBytes(fixture));
   const imported = await importProject(
-    { filesystem: nodeFilesystem, newProjectId: () => "3f2a1c44-0000-4000-8000-0123456789ab" },
+    { filesystem: nodeFilesystem, surface: screenplaySurface, newProjectId: () => "3f2a1c44-0000-4000-8000-0123456789ab" },
     { sourcePath: source, projectsDirectory: join(temporary.path, "write-ist") },
   );
-  return openProject(nodeFilesystem, imported.project);
+  return openProject(nodeFilesystem, imported.project, screenplaySurface);
 }
 
 /** What the window would have been told, in order. */
@@ -63,7 +66,7 @@ interface Heard {
 }
 
 function ports(
-  opened: OpenedProject,
+  opened: OpenedProject<ScreenplayDocument>,
   overrides: Partial<SessionPorts> = {},
 ): { ports: SessionPorts; heard: Heard } {
   const heard: Heard = {
@@ -115,11 +118,11 @@ function ports(
 async function aSession(
   overrides: Partial<SessionPorts> = {},
   fixture?: string,
-): Promise<{ session: ManuscriptSession; heard: Heard; opened: OpenedProject }> {
+): Promise<{ session: ManuscriptSession; heard: Heard; opened: OpenedProject<ScreenplayDocument> }> {
   const opened = await aProject(fixture);
   const made = ports(opened, overrides);
   // Read through the real disk: a filesystem made to fail is for what comes after.
-  const read = await readManuscript(nodeFilesystem, made.ports.project, made.ports.report);
+  const read = await readManuscript(nodeFilesystem, made.ports.project, screenplaySurface, made.ports.report);
   return { session: manuscriptSession(made.ports, read), heard: made.heard, opened };
 }
 
@@ -187,7 +190,7 @@ function failing(fails: { write?: boolean; read?: boolean }): Filesystem {
 }
 
 /** Something else rewrites the manuscript with a different one. */
-function otherwiseWritten(opened: OpenedProject, fixture: string): void {
+function otherwiseWritten(opened: OpenedProject<ScreenplayDocument>, fixture: string): void {
   writeFileSync(join(opened.project.path, MANUSCRIPT_FILE), readFixtureBytes(fixture));
 }
 
@@ -268,16 +271,16 @@ describe("saving, and failing to", () => {
 });
 
 /** A ledger that remembers what it was asked. */
-function aLedger(fail?: Error): { ledger: Ledger; days: { id: string; name: string; elements: number }[] } {
-  const days: { id: string; name: string; elements: number }[] = [];
+function aLedger(fail?: Error): { ledger: Ledger; days: { id: string; name: string; words: number; pages: number }[] } {
+  const days: { id: string; name: string; words: number; pages: number }[] = [];
   return {
     days,
     ledger: {
       recordOpened: () => Promise.resolve(),
       recordClosed: () => Promise.resolve(),
-      recordDay: (project, document) => {
+      recordDay: (project, { words, pages }) => {
         if (fail) return Promise.reject(fail);
-        days.push({ id: project.id, name: project.name, elements: document.elements.length });
+        days.push({ id: project.id, name: project.name, words, pages });
         return Promise.resolve();
       },
     },
@@ -292,9 +295,13 @@ describe("leaving", () => {
     expect(await session.leave()).toBe(true);
     expect(readFileSync(join(opened.project.path, MANUSCRIPT_FILE), "utf8")).toContain("LAST");
     expect(days).toEqual([
-      { id: opened.project.marker.projectId, name: opened.project.marker.name, elements: expect.any(Number) },
+      { id: opened.project.marker.projectId, name: opened.project.marker.name, words: expect.any(Number), pages: expect.any(Number) },
     ]);
-    expect(days[0]!.elements).toBe(manuscriptOf(session.state.doc).elements.length);
+    // Counted by the surface, from the words just saved: the typed word is in it.
+    const saved = manuscriptOf(session.state.doc);
+    expect(days[0]!.words).toBe(wordCount(saved));
+    expect(days[0]!.pages).toBe(pageCount(saved));
+    expect(days[0]!.words).toBeGreaterThan(0);
     expect(heard.stopped).toBe(2);
     expect(heard.reports).toEqual([]);
   });
@@ -372,7 +379,7 @@ describe("adding and removing a name by hand", () => {
     const opened = await aProject();
     writeFileSync(join(opened.project.path, NAMES_FILE), "characters\n  KNOWN PERSON\n");
     const made = ports(opened);
-    const read = await readManuscript(made.ports.filesystem, made.ports.project, made.ports.report);
+    const read = await readManuscript(made.ports.filesystem, made.ports.project, screenplaySurface, made.ports.report);
     const session = manuscriptSession(made.ports, read);
     expect(session.names.isListed("character", "known person")).toBe(true);
   });
@@ -381,7 +388,7 @@ describe("adding and removing a name by hand", () => {
     const opened = await aProject();
     writeFileSync(join(opened.project.path, NAMES_FILE), new Uint8Array([0xff, 0xfe, 0xfd]));
     const made = ports(opened);
-    const read = await readManuscript(made.ports.filesystem, made.ports.project, made.ports.report);
+    const read = await readManuscript(made.ports.filesystem, made.ports.project, screenplaySurface, made.ports.report);
     expect(made.heard.reports).toHaveLength(1);
     expect(made.heard.reports[0]).toContain("will not change them");
     const session = manuscriptSession(made.ports, read);
@@ -422,14 +429,14 @@ async function aSampleSession(names?: Uint8Array) {
   const source = join(temporary.path, "Sample.fountain");
   writeFileSync(source, SAMPLE);
   const imported = await importProject(
-    { filesystem: nodeFilesystem, newProjectId: () => "3f2a1c44-0000-4000-8000-0123456789ac" },
+    { filesystem: nodeFilesystem, surface: screenplaySurface, newProjectId: () => "3f2a1c44-0000-4000-8000-0123456789ac" },
     { sourcePath: source, projectsDirectory: join(temporary.path, "write-ist") },
   );
-  const opened = await openProject(nodeFilesystem, imported.project);
+  const opened = await openProject(nodeFilesystem, imported.project, screenplaySurface);
   if (names !== undefined) writeFileSync(join(opened.project.path, NAMES_FILE), names);
   const engine = fakeEngine();
   const made = ports(opened, { spellEngine: engine });
-  const read = await readManuscript(nodeFilesystem, made.ports.project, made.ports.report);
+  const read = await readManuscript(nodeFilesystem, made.ports.project, screenplaySurface, made.ports.report);
   const session = manuscriptSession(made.ports, read);
   return { session, engine, opened, heard: made.heard };
 }

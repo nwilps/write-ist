@@ -52,7 +52,8 @@ import {
   writeNamesFile,
   type ListsByHand,
 } from "./names-file.ts";
-import { openProject, type OpenedProject } from "./open.ts";
+import { openProject, type ManuscriptFormat, type OpenedProject } from "./open.ts";
+import type { ExportWrite } from "./export-formats.ts";
 import type { formattingOf } from "./details.ts";
 import type { NamedThings } from "../names/named-things.ts";
 import type { OfferDrawer, OfferDrawing, PaperLayout, Seam, SpellEngine, SpellIssue, Surface, SurfaceSpellcheck } from "../surface.ts";
@@ -66,7 +67,13 @@ import { editingSession } from "./save.ts";
  * the names file keep them.
  */
 export interface HostedTypes {
-  readonly manuscript: OpenedProject["document"];
+  /**
+   * The manuscript, as the surface reads and writes it. The project layer
+   * no longer names its type (opening, saving and the ledger ask the surface,
+   * the toolbox survey, 1i); what still does is the export formats the surface
+   * supplies (`ExportWrite`), so the session's surfaces share their model.
+   */
+  readonly manuscript: ExportWrite["document"];
   readonly formatting: ReturnType<typeof formattingOf>;
   readonly layout: PaperLayout;
   readonly names: NamedThings<string>;
@@ -151,7 +158,7 @@ interface Visit {
 
 /** What opening a project's manuscript found. */
 export interface ManuscriptRead {
-  readonly opened: OpenedProject;
+  readonly opened: OpenedProject<HostedTypes["manuscript"]>;
   /**
    * What the writer added to and removed from the name lists by hand, or
    * `undefined` when the names file could not be read — then the lists are
@@ -171,11 +178,12 @@ export interface ManuscriptRead {
 export async function readManuscript(
   filesystem: Filesystem,
   project: Project,
+  format: ManuscriptFormat<HostedTypes["manuscript"]>,
   report: (trouble: string) => void,
   file?: string,
   namesFile?: Pick<SessionNamesFile, "read">,
 ): Promise<ManuscriptRead> {
-  const opened = await openProject(filesystem, project, file);
+  const opened = await openProject(filesystem, project, format, file);
   let namesByHand: ListsByHand | undefined;
   try {
     namesByHand = await (namesFile === undefined ? readNamesFile(filesystem, project) : namesFile.read());
@@ -503,7 +511,8 @@ export function manuscriptSession<T extends HostedTypes>(ports: SessionPorts<T>,
       try {
         await ledger.recordDay(
           { id: session.project.marker.projectId, name: session.project.marker.name },
-          editing.manuscriptOf(state.doc),
+          // Counted by the surface, as the ledger always counted them (`SurfaceProject.ledgerCounts`).
+          hosted.project.ledgerCounts(editing.manuscriptOf(state.doc)),
         );
       } catch (error) {
         if (!quiet) {

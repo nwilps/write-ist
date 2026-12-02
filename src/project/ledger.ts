@@ -20,13 +20,13 @@
  *
  * The name is last so a name that contains tabs (vanishingly rare) only
  * affects itself. Words skip omitted elements; comments never enter element
- * text. Pages come from `pageCount` (ADR-0024).
+ * text. Pages come from `pageCount` (ADR-0024). Both are counted by the
+ * manuscript's surface (`SurfaceProject.ledgerCounts`, the toolbox survey,
+ * 1i), so the ledger reads no format of its own.
  */
 import type { Instant } from "../instant.ts";
 import { systemInstant } from "../instant.ts";
-import type { ScreenplayDocument } from "../screenplay/document.ts";
 import { writingDayOf } from "../goals/day.ts";
-import { pageCount } from "../screenplay/paginate.ts";
 import type { Filesystem } from "./filesystem.ts";
 import { join } from "./filesystem.ts";
 
@@ -37,6 +37,12 @@ export const LEDGER_FILE = "ledger.txt";
 const LOCAL_DAYS_MARKER = "days\tlocal";
 
 /** Enough of a project to date a day line. */
+/** What a day records of the manuscript: its words and its pages. */
+export interface DayCounts {
+  readonly words: number;
+  readonly pages: number;
+}
+
 export interface LedgerProject {
   readonly id: string;
   readonly name: string;
@@ -54,7 +60,11 @@ export interface Ledger {
    * then. A later chart that wants "words written that day" subtracts the
    * previous day line for the same project.
    */
-  recordDay(project: LedgerProject, document: ScreenplayDocument): Promise<void>;
+  /**
+   * A day's words and pages, as the manuscript's surface counts them
+   * (`SurfaceProject.ledgerCounts`): the ledger reads no format itself.
+   */
+  recordDay(project: LedgerProject, counts: DayCounts): Promise<void>;
 }
 
 /**
@@ -98,11 +108,9 @@ export function openLedger(
     async recordClosed(): Promise<void> {
       await append(`closed\t${instant.now().toISOString()}`);
     },
-    async recordDay(project, document): Promise<void> {
+    async recordDay(project, { words, pages }): Promise<void> {
       const when = instant.now();
       const day = writingDayOf(when);
-      const words = wordCount(document);
-      const pages = pageCount(document);
       const name = project.name.replace(/\t/g, " ");
       const record = `day\t${day}\t${project.id}\t${words}\t${pages}\t${name}`;
       // One write, so a crash cannot leave the marker without its day line.
@@ -113,21 +121,4 @@ export function openLedger(
       );
     },
   };
-}
-
-/**
- * Words in the manuscript: element text, skipping cut material.
- *
- * Comments are not in element text (ADR-0018), so they never reach the count.
- * Title-page fields are not elements either.
- */
-export function wordCount(document: ScreenplayDocument): number {
-  let total = 0;
-  for (const element of document.elements) {
-    if (element.omitted === true) continue;
-    const text = element.text.trim();
-    if (text === "") continue;
-    total += text.split(/\s+/).length;
-  }
-  return total;
 }

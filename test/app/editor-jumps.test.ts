@@ -30,6 +30,7 @@ import { readFixtureBytes } from "../support/files.ts";
 import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
 import { fakeEngine } from "../support/spell-engine.ts";
 import { forgetfulPlaces } from "../support/memory.ts";
+import { screenplaySurface } from "../../src/screenplay/surface.ts";
 
 const paper = vi.hoisted(() => ({ view: undefined as unknown }));
 vi.mock("prosemirror-view", async (actual) => {
@@ -73,7 +74,7 @@ beforeEach(async () => {
   writeFileSync(source, readFixtureBytes("Brick-&-Steel.fountain"));
   project = (
     await importProject(
-      { filesystem: nodeFilesystem, newProjectId: () => "5b1e0c2a-0000-4000-8000-0123456789ab" },
+      { filesystem: nodeFilesystem, surface: screenplaySurface, newProjectId: () => "5b1e0c2a-0000-4000-8000-0123456789ab" },
       { sourcePath: source, projectsDirectory: join(temporary.path, "write-ist") },
     )
   ).project;

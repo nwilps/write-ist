@@ -30,6 +30,7 @@ import { parse } from "../../src/screenplay/parse.ts";
 import { PLAIN_EMPHASIS, pdfPagesOf, printedPageCount, type PdfEmphasis } from "../../src/screenplay/pdf-pages.ts";
 import { DEFAULT_PROJECT_DEFAULTS, DEFAULT_SETTINGS, type ProjectDefaults } from "../../src/settings/settings.ts";
 import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
+import { screenplaySurface } from "../../src/screenplay/surface.ts";
 
 let temporary: { path: string; remove: () => void };
 let projects: string;
@@ -41,7 +42,7 @@ afterEach(() => temporary.remove());
 
 let minted = 0;
 const make = (title: string, defaults?: ProjectDefaults) =>
-  createProject({ filesystem: nodeFilesystem, newProjectId: () => `id-${++minted}` }, projects, { title, type: "Feature" }, defaults);
+  createProject({ filesystem: nodeFilesystem, surface: screenplaySurface, newProjectId: () => `id-${++minted}` }, projects, { title, type: "Feature" }, defaults);
 
 const CHOSEN: ProjectDefaults = {
   shown: true,
@@ -96,7 +97,7 @@ describe("New Project, given the type's defaults", () => {
       written.push(path.split(/[\\/]/).at(-1)!);
       return nodeFilesystem.writeFile(path, bytes);
     } };
-    await createProject({ filesystem: watching, newProjectId: () => "id-x" }, projects, { title: "Order", type: "Feature" }, CHOSEN);
+    await createProject({ filesystem: watching, surface: screenplaySurface, newProjectId: () => "id-x" }, projects, { title: "Order", type: "Feature" }, CHOSEN);
     expect(written).toEqual([MANUSCRIPT_FILE, DETAILS_FILE, GOALS_FILE, MARKER_FILE]);
   });
 

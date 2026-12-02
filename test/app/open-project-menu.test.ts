@@ -19,6 +19,7 @@ import { deleteProject, graveyardIn } from "../../src/project/delete.ts";
 import { listProjects, type ProjectsListing } from "../../src/project/projects.ts";
 import type { Project } from "../../src/project/bundle.ts";
 import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
+import { screenplaySurface } from "../../src/screenplay/surface.ts";
 
 // jsdom has no modal dialog.
 beforeAll(() => {
@@ -262,7 +263,7 @@ describe("the menu, end to end, on real projects in a temporary folder", () => {
       const folder = join(temporary.path, "write-ist");
       let minted = 0;
       for (const title of ["Paper Boats", "Quiet Road", "Untitled Short"]) {
-        await createProject({ filesystem: nodeFilesystem, newProjectId: () => `id-${++minted}` }, folder, {
+        await createProject({ filesystem: nodeFilesystem, surface: screenplaySurface, newProjectId: () => `id-${++minted}` }, folder, {
           title,
           type: "Feature",
         });

@@ -15,6 +15,7 @@ import { parseDetails, readDetails, saveProjectDetails, serialiseDetails } from 
 import { DEFAULT_SETTINGS, settingsFrom, settingsText } from "../../src/settings/settings.ts";
 import { settingValue, workspaceSettingValuesOf, type WorkspaceSetting } from "../../src/settings/workspace-settings.ts";
 import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
+import { screenplaySurface } from "../../src/screenplay/surface.ts";
 
 const WRAP: WorkspaceSetting = { id: "wrap", label: "Wrap Lines", place: "project", default: true };
 
@@ -51,7 +52,7 @@ describe("in details.md", () => {
     let project: Project;
     beforeEach(async () => {
       temporary = temporaryDirectory();
-      project = await createProject({ filesystem: nodeFilesystem, newProjectId: () => "id-brick" }, join(temporary.path, "write-ist"), {
+      project = await createProject({ filesystem: nodeFilesystem, surface: screenplaySurface, newProjectId: () => "id-brick" }, join(temporary.path, "write-ist"), {
         title: "Brick & Steel",
         type: "Feature",
       });

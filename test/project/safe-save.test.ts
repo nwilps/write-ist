@@ -14,12 +14,13 @@ import type { Project } from "../../src/project/bundle.ts";
 import { createProject } from "../../src/project/create.ts";
 import { autosaved, safeSave, type SavedFile } from "../../src/project/safe-save.ts";
 import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
+import { screenplaySurface } from "../../src/screenplay/surface.ts";
 
 let temporary: { path: string; remove: () => void };
 let project: Project;
 beforeEach(async () => {
   temporary = temporaryDirectory();
-  project = await createProject({ filesystem: nodeFilesystem, newProjectId: () => "id-safe-save" }, join(temporary.path, "write-ist"), {
+  project = await createProject({ filesystem: nodeFilesystem, surface: screenplaySurface, newProjectId: () => "id-safe-save" }, join(temporary.path, "write-ist"), {
     title: "Night Ferry",
     type: "Feature",
   });

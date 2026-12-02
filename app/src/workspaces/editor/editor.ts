@@ -632,7 +632,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     let place: SurfaceCaretPlace | undefined;
     try {
       [read, details, place] = await Promise.all([
-        readManuscript(disk, toolbox.project, toolbox.report, file, namesFile),
+        readManuscript(disk, toolbox.project, surface, toolbox.report, file, namesFile),
         // The project's own formatting (`details.md`); never throws.
         toolbox.details.read(),
         // Where the caret was left in this draft; nothing when it never was. Never throws.

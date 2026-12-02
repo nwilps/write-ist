@@ -24,6 +24,7 @@ import { listProjects } from "../../src/project/projects.ts";
 import { readFixtureBytes } from "../support/files.ts";
 import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
 import { fakeEngine } from "../support/spell-engine.ts";
+import { screenplaySurface } from "../../src/screenplay/surface.ts";
 
 // The paper's view, which the Editor keeps to itself, so a test can type on it.
 const paper = vi.hoisted(() => ({ view: undefined as unknown }));
@@ -68,11 +69,11 @@ beforeEach(async () => {
   const source = join(temporary.path, "Brick-&-Steel.fountain");
   writeFileSync(source, readFixtureBytes("Brick-&-Steel.fountain"));
   const imported = await importProject(
-    { filesystem: nodeFilesystem, newProjectId: () => "3f2a1c44-0000-4000-8000-0123456789ab" },
+    { filesystem: nodeFilesystem, surface: screenplaySurface, newProjectId: () => "3f2a1c44-0000-4000-8000-0123456789ab" },
     { sourcePath: source, projectsDirectory: projects },
   );
   opened = imported.project;
-  await createProject({ filesystem: nodeFilesystem, newProjectId: () => "id-quiet" }, projects, {
+  await createProject({ filesystem: nodeFilesystem, surface: screenplaySurface, newProjectId: () => "id-quiet" }, projects, {
     title: "Quiet Road",
     type: "Feature",
   });

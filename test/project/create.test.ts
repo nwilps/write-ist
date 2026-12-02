@@ -17,6 +17,7 @@ import type { Filesystem } from "../../src/project/filesystem.ts";
 import { startOfElement } from "../support/editor-positions.ts";
 import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
 import { unwatched } from "../support/unwatched.ts";
+import { screenplaySurface } from "../../src/screenplay/surface.ts";
 
 let temporary: { path: string; remove: () => void };
 let projects: string;
@@ -29,7 +30,7 @@ afterEach(() => temporary.remove());
 
 let minted = 0;
 const make = (title = "Big Fish", filesystem: Filesystem = nodeFilesystem) =>
-  createProject({ filesystem, newProjectId: () => `id-${++minted}` }, projects, {
+  createProject({ filesystem, surface: screenplaySurface, newProjectId: () => `id-${++minted}` }, projects, {
     title,
     type: "Feature",
   });
@@ -72,7 +73,7 @@ describe("createProject", () => {
   it("refuses an empty title and a type it cannot make, writing nothing", async () => {
     await expect(make("   ")).rejects.toBeInstanceOf(CannotCreate);
     await expect(
-      createProject({ filesystem: nodeFilesystem, newProjectId: () => "x" }, projects, {
+      createProject({ filesystem: nodeFilesystem, surface: screenplaySurface, newProjectId: () => "x" }, projects, {
         title: "Dune",
         type: "Novel" as never,
       }),
@@ -84,7 +85,7 @@ describe("createProject", () => {
     "makes a %s as a screenplay that says so in project.md, and opens it",
     async (type) => {
       const project = await createProject(
-        { filesystem: nodeFilesystem, newProjectId: () => "id-format" },
+        { filesystem: nodeFilesystem, surface: screenplaySurface, newProjectId: () => "id-format" },
         projects,
         { title: "Big Fish", type },
       );
@@ -96,7 +97,7 @@ describe("createProject", () => {
       const listing = await listProjects(nodeFilesystem, projects);
       expect(listing.projects.map((p) => p.marker.format)).toEqual([type]);
       expect(listing.unreadable).toEqual([]);
-      const opened = await openProject(nodeFilesystem, project);
+      const opened = await openProject(nodeFilesystem, project, screenplaySurface);
       expect(opened.document.titlePage.map((f) => f.key)).toEqual(["Title"]);
     },
   );
@@ -112,7 +113,7 @@ describe("createProject", () => {
 
   it.each(COMING_FORMATS)("refuses a %s by name, writing nothing, and it is no format", async (type) => {
     await expect(
-      createProject({ filesystem: nodeFilesystem, newProjectId: () => "x" }, projects, {
+      createProject({ filesystem: nodeFilesystem, surface: screenplaySurface, newProjectId: () => "x" }, projects, {
         title: "Dune",
         type: type as never,
       }),
@@ -141,7 +142,7 @@ describe("createProject", () => {
     expect(listing.projects).toEqual([created]);
     expect(listing.unreadable).toEqual([]);
 
-    const opened = await openProject(nodeFilesystem, created);
+    const opened = await openProject(nodeFilesystem, created, screenplaySurface);
     expect(opened.document.titlePage.map((f) => f.key)).toEqual(["Title"]);
 
     // The real editor state, as the window builds it: there must be a line to
@@ -158,7 +159,7 @@ describe("createProject", () => {
     expect(bytes).toContain("Title: Big Fish");
     expect(bytes).toContain("INT. KITCHEN - DAY");
 
-    const reopened = await openProject(nodeFilesystem, created);
+    const reopened = await openProject(nodeFilesystem, created, screenplaySurface);
     expect(reopened.document.elements.map((e) => [e.type, e.text])).toEqual([
       ["scene-heading", "INT. KITCHEN - DAY"],
     ]);
@@ -166,7 +167,7 @@ describe("createProject", () => {
 
   it("saving a project nothing was typed into leaves its file byte for byte alone", async () => {
     const created = await make("Big Fish");
-    const opened = await openProject(nodeFilesystem, created);
+    const opened = await openProject(nodeFilesystem, created, screenplaySurface);
     const state = editorStateFor(opened.document);
     const session = editingSession(nodeFilesystem, opened, () => manuscriptOf(state.doc), unwatched);
     session.changed();

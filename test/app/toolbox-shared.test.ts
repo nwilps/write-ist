@@ -18,6 +18,7 @@ import { SCREENPLAY_NAME_KINDS } from "../../src/project/names-file.ts";
 import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
 import { fakeEngine } from "../support/spell-engine.ts";
 import { sketchWorkspace } from "../support/sketch-workspace.ts";
+import { screenplaySurface } from "../../src/screenplay/surface.ts";
 
 vi.mock("../../app/src/spell-tauri.ts", () => ({ tauriSpellEngine: fakeEngine() }));
 const { WORKSPACES } = await import("../../app/src/workspaces/registry.ts");
@@ -35,7 +36,7 @@ beforeAll(() => {
 });
 beforeEach(async () => {
   temporary = temporaryDirectory();
-  opened = await createProject({ filesystem: nodeFilesystem, newProjectId: () => "id-shared" }, join(temporary.path, "write-ist"), {
+  opened = await createProject({ filesystem: nodeFilesystem, surface: screenplaySurface, newProjectId: () => "id-shared" }, join(temporary.path, "write-ist"), {
     title: "Shared",
     type: "Feature",
   });

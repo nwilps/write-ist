@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { mountShell } from "../../app/src/shell/shell.ts";
 import type { Toolbox } from "../../app/src/shell/workspace.ts";
 import { countsText, wordsIn } from "../../src/screenplay/counts.ts";
-import { wordCount } from "../../src/project/ledger.ts";
+import { wordCount } from "../../src/screenplay/project-files.ts";
 import { editorStateFor } from "../../src/screenplay/editing.ts";
 import { parse } from "../../src/screenplay/parse.ts";
 

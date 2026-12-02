@@ -38,6 +38,7 @@ import type { WorkspaceSettingValues } from "../../src/settings/workspace-settin
 import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
 import { fakeEngine } from "../support/spell-engine.ts";
 import { SKETCH_FILE, SKETCH_FOLDER, sketchWorkspace } from "../support/sketch-workspace.ts";
+import { screenplaySurface } from "../../src/screenplay/surface.ts";
 
 vi.mock("../../app/src/spell-tauri.ts", () => ({ tauriSpellEngine: fakeEngine() }));
 const { WORKSPACES } = await import("../../app/src/workspaces/registry.ts");
@@ -191,7 +192,7 @@ const settingsChanged = new Set<() => void>();
 beforeEach(async () => {
   temporary = temporaryDirectory();
   projects = join(temporary.path, "write-ist");
-  opened = await createProject({ filesystem: nodeFilesystem, newProjectId: () => "id-paper-boats" }, projects, {
+  opened = await createProject({ filesystem: nodeFilesystem, surface: screenplaySurface, newProjectId: () => "id-paper-boats" }, projects, {
     title: "Paper Boats",
     type: "Feature",
   });
@@ -548,7 +549,7 @@ describe("Sketch, a workspace registered only in this test, through its toolbox 
 
     // And New Project starts a project with the defaults the writer set.
     const made = await createProject(
-      { filesystem: nodeFilesystem, newProjectId: () => "id-gulls" },
+      { filesystem: nodeFilesystem, surface: screenplaySurface, newProjectId: () => "id-gulls" },
       projects,
       { title: "Gulls", type: "Feature" },
       settings.projectDefaults["Feature"]!,

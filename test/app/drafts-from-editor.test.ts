@@ -23,6 +23,7 @@ import { caretPlaceOf, selectionAtPlace } from "../../src/screenplay/caret-place
 import { shownComments } from "../../src/screenplay/comment-editing.ts";
 import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
 import { fakeEngine } from "../support/spell-engine.ts";
+import { screenplaySurface } from "../../src/screenplay/surface.ts";
 
 // The paper's view, which the Editor keeps to itself, so a test can type on it.
 // A new one is made for each draft put on the paper.
@@ -69,7 +70,7 @@ let reports: string[];
 
 beforeEach(async () => {
   temporary = temporaryDirectory();
-  project = await createProject({ filesystem: nodeFilesystem, newProjectId: () => "id-ferry" }, join(temporary.path, "write-ist"), {
+  project = await createProject({ filesystem: nodeFilesystem, surface: screenplaySurface, newProjectId: () => "id-ferry" }, join(temporary.path, "write-ist"), {
     title: "Night Ferry",
     type: "Feature",
   });

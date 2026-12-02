@@ -15,6 +15,7 @@ import { readFixtureBytes } from "../support/files.ts";
 import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
 import { fakeEngine } from "../support/spell-engine.ts";
 import { mountOnToolbox } from "../support/toolbox.ts";
+import { screenplaySurface } from "../../src/screenplay/surface.ts";
 
 vi.mock("../../app/src/spell-tauri.ts", () => ({ tauriSpellEngine: fakeEngine() }));
 const { editorWorkspace } = await import("../../app/src/workspaces/editor/editor.ts");
@@ -46,10 +47,10 @@ async function opening(): Promise<HTMLElement> {
   const source = join(temporary.path, "Brick-&-Steel.fountain");
   writeFileSync(source, readFixtureBytes("Brick-&-Steel.fountain"));
   const imported = await importProject(
-    { filesystem: nodeFilesystem, newProjectId: () => "3f2a1c44-0000-4000-8000-0123456789ab" },
+    { filesystem: nodeFilesystem, surface: screenplaySurface, newProjectId: () => "3f2a1c44-0000-4000-8000-0123456789ab" },
     { sourcePath: source, projectsDirectory: join(temporary.path, "write-ist") },
   );
-  const opened = await openProject(nodeFilesystem, imported.project);
+  const opened = await openProject(nodeFilesystem, imported.project, screenplaySurface);
   mounted = mountOnToolbox(editorWorkspace, into, { project: opened.project, filesystem: nodeFilesystem });
   await vi.waitFor(() => expect(into.querySelector(".ProseMirror")).not.toBeNull());
   return into;
