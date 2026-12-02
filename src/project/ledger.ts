@@ -36,13 +36,13 @@ export const LEDGER_FILE = "ledger.txt";
 /** The line that says the `day` lines after it are dated in local time. */
 const LOCAL_DAYS_MARKER = "days\tlocal";
 
-/** Enough of a project to date a day line. */
 /** What a day records of the manuscript: its words and its pages. */
 export interface DayCounts {
   readonly words: number;
   readonly pages: number;
 }
 
+/** Enough of a project to date a day line. */
 export interface LedgerProject {
   readonly id: string;
   readonly name: string;
@@ -58,11 +58,9 @@ export interface Ledger {
    *
    * Absolute counts at the moment of recording — the manuscript as it stood
    * then. A later chart that wants "words written that day" subtracts the
-   * previous day line for the same project.
-   */
-  /**
-   * A day's words and pages, as the manuscript's surface counts them
-   * (`SurfaceProject.ledgerCounts`): the ledger reads no format itself.
+   * previous day line for the same project. The words and pages are counted
+   * by the manuscript's surface (`SurfaceProject.ledgerCounts`): the ledger
+   * reads no format itself.
    */
   recordDay(project: LedgerProject, counts: DayCounts): Promise<void>;
 }

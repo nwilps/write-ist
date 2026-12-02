@@ -36,6 +36,14 @@ const PARTS = [
   "file",
   "read",
   "write",
+  "project.open",
+  "project.bringIn",
+  "project.blank",
+  "project.titleOf",
+  "project.ledgerCounts",
+  "project.importFiles",
+  "project.copyFiles",
+  "project.formattingChoices",
   "editing.stateFor",
   "editing.manuscriptOf",
   "elements.numbered",
@@ -103,6 +111,11 @@ describe("the surface contract (ADR-0046)", () => {
       expect(contract, group).toMatch(new RegExp(`readonly ${group}: \\{`));
       expect(PARTS.some((path) => path === group || path.startsWith(`${group}.`)), group).toBe(true);
     }
+    // The project's files (the toolbox survey, 1i): every part `SurfaceProject` declares is listed.
+    const declared = /export interface SurfaceProject<Manuscript> \{([\s\S]*?)\n\}/.exec(contract)![1]!;
+    const parts = [...declared.matchAll(/^  (?:readonly )?([a-zA-Z]+)[(:]/gm)].map(([, name]) => `project.${name}`);
+    expect(parts.length).toBeGreaterThan(0);
+    expect(parts.filter((path) => !(PARTS as readonly string[]).includes(path))).toEqual([]);
   });
 });
 

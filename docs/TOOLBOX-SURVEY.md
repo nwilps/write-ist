@@ -8,7 +8,9 @@ change or drop.
 > (branch `refactor/toolbox-survey-1-8`), with Noah's decisions: one Undo and Redo for every
 > workspace; Ctrl+K a global key and the Hotkeys list contextual; the File rows in Notes and Plan;
 > Notes' Spellcheck kept on Ctrl+;. `TOOLBOX_VERSION` is now **3** (ADR-0045, amended 2026-12-02).
-> Steps 9–10 (1i) are next, in a pull request of their own. Each entry below says what was done.
+> Steps **9–10 (1i) are built** too, in a second pull request stacked on the first (branch
+> `refactor/toolbox-survey-9-10`): the surface contract gains `project`, and `SURFACE_VERSION`
+> stays 1 (ADR-0046, amended 2026-12-02). Each entry below says what was done.
 
 Read with: [ADR-0045](adr/0045-every-workspace-is-given-one-versioned-toolbox.md) (the toolbox, and
 its amendments), [ADR-0046](adr/0046-one-editor-hosts-every-surface-through-a-surface-contract.md)
@@ -144,7 +146,7 @@ comes", because it changes when and where each key is heard. **Second user:** al
 each remove some of the copied checks, so this comes last among the key work, once what remains
 is clear.
 
-### 1i. Fountain outside the surface contract *(known gap)*
+### 1i. Fountain outside the surface contract *(known gap)* — **done**
 The Editor and the manuscript session reach the screenplay only through the surface. But the
 project layer beneath them, and a few app screens, still read and write Fountain directly:
 
@@ -164,6 +166,17 @@ project layer beneath them, and a few app screens, still read and write Fountain
 `write` and `counts`, and the surface declares its formatting choices, as a workspace declares its
 settings. **The safe save itself does not move.** It is app-only core (group 3). Only *which bytes
 mean what* moves.
+
+**Done (2 December 2026).** The surface contract gains one group, `project` (`SurfaceProject`):
+`open`, `bringIn`, `blank`, `titleOf`, `ledgerCounts`, `importFiles`, `copyFiles` and
+`formattingChoices`. `open.ts`, `save.ts`, `ledger.ts`, `create.ts`, `import.ts` and `copy.ts` ask
+it and import nothing of `src/screenplay`; the Import picker and Save a Copy's dialog read their
+files from it; Settings ▸ New Project Defaults draws a type's formatting under its surface's name.
+The screenplay's answers are what the project layer did before (`src/screenplay/project-files.ts`),
+held to the same bytes by `test/project/surface-project.test.ts`. "Reading your screenplay…" and the
+two save troubles name the manuscript by its surface. Nothing changes on screen. The safe save did
+not move. **Left:** `details.md` keeps formatting under the screenplay's names (`details.ts`), and
+Export As's bold switches are the screenplay's (ADR-0046, amended 2026-12-02, *Gaps*).
 
 ### Small helpers that can ride along
 Reading a timing token in milliseconds is written twice (`shell.ts` `savingLook`, `plan.ts`
@@ -259,7 +272,7 @@ The five gaps found before this survey, and where each now sits:
 | The Ctrl+K list is the Editor's only (planned: contextual, and a global key) | 1 | 1f — **done** |
 | Notes' text keys are not rows in Settings | 1 | 1d — **done** |
 | Undo and Redo are built three times: Editor, Plan, Notes | 1 | 1e — **done** |
-| Opening, saving and the ledger read Fountain directly, not through the surface contract | 1 | 1i (the safe save itself stays in group 3) |
+| Opening, saving and the ledger read Fountain directly, not through the surface contract | 1 | 1i — **done** (the safe save itself stays in group 3) |
 
 ---
 
@@ -268,7 +281,7 @@ The five gaps found before this survey, and where each now sits:
 One piece at a time. Each pull request leaves nothing visibly different unless it says so, and
 each passes the existing tests unchanged. In order:
 
-Steps 1–8 were built together in one pull request (Noah, 2 December 2026); 9–10 follow in a second.
+Steps 1–8 were built together in one pull request (Noah, 2 December 2026); 9–10 in a second, stacked on it.
 
 | # | Pull request | Size | Visible change? | Version | Status |
 | --- | --- | --- | --- | --- | --- |
@@ -280,8 +293,8 @@ Steps 1–8 were built together in one pull request (Noah, 2 December 2026); 9�
 | 6 | **1f** View ▸ Hotkeys for whichever workspace is on screen, and Ctrl+K everywhere | Medium | Yes | `TOOLBOX_VERSION` 3, with an amendment (ADR-0045, 2026-12-02) | Done. |
 | 7 | **1g** The application's File menu rows offered to every workspace | Medium | Yes: needs Noah's say first | Addition | Done. |
 | 8 | **1h** Key answering moved into the registry | Medium to large | No | Probably an addition. Decide in its own pull request | Done. |
-| 9 | **1i, part 1** Opening, saving and the ledger through the surface's `read`, `write` and `counts` | Large | No | `SURFACE_VERSION` stays 1 if only parts are added | Next |
-| 10 | **1i, part 2** New Project, Import, Save a Copy and the formatting choices asked of the surface | Medium | No | As above | Next |
+| 9 | **1i, part 1** Opening, saving and the ledger through the surface's `read`, `write` and `counts` | Large | No | `SURFACE_VERSION` stays 1 if only parts are added | Done. Stays 1. |
+| 10 | **1i, part 2** New Project, Import, Save a Copy and the formatting choices asked of the surface | Medium | No | As above | Done. Stays 1. |
 
 **Why this order:** the small key pieces come first because each removes some copied code, and
 what is left shows how large 1h really is. 1f and 1g wait until 1b to 1e have settled which keys and

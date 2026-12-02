@@ -75,18 +75,18 @@ import { safeSave, type SaveOutcome } from "./safe-save.ts";
 
 export { copyNameFor, DISK_LIMIT, identical, withinLimit, type SaveOutcome } from "./safe-save.ts";
 
-/**
- * What the editor does when the manuscript was changed by something else
- * (ADR-0028). **Required**, because a session that found a change and had
- * nowhere to load it would go on saving the old words — and the next typed
- * save would put them over the new ones with nobody told.
- */
 /** A manuscript brought in from the disk: the model with the surface's normalisations applied, and the report naming them. */
 export interface BroughtIn<Manuscript> {
   readonly document: Manuscript;
   readonly report: BroughtInReport;
 }
 
+/**
+ * What the editor does when the manuscript was changed by something else
+ * (ADR-0028). **Required**, because a session that found a change and had
+ * nowhere to load it would go on saving the old words — and the next typed
+ * save would put them over the new ones with nobody told.
+ */
 export interface ChangedElsewhere<Manuscript = unknown> {
   /**
    * Nothing was typed since the last save, so the version on disk replaces the
