@@ -447,10 +447,16 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
       title: named.title,
       noun: named.noun,
       names: () => toolbox.names.lists()?.list(kind) ?? [],
-      add: (name) => writing.addName(kind, name),
-      remove: (name) => writing.removeName(kind, name),
+      // The paper is drawn again at once, so an offer showing is the list's as it is now.
+      add: (name) => redrawn(writing.addName(kind, name)),
+      remove: (name) => redrawn(writing.removeName(kind, name)),
       closed: () => view?.focus(),
     });
+  };
+  /** Draw the paper again from the state as it is — a list it reads changed, not the script. */
+  const redrawn = <T>(answer: T): T => {
+    view?.dispatch(view.state.tr.setMeta("addToHistory", false));
+    return answer;
   };
   // View ▸ Hotkeys: the application's glance, for whichever workspace is on
   // screen, the same as Ctrl+K opens and closes wherever focus is (the toolbox survey, 1f).

@@ -130,12 +130,19 @@ export class Spellcheck {
       },
       view: (view) => {
         this.view = view;
+        // A word added or taken out anywhere — Settings ▸ Dictionary, Notes —
+        // is judged again, and the paper redrawn, at once (2026-12-02).
+        const stopListening = options.engine.whenChanged?.((word) => {
+          this.spelling.heard(word);
+          this.refresh(view);
+        });
         return {
           update: (updated, before) => {
             if (!this.isOn(updated.state) || before.doc === updated.state.doc) return;
             this.schedule(updated, this.options.pause);
           },
           destroy: () => {
+            stopListening?.();
             this.cancel();
             this.view = undefined;
           },

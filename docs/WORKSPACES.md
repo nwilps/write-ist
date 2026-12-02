@@ -413,8 +413,13 @@ if (toolbox.spelling.available) {
   const fixes = await toolbox.spelling.suggest("nihgt");
   await toolbox.spelling.addWord("Quimby");                   // true if it was new
   await toolbox.spelling.removeWord("Quimby");                // an undone add: true if it was the writer's
+  const stop = toolbox.spelling.whenChanged((word) => recheck(word)); // added or taken out, anywhere
 }
 ```
+
+**If you keep verdicts, listen** (added 2026-12-02): a word can be added or taken out in Settings ▸
+Dictionary or in another workspace while yours is open, and `whenChanged` says which, so ask about
+it again and redraw. Call what it answers when your workspace comes down.
 
 When `available` is false there is no dictionary, and the other calls answer nothing. Show the
 spellcheck pill while yours is on: `toolbox.pills.setSpellcheck(true)`.
