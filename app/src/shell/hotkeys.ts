@@ -130,6 +130,32 @@ export function isApplicationKey(chord: Chord): boolean {
   return applicationKeys().some((key) => chordsOverlap(key.chord, chord));
 }
 
+/**
+ * The webview's own zoom keys, which would zoom the whole window: Ctrl+=
+ * (with `+` and the number pad's), Ctrl+− and Ctrl+0. The shell swallows them
+ * unless the workspace on screen answers one with a key of its own — the
+ * Editor's paper zoom (the toolbox survey, 1a).
+ */
+export const WINDOW_ZOOM: readonly Chord[] = [
+  { key: "=", alsoKeys: ["+", "Add"], mod: true },
+  { key: "-", alsoKeys: ["Subtract"], mod: true },
+  { key: "0", mod: true },
+];
+
+/** Whether this workspace answers the press now with a key it declared, the writer's own included. */
+export function answersPress(scope: string, press: KeyPress): boolean {
+  return tables.some(({ id, table }) => id === scope && table.taken().some((key) => chordMatches(key.chord, press)));
+}
+
+/**
+ * Whether a press is one of the webview's zoom keys that the workspace on
+ * screen (`scope`) does not answer: the shell keeps it from the webview, so
+ * the window never zooms.
+ */
+export function swallowsWindowZoom(scope: string | undefined, press: KeyPress): boolean {
+  return WINDOW_ZOOM.some((chord) => chordMatches(chord, press)) && (scope === undefined || !answersPress(scope, press));
+}
+
 // --- The keys the writer may rebind (Settings ▸ Hotkeys) ----------------------------
 
 /**

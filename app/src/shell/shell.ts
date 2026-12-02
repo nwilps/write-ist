@@ -35,7 +35,8 @@ import { element } from "../screens/element.ts";
 import { LEAVE, type Gesture } from "../screens/shortcuts.ts";
 import { trouble as troublePanel } from "../screens/trouble.ts";
 import type { ProjectDetailsRoute } from "../screens/project-dialogs.ts";
-import { offerWorkspaces } from "./hotkeys.ts";
+import { icon, tokenMilliseconds } from "../screens/drawn.ts";
+import { offerWorkspaces, swallowsWindowZoom } from "./hotkeys.ts";
 import { buildToolbox, type ProjectShared, type ShellCalls } from "./toolbox.ts";
 import type {
   DetailsRequest,
@@ -175,9 +176,7 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
   const spelling = element("span", { className: "pill pill--spellcheck", hidden: true });
   spelling.setAttribute("role", "status");
   spelling.setAttribute("aria-label", "Spellcheck is on");
-  const spellingIcon = createElement(SpellCheck as IconNode, { class: "pill__icon" });
-  spellingIcon.setAttribute("aria-hidden", "true");
-  spelling.append(spellingIcon);
+  spelling.append(icon(SpellCheck, "pill__icon"));
 
   // The project as it is now: a rename replaces it with the workspace still up.
   let project = screen.project;
@@ -407,6 +406,12 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
   // does. Heard first, so the webview never takes Alt+Left for Back; and not
   // while a dialog has the writer's attention.
   const askedForTab = (event: KeyboardEvent): void => {
+    // The webview's zoom keys never zoom the whole window: only a workspace
+    // that answers one itself (the Editor's paper) hears it.
+    if (swallowsWindowZoom(active?.manifest.id, event)) {
+      event.preventDefault();
+      return;
+    }
     if (document.querySelector("dialog[open]") !== null) return;
     const to = workspaceAsked(bar.shown(), bar.selected(), event);
     if (to === undefined) return;
@@ -505,7 +510,7 @@ function savePill(): { readonly pill: HTMLElement; readonly set: (state: SaveSta
         showing = setTimeout(() => {
           showing = undefined;
           if (landed) draw("saved");
-        }, savingLook());
+        }, tokenMilliseconds("--duration-saving", 0));
       }
       return;
     }
@@ -522,18 +527,6 @@ function savePill(): { readonly pill: HTMLElement; readonly set: (state: SaveSta
   };
   set("saved");
   return { pill, set };
-}
-
-/**
- * How long the pill shows `saving`, in milliseconds, read from the token the
- * animation is built on so the two cannot drift apart. Without the stylesheet
- * there is no saving look to wait for.
- */
-function savingLook(): number {
-  const token = getComputedStyle(document.documentElement).getPropertyValue("--duration-saving").trim();
-  const value = Number.parseFloat(token);
-  if (Number.isNaN(value)) return 0;
-  return token.endsWith("ms") ? value : value * 1000;
 }
 
 /**
@@ -620,12 +613,10 @@ function workspaceBar(
     const was = visible[selected]?.id;
     visible = offered.filter((workspace) => workspace.alwaysOn === true || shown === undefined || shown.includes(workspace.id));
     tabs = visible.map((workspace, index) => {
-      const icon = createElement(workspace.icon as IconNode, { class: "workspace-bar__icon" });
-      icon.setAttribute("aria-hidden", "true");
       const tab = element(
         "button",
         { type: "button", className: "workspace-bar__tab", role: "tab", ariaSelected: "false" },
-        [icon, element("span", { textContent: workspace.name })],
+        [icon(workspace.icon, "workspace-bar__icon"), element("span", { textContent: workspace.name })],
       );
       // The click leaves the focus where it was, so the writer keeps their caret.
       tab.addEventListener("mousedown", (event) => event.preventDefault());

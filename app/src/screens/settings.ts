@@ -26,7 +26,8 @@
  * that touches the disk arrives as a port, and the commands and their keys
  * arrive as data, so this draws and listens.
  */
-import { ChevronRight, CirclePlus, createElement, Lock, RotateCcw, X, type IconNode } from "lucide";
+import { ChevronRight, CirclePlus, Lock, RotateCcw, X } from "lucide";
+import { icon } from "./drawn.ts";
 import type { Project } from "../../../src/project/bundle.ts";
 import {
   DEFAULTS_ALL,
@@ -167,13 +168,6 @@ const subheading = (text: string): HTMLElement =>
 
 /** What the dictionary takes as one word: something, with no space and no slash in it. */
 const isWord = (word: string): boolean => word !== "" && !/[\s/]/.test(word);
-
-/** A Lucide icon on a button, which a screen reader skips for the button's own name. */
-function icon(node: IconNode, className: string): SVGElement {
-  const drawn = createElement(node, { class: className });
-  drawn.setAttribute("aria-hidden", "true");
-  return drawn;
-}
 
 /** Whether two lists of keys are the same keys, in the same order. */
 const sameKeys = (one: readonly KeyBinding[], other: readonly KeyBinding[]): boolean =>

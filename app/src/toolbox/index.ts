@@ -81,6 +81,12 @@ export { NEXT_WORKSPACE, PREVIOUS_WORKSPACE } from "../shell/workspace-keys.ts";
 export { scrollWindow } from "../screens/scroll-window.ts";
 /** Keys: whether a press is a chord, how a chord is written beside a menu item, whether a field has the keys. */
 export { chordHint, chordMatches, chordsOverlap, isCapturedKey, type Chord, type KeyPress } from "../screens/shortcuts.ts";
+/**
+ * A Lucide icon drawn for a sighted reader only (`aria-hidden`), and a timing
+ * token read in milliseconds, as every screen draws and waits (the toolbox
+ * survey, 1a).
+ */
+export { icon, tokenMilliseconds } from "../screens/drawn.ts";
 /** An error's own words, for the end of a sentence about the writer's file; and trouble said in a dialog, under its fields. */
 export { message, trouble } from "../screens/trouble.ts";
 

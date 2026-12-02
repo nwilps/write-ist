@@ -49,7 +49,6 @@ import {
   BookPlus,
   ClipboardPaste,
   Copy,
-  createElement,
   FileText,
   Folder,
   Plus,
@@ -83,6 +82,7 @@ import {
   chordMatches,
   declareHotkeys,
   element,
+  icon,
   message,
   SAVE_KEY,
   type Chord,
@@ -124,16 +124,6 @@ const KEYS = {
   redo: { key: "y", mod: true },
 } as const satisfies Record<string, Chord>;
 
-/**
- * The webview's own zoom keys. The Editor answers them with its paper's zoom;
- * here they do nothing, rather than zooming the whole window.
- */
-const WINDOW_ZOOM: readonly Chord[] = [
-  { key: "=", alsoKeys: ["+", "Add"], mod: true },
-  { key: "-", alsoKeys: ["Subtract"], mod: true },
-  { key: "0", mod: true },
-];
-
 /** The Notes manifest. Everything it needs of the application arrives in its toolbox. */
 export const notesWorkspace: WorkspaceManifest = {
   id: NOTES,
@@ -164,10 +154,10 @@ interface OpenNote {
 function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
   // --- The window: the bar of pills, and under it the notepad, which is also what scrolls. ---
   const folderPill = element("button", { type: "button", className: "notes-bar__pill notes-bar__folder", ariaLabel: "All Notes" });
-  folderPill.append(icon(Folder));
+  folderPill.append(barIcon(Folder));
   folderPill.setAttribute("aria-haspopup", "menu");
   const newPill = element("button", { type: "button", className: "notes-bar__pill notes-bar__new", ariaLabel: "New Note" });
-  newPill.append(icon(Plus));
+  newPill.append(barIcon(Plus));
   const strip = element("div", { className: "notes-tabs", role: "tablist", ariaLabel: "Open notes" });
   const bar = element("div", { className: "notes-bar" }, [folderPill, strip, newPill]);
   const pad = element("div", { className: "notes" });
@@ -371,13 +361,6 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
   const quietMenu = (event: MouseEvent): void => event.preventDefault();
   bar.addEventListener("contextmenu", quietMenu);
 
-  // Heard on the way down, wherever focus is, while Notes is on screen.
-  const windowKeys = (event: KeyboardEvent): void => {
-    if (hidden || document.querySelector("dialog[open]") !== null) return;
-    if (WINDOW_ZOOM.some((chord) => chordMatches(chord, event))) event.preventDefault();
-  };
-  window.addEventListener("keydown", windowKeys, true);
-
   // File ▸ Edit Project Details is the name pill's, here as in the Editor.
   const stopListeningForDetails = toolbox.details.whenAsked(() => {
     if (!ready || into.querySelector("dialog[open]") !== null) return;
@@ -490,7 +473,7 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     const label = element("span", { className: "notes-tab__name", textContent: name });
     const close = element("button", { type: "button", className: "notes-tab__close", ariaLabel: `Close ${name}` });
     close.tabIndex = -1;
-    close.append(icon(X));
+    close.append(barIcon(X));
     const tab = element("div", { className: "notes-tab", role: "tab" }, [label, close]);
     tab.setAttribute("aria-selected", "false");
     return { tab, label, close };
@@ -902,7 +885,6 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     pad.removeEventListener("contextmenu", onContextMenu);
     pad.removeEventListener("scroll", scrolled);
     bar.removeEventListener("contextmenu", quietMenu);
-    window.removeEventListener("keydown", windowKeys, true);
     stopListeningForDetails();
     contextMenu?.close(false);
     folderList?.close(false);
@@ -941,8 +923,5 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
   };
 }
 
-function icon(node: IconNode): SVGElement {
-  const drawn = createElement(node, { class: "notes-bar__icon" });
-  drawn.setAttribute("aria-hidden", "true");
-  return drawn;
-}
+/** A Lucide icon on one of the bar's pills. */
+const barIcon = (node: IconNode): SVGElement => icon(node, "notes-bar__icon");

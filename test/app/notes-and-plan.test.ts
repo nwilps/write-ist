@@ -1457,3 +1457,45 @@ describe("Plan", () => {
     expect(readFileSync(join(opened.path, "plan.md"), "utf8")).toBe(PLAN);
   });
 });
+
+describe("the keys the shell keeps for every workspace (the toolbox survey)", () => {
+  /** A key pressed on whatever holds the focus, as the writer would. */
+  const pressed = (key: string, init: KeyboardEventInit = {}): KeyboardEvent => {
+    const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init });
+    (document.activeElement ?? document.body).dispatchEvent(event);
+    return event;
+  };
+  const zoomKeys: readonly [string, KeyboardEventInit][] = [
+    ["=", { ctrlKey: true }],
+    ["+", { ctrlKey: true, shiftKey: true }],
+    ["Add", { ctrlKey: true }],
+    ["-", { ctrlKey: true }],
+    ["0", { ctrlKey: true }],
+  ];
+
+  it("never lets the webview zoom the whole window from Notes or Plan, a dialog open or not (1a)", async () => {
+    const into = await openProject();
+    for (const tab of ["2", "3"]) {
+      alt(tab);
+      for (const [key, init] of zoomKeys) expect(pressed(key, init).defaultPrevented, `Alt+${tab}: ${key}`).toBe(true);
+    }
+    const dialog = document.createElement("dialog");
+    into.append(dialog);
+    dialog.showModal();
+    for (const [key, init] of zoomKeys) expect(pressed(key, init).defaultPrevented, `under a dialog: ${key}`).toBe(true);
+    dialog.remove();
+  });
+
+  it("leaves the zoom keys to the Editor, which answers them with the paper's zoom, and to no one once the writer took one away (1a)", async () => {
+    const into = await openProject();
+    const { paperZoomLevel, ZOOM_DEFAULT } = await import("../../app/src/workspaces/editor/paper-zoom.ts");
+    expect(pressed("=", { ctrlKey: true }).defaultPrevented).toBe(true);
+    expect(paperZoomLevel()).toBe(ZOOM_DEFAULT + 1);
+    expect(pressed("0", { ctrlKey: true }).defaultPrevented).toBe(true);
+    expect(paperZoomLevel()).toBe(ZOOM_DEFAULT);
+    // The writer gave Zoom In another key: Ctrl+= is nobody's now, and the window still does not zoom.
+    useKeyBindings({ "zoom-in": [{ key: "F7" }] });
+    expect(pressed("=", { ctrlKey: true }).defaultPrevented).toBe(true);
+    expect(into.querySelector(".workspace-bar")).not.toBeNull();
+  });
+});
