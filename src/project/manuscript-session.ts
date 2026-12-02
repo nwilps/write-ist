@@ -378,10 +378,29 @@ export function manuscriptSession<T extends HostedTypes>(ports: SessionPorts<T>,
       laid = paper.layout(document, undefined, undefined, ports.formatting);
     } else {
       surface.names.sync(names, basis.editedFrom, state.doc);
-      laid = paper.layout(document, laid, paper.elementAt(state.doc, state.selection.head), ports.formatting);
+      laid = paper.layout(document, laid, editedFrom(basis.editedFrom), ports.formatting);
     }
     // Decorations, so they are never part of the document and never reach the file.
     seams = paper.seams(state.doc, laid, ports.drawSeam);
+  };
+
+  /**
+   * The element an edit begins in, which the layout is re-packed from: the
+   * first place the document differs from the one it replaced, or the caret if
+   * that comes first. **Not the caret alone** (2026-12-02): an Undo or Redo
+   * changes the script wherever the step was, which need not be where the
+   * caret is, and re-packing from the caret's sheet left every sheet above it
+   * as it was — a page break taken out by Redo still drawn on the paper, or one
+   * put back by Undo missing from it. `undefined`, a pack from the top, when
+   * the change is not in an element (the title page).
+   */
+  const editedFrom = (before: EditorNode): number | undefined => {
+    const head = state.selection.head;
+    const differs = before.content.findDiffStart(state.doc.content);
+    let at = differs === null ? head : Math.min(differs, head);
+    // Between two lines: the one that begins there, or the last at the very end.
+    if (state.doc.resolve(at).depth === 0) at = at < state.doc.content.size ? at + 1 : Math.max(at - 1, 0);
+    return paper.elementAt(state.doc, at);
   };
 
   // The words in the manuscript now, held so a keystroke counts them once. The
