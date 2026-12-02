@@ -640,3 +640,27 @@ describeCorpus("a blank line the writer made", () => {
     expect(document.elements.filter((element) => element.text === "")).toEqual([]);
   });
 });
+
+/**
+ * **A new or empty screenplay starts on a scene heading** (pre-MVP, 2026-12-02).
+ * A screenplay opens on a scene, so the one blank line a manuscript with no
+ * elements is given to type on is a scene heading, with the caret in it.
+ */
+describe("a screenplay with nothing in it", () => {
+  it("opens on one blank scene heading, with the caret in it", () => {
+    const state = opened("Title: Big Fish\n");
+    expect(state.doc.lastChild!.attrs["type"]).toBe("scene-heading");
+    expect(state.doc.lastChild!.textContent).toBe("");
+    expect(state.selection.$head.parent).toBe(state.doc.lastChild);
+    // The blank line is still not saved: nothing was typed.
+    expect(saved(state)).toBe("Title: Big Fish\n");
+  });
+
+  it("types a scene heading into it, in capitals, that reads back as one", () => {
+    let state = opened("Title: Big Fish\n");
+    state = state.apply(state.tr.insertText("int. kitchen - day"));
+    expect(types(state)).toEqual(["scene-heading"]);
+    expect(saved(state)).toBe("Title: Big Fish\n\nINT. KITCHEN - DAY\n");
+    expect(parse(saved(state)).elements.map((element) => element.type)).toEqual(["scene-heading"]);
+  });
+});

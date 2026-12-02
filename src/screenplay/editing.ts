@@ -119,10 +119,13 @@ export function editorStateFor(document: ScreenplayDocument, options: EditorOpti
  * nowhere to put a caret but the title. So the editor is given one blank line,
  * which is how a writer's blank line always is: spacing, not an element, and
  * `manuscriptOf` drops it again unless something was typed on it.
+ *
+ * **It is a scene heading** (2026-12-02): a screenplay begins with a scene, so
+ * the first thing typed into an empty one is its first heading.
  */
 function withALineToTypeOn(document: ScreenplayDocument): ScreenplayDocument {
   if (document.elements.length > 0) return document;
-  return { ...document, elements: [{ type: "action", text: "", forced: false }] };
+  return { ...document, elements: [{ type: "scene-heading", text: "", forced: false }] };
 }
 
 /* ----------------------------------------------- the manuscript, as the file has it */

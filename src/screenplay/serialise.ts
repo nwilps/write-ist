@@ -47,7 +47,7 @@ export function serialise(document: ScreenplayDocument): string {
     }
     const next = document.elements[index + 1];
     const headsSquishedPair = next !== undefined && !blankLineBetween(element, next);
-    lines.push(renderContent(element, inserts.get(index), blankAbove && headsSquishedPair));
+    lines.push(renderContent(element, inserts.get(index), blankAbove && headsSquishedPair, headsSquishedPair));
     previous = element;
   });
 
@@ -105,6 +105,8 @@ function renderContent(
   comments?: ReadonlyMap<number, string>,
   /** A capitals line here, with a line directly below, would be read as a cue. */
   cueRisk = false,
+  /** A line follows directly below, with no blank line between. */
+  lineBelow = false,
 ): string {
   const text = renderMarks(element, comments);
   switch (element.type) {
@@ -123,7 +125,12 @@ function renderContent(
       // all-capitals line with text directly below it is a cue in Fountain.
       return element.forced || (cueRisk && looksLikeCharacter(text)) ? `!${text}` : text;
     case "character": {
-      const cue = element.forced ? `@${text}` : text;
+      // A cue is only read as one in capitals with its speech directly below
+      // it. One without — typed, and saved before its dialogue was — is
+      // forced, or it reopens as action (2026-12-02). A cue read from a file
+      // always has both, or it was forced there, so no file's bytes move.
+      const reads = lineBelow && looksLikeCharacter(renderMarks(element));
+      const cue = element.forced || !reads ? `@${text}` : text;
       return element.dual === true ? `${cue} ^` : cue;
     }
     case "transition":

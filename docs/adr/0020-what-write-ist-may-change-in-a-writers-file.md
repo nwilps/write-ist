@@ -249,3 +249,18 @@ a rule with no failing test is a preference.
 - **Pagination never writes to the manuscript.** Recorded in full in ADR-0024; it belongs to
   this contract, because `(MORE)` and `CONT'D` are the largest body of text the application
   could be tempted to insert into a writer's file.
+
+> **Amended 2026-12-02 (pre-MVP trust fixes).** *Capitals are the editor's, and cycling a line's
+> type never changes the writing.* A scene heading, cue or transition is still capitals in the text —
+> what is saved is what is shown, and the file is unchanged — but the writer's own casing is now kept
+> on the element while the line is one of those types (`casing`, `src/screenplay/maintenance.ts`), and
+> given back when it leaves them: `Mary makes toast.` tabbed to a cue reads `MARY MAKES TOAST.`, and
+> tabbed on to action reads `Mary makes toast.` again. The casing lives while the project is open and
+> is never written anywhere; a line that comes off the disk in capitals stays in them. Before this, a
+> line tabbed through a cue stayed in capitals for good — the editor changing the writer's words,
+> which the line at the top of this file forbids.
+>
+> *A cue with no speech directly under it is written forced* (`@MARY`). One typed and saved before its
+> dialogue reopened as action. This is the "forced only where it would otherwise parse as something
+> else" rule above, applied to a case the serialiser had missed; a cue read from a file always has its
+> speech below it or its `@` already, so no file's bytes move.

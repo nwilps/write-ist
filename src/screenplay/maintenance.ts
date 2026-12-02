@@ -11,8 +11,18 @@
  * what is shown, and the cue the serialiser writes is the cue the writer sees.
  * They are made when the writer *edits* — types, or tabs a line into one of the
  * three types — and never at import, so an imported cue written `@edward` is
- * left alone until somebody touches it. Nothing is lowercased on the way out of
- * a capitals type.
+ * left alone until somebody touches it.
+ *
+ * **Cycling a line's type never changes the writing** (2026-12-02). The
+ * capitals are the editor's, so the writer's own casing is kept beside them,
+ * on the element (`casing`), for as long as the line is one of the three
+ * types: what they typed, letter for letter, in the case they typed it. When
+ * the line leaves the capitals it is given back — `Mary makes toast.` tabbed
+ * to a cue reads `MARY MAKES TOAST.`, and tabbed on to action reads `Mary
+ * makes toast.` again. Only the casing is given back, and only while it
+ * still spells the same letters; it lives while the project is open and is
+ * never saved, so a line that comes off the disk in capitals stays in them.
+ * Before this, a line tabbed through a cue stayed in capitals for good.
  *
  * ## `(CONT'D)` (ADR-0026)
  *
@@ -57,7 +67,7 @@ export const maintainElements = new Plugin({
     }
     const tr = state.tr;
 
-    for (const index of touched) capitalise(tr, state.doc, index);
+    for (const index of touched) keepCasing(tr, state.doc, index);
 
     const candidates = new Set<number>();
     for (const index of touched) {
@@ -110,30 +120,78 @@ function offsetOf(doc: EditorNode, index: number): number {
 }
 
 /**
- * Make an element's text capitals if it is one of the three types.
- *
- * One character at a time, and only those that change: a replacement maps a
- * comment end sitting on its edge to the same edge, but a wider one would
- * collapse an end sitting inside it.
+ * Keep a touched element's capitals and the writer's casing beside them: a
+ * line of one of the three types is made capitals, its `casing` saying how the
+ * writer had it; a line that has left them is given that casing back.
  */
-function capitalise(tr: Transaction, doc: EditorNode, index: number): void {
+function keepCasing(tr: Transaction, doc: EditorNode, index: number): void {
   const node = doc.maybeChild(index);
   if (node === null || node.type.name !== "element") return;
-  if (!CAPITALS.has(node.attrs["type"] as ElementType)) return;
-  if (node.textContent === node.textContent.toUpperCase()) return;
+  const text = node.textContent;
+  const held = node.attrs["casing"];
+  const casing = typeof held === "string" ? held : null;
+  const at = offsetOf(doc, index);
 
-  const start = offsetOf(doc, index) + 1;
+  if (CAPITALS.has(node.attrs["type"] as ElementType)) {
+    // What the writer has typed: the casing kept, brought up to date with what
+    // changed in the line since; or, kept nowhere, the line as it stands.
+    const typed = casing === null ? text : typedCasing(casing, text);
+    const shown = text.toUpperCase();
+    // Capitals the writer typed themselves have nothing to give back; nor has
+    // a letter whose capital is longer than it (`ß`, `SS`), which is let go.
+    const keep = typed !== null && typed !== shown && typed.length === shown.length ? typed : null;
+    if (shown !== text) recase(tr, node, at + 1, (char) => char.toUpperCase());
+    if (keep !== casing) tr.setNodeAttribute(tr.mapping.map(at), "casing", keep);
+    return;
+  }
+
+  if (casing === null) return;
+  // Out of the capitals: the writer's casing back, while it spells the same letters.
+  if (casing.length === text.length && casing.toUpperCase() === text && casing !== text) {
+    let offset = 0;
+    recase(tr, node, at + 1, (char) => {
+      const back = casing.slice(offset, offset + char.length);
+      offset += char.length;
+      return back;
+    });
+  }
+  tr.setNodeAttribute(tr.mapping.map(at), "casing", null);
+}
+
+/**
+ * The writer's casing of `text`, from the casing kept before an edit: what the
+ * edit left alone is as the writer had it, and what it put in is as they typed
+ * it. The edit is found as the text's common start and end with the capitals
+ * the casing was kept for. `null` when the casing cannot be read against them.
+ */
+function typedCasing(casing: string, text: string): string | null {
+  const before = casing.toUpperCase();
+  if (before.length !== casing.length) return null;
+  let start = 0;
+  const shorter = Math.min(before.length, text.length);
+  while (start < shorter && before[start] === text[start]) start++;
+  let end = 0;
+  while (end < shorter - start && before[before.length - 1 - end] === text[text.length - 1 - end]) end++;
+  return casing.slice(0, start) + text.slice(start, text.length - end) + casing.slice(casing.length - end);
+}
+
+/**
+ * Change the case of an element's text, one character at a time and only
+ * those that change: a replacement maps a comment end sitting on its edge to
+ * the same edge, but a wider one would collapse an end sitting inside it.
+ */
+function recase(tr: Transaction, node: EditorNode, start: number, to: (char: string) => string): void {
   const edits: { from: number; to: number; text: string; node: EditorNode }[] = [];
   node.forEach((child, offset) => {
     if (!child.isText) return;
     let at = 0;
     for (const char of child.text!) {
-      const upper = char.toUpperCase();
-      if (upper !== char) {
+      const next = to(char);
+      if (next !== char) {
         edits.push({
           from: start + offset + at,
           to: start + offset + at + char.length,
-          text: upper,
+          text: next,
           node: child,
         });
       }

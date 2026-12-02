@@ -93,6 +93,15 @@ const element: NodeSpec = {
     omitted: { default: false },
     /** The gap above this element is squished to nothing (ADR-0038). */
     squished: { default: false },
+    /**
+     * **The writer's own casing** of a scene heading, cue or transition whose
+     * text the editor put in capitals, while it can be given back (2026-12-02,
+     * `./maintenance.ts`); `null` when there is nothing to give back. The one
+     * attribute that is not the file's: it lives while the project is open,
+     * so cycling a line through a capitals type never changes the writing,
+     * and the serialiser never sees it.
+     */
+    casing: { default: null },
   },
   // `pre-wrap` in the stylesheet, not here: whether the writer's leading
   // whitespace is drawn is a styling question and ADR-0030 keeps those in one
