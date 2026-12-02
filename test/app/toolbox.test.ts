@@ -76,32 +76,50 @@ function filesIn(directory: string): string[] {
 }
 
 /** Every relative import a file makes, resolved. */
-const importsOf = (path: string): string[] =>
-  [...codeOf(path).matchAll(/(?:from|import)\s+"(\.[^"]+)"/g)].map((match) => resolve(dirname(path), match[1]!));
+const importsOf = (path: string, code: string = codeOf(path)): string[] =>
+  [...code.matchAll(/(?:from|import)\s+"(\.[^"]+)"/g)].map((match) => resolve(dirname(path), match[1]!));
 
-/** The workspaces held to the rule: Notes, Plan, the template, and Sketch. */
+/** The workspaces held to the rule: the Editor (ADR-0046, PR 2), Notes, Plan, the template, and Sketch. */
 const HELD = [
-  ...["notes", "plan", "_template"].flatMap((folder) => filesIn(join(APP, "workspaces", folder))),
+  ...["editor", "notes", "plan", "_template"].flatMap((folder) => filesIn(join(APP, "workspaces", folder))),
   join(root, "test", "support", "sketch-workspace.ts"),
 ];
 const TOOLBOX = join(APP, "toolbox", "index.ts");
 
+/** What a file imports of the application past the toolbox's public module, its own folder aside. */
+const reachesPast = (file: string, code?: string): string[] => {
+  const own = dirname(file);
+  return importsOf(file, code)
+    .filter((target) => target.startsWith(APP) && target !== TOOLBOX && !target.startsWith(own))
+    .map((target) => relative(root, target));
+};
+/** The earlier calls, which reach the whole disk or every workspace. */
+const EARLIER = /\b(?:toolbox|context)\.(?:filesystem|workspacePlaces|places|setStatus|setGoal|setSaved|setSpellcheck|whenSwitchedAway|whenSwitchedBack|whenGoalsAsked|whenDetailsAsked|whenDetailsChanged|editProjectDetails|openSettings)\b/;
+
 describe("the toolbox is the only door (ADR-0045)", () => {
-  it("is what Notes, Plan, the template and Sketch import of the application, and nothing else", () => {
+  it("objects to a workspace file that reaches past it, or uses an earlier call — the check can fail", () => {
+    // A file as if in the Editor's folder, written as the Editor's files were before ADR-0046's PR 2.
+    const planted = join(APP, "workspaces", "editor", "planted-past-the-toolbox.ts");
+    const code =
+      'import { tauriSpellEngine } from "../../spell-tauri.ts";\nimport { dropMenu } from "../../menus/drop-menu.ts";\nimport { element } from "../../toolbox/index.ts";\nexport const x = (toolbox: { filesystem: unknown }) => [toolbox.filesystem, tauriSpellEngine, dropMenu, element];\n';
+    expect(reachesPast(planted, code)).toEqual(["app/src/spell-tauri.ts", "app/src/menus/drop-menu.ts"]);
+    expect(code).toMatch(EARLIER);
+  });
+
+  it("is what the Editor, Notes, Plan, the template and Sketch import of the application, and nothing else", () => {
     expect(HELD.length).toBeGreaterThan(3);
+    // The Editor's folder is held too (ADR-0046, PR 2): all of it.
+    expect(HELD.filter((file) => file.includes(join("workspaces", "editor"))).length).toBeGreaterThan(20);
     for (const file of HELD) {
-      const own = dirname(file);
-      const reaches = importsOf(file).filter((target) => target.startsWith(APP) && target !== TOOLBOX && !target.startsWith(own));
-      expect(reaches.map((target) => relative(root, target)), relative(root, file)).toEqual([]);
+      expect(reachesPast(file), relative(root, file)).toEqual([]);
+    }
+    for (const file of HELD.filter((each) => !each.includes(join("workspaces", "editor")))) {
       expect(importsOf(file), relative(root, file)).toContain(TOOLBOX);
     }
   });
 
   it("is used by its grouped calls, never the earlier ones that reach the whole disk or every workspace", () => {
-    const earlier = /\b(?:toolbox|context)\.(?:filesystem|workspacePlaces|places|setStatus|setGoal|setSaved|setSpellcheck|whenSwitchedAway|whenSwitchedBack|whenGoalsAsked|whenDetailsAsked|whenDetailsChanged|editProjectDetails|openSettings)\b/;
-    for (const file of HELD) expect(codeOf(file), relative(root, file)).not.toMatch(earlier);
-    // The shell's own files are not workspaces, and the Editor keeps its path for now: neither is held here.
-    expect(HELD.some((file) => file.includes("editor"))).toBe(false);
+    for (const file of HELD) expect(codeOf(file), relative(root, file)).not.toMatch(EARLIER);
   });
 
   it("makes the registry a plain list of manifests, with neither the template nor Sketch in it", () => {
@@ -519,8 +537,8 @@ describe("place memory: one store for every workspace, the Editor's caret includ
 
   it("is how the Editor keeps its caret: through its toolbox, never the earlier places calls, with no timer of its own", () => {
     const editor = codeOf(EDITOR);
-    expect(editor).not.toMatch(/\bcontext\.(?:places|workspacePlaces)\b/);
-    expect(editor).toMatch(/\bcontext\.memory\.(?:recall|moved|keep|openedAt)\b/);
+    expect(editor).not.toMatch(/\b(?:context|toolbox)\.(?:places|workspacePlaces)\b/);
+    expect(editor).toMatch(/\btoolbox\.memory\.(?:recall|moved|keep|openedAt)\b/);
     // The resting is the toolbox's: no workspace counts five seconds for itself any more.
     for (const file of [EDITOR, ...HELD]) expect(codeOf(file), relative(root, file)).not.toMatch(/PLACE_REST_MS|placeRest/);
     // Nothing opens a store of the Editor's own: there is one, opened once.

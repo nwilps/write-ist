@@ -212,3 +212,40 @@ What changes:
 `TOOLBOX_VERSION` stays 1: no call was removed or renamed, and no call's promise changed.
 `test/app/toolbox.test.ts` holds the Editor to `memory` and to no timer of its own, and drives the
 four calls end to end.
+
+## Amended 2026-12-01: the Editor on the toolbox, and what it added (Noah, YUG-13)
+
+ADR-0046's PR 2 moved the Editor wholly onto the toolbox: it uses the grouped calls and imports
+nothing of the application's but `app/src/toolbox/index.ts`, and `test/app/toolbox.test.ts` now
+holds its folder to that, as it holds Notes, Plan and the template. Moving it needed these
+**additions**, each free under the versioning rule (1):
+
+- **`names`** — the name lists, as the toolbox's named things (`src/names/named-things.ts`):
+  `open(kinds)` for the names file, its headings declared by the caller; `share` and `lists`, so
+  any workspace reads the project's lists. The kinds are declared by whoever fills them; the
+  Editor declares character and location. `names.txt` keeps its place and its bytes.
+- **`jumpTo`** — the ranges a writer jumps between (the screenplay's scenes), in order, each one's
+  text and where it starts: `fill` by whoever has them, `list` for anyone.
+- **Rebindable keys** — a manifest may declare `hotkeys`, a `WorkspaceKeyTable`: keys the
+  workspace answers itself and the writer may rebind in Settings ▸ Hotkeys, kept under its ids in
+  `settings.json` and refused to every other workspace's `hotkeys.add`. ADR-0046 expected an
+  option on `hotkeys.add`; it is declared instead because Settings lists the Editor's commands
+  from Home, before any project is open and before any toolbox exists, as it always has.
+- **`writeChosen(path, bytes)`** — write once to a place `chooseCopyLocation` or
+  `choosePdfLocation` has just answered through the same toolbox; any other path is refused. Export
+  As and Save a Copy write through it.
+- **`files.disk(here?)`** — the `Filesystem` port held to the declared files, for code written
+  against the port (the Editor's manuscript session, drafts and goals); and a declared name may
+  hold a `*` (`manuscript *.fountain`, the Editor's open drafts).
+- **`menus.drop`** (a menu under a button, as the Editor's File, Edit and View rows) and
+  **`spelling.removeWord`** (an undone Add to Dictionary).
+- **In the public module**: the pieces every dialog is built from (`dialogAction`, `dialogKeys`,
+  `dialogSelect`, `dialogToggle`, `field`, `chevron`, `trouble`, `confirmDialog`, the Settings
+  cells), `dropMenu`, `scrollWindow`, the application's list of keys (read only), and
+  `wholeToolbox` — a context made of the earlier calls alone, read as a whole toolbox, which the
+  Editor reads its toolbox through until the earlier calls retire.
+
+**The earlier calls are not retired here.** `filesystem`, `places`, `workspacePlaces` and the flat
+calls are still part of version 1, and nothing in Write-ist uses them. Retiring them is the next
+amendment, and version 2 (ADR-0046). `TOOLBOX_VERSION` stays 1: nothing was removed or renamed,
+and no call's promise changed.

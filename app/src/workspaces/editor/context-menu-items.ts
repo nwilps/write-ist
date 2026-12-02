@@ -13,7 +13,7 @@
  * could do anything, so action text is not offered it greyed.
  */
 import { BookPlus } from "lucide";
-import type { MenuEntry, MenuItem } from "../../menus/drop-menu.ts";
+import type { MenuEntry, MenuItem } from "../../toolbox/index.ts";
 import { COMMANDS, hintOf, isAvailable, runCommand, type CommandHost } from "./commands.ts";
 
 /** How many of the dictionary's suggestions the menu offers. */

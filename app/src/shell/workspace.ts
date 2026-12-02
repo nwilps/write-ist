@@ -42,8 +42,10 @@ import type { ProjectDetails } from "../../../src/project/details.ts";
 import type { WorkspaceFiles } from "../../../src/project/workspace-files.ts";
 import type { WorkspacePlace, WorkspacePlaces } from "../../../src/project/workspace-places.ts";
 import type { WordAt } from "../../../src/spelling/plain.ts";
+import type { ByHand, NamedKind, NamedThings } from "../../../src/names/named-things.ts";
 import type { WorkspaceSetting } from "../../../src/settings/workspace-settings.ts";
 import type { ContextMenu, ContextMenuSpec } from "../menus/context-menu.ts";
+import type { DropMenu, MenuSpec } from "../menus/drop-menu.ts";
 import type { ConfirmSpec } from "../screens/confirm-dialog.ts";
 import type { ProjectDetailsRoute } from "../screens/project-dialogs.ts";
 import type { Chord } from "../screens/shortcuts.ts";
@@ -83,6 +85,72 @@ export interface WorkspaceHotkey {
   readonly act: () => void;
 }
 
+/**
+ * The names file, opened for the kinds a workspace declares
+ * (`toolbox.names.open`): what the writer added to and removed from each
+ * list by hand.
+ */
+export interface NamesFile<K extends string = string> {
+  /** What it holds; nothing by hand when there is none. Rejects when it will not read, and then nothing may write over it. */
+  readonly read: () => Promise<ByHand<K>>;
+  /**
+   * Write it, whole or not at all. `project` is where the project is now,
+   * for a write queued behind a rename; another project's is refused.
+   */
+  readonly write: (byHand: ByHand<K>, project?: Project) => Promise<void>;
+}
+
+/**
+ * One range a writer jumps between (*Jump to*, ADR-0046): a scene, in the
+ * screenplay. Places are positions in the document as it is now.
+ */
+export interface JumpRange {
+  /** Its text as written: the heading that starts it. */
+  readonly text: string;
+  /** Where it starts: the start of its heading's text. */
+  readonly start: number;
+  /** Where its heading's text ends, which is where a jump puts the caret. */
+  readonly end: number;
+}
+
+/** A key someone has, by whose it is: `{ label: "Bold", chord: Ctrl+B }`. */
+export interface TakenKey {
+  readonly label: string;
+  readonly chord: Chord;
+}
+
+/** A command as Settings ▸ Hotkeys lists it. */
+export interface ListedHotkey {
+  /** Stable: the writer's own keys for it are kept under this id in their settings. */
+  readonly id: string;
+  readonly label: string;
+  /** Its own keys, before the writer changed any. */
+  readonly defaults: readonly Chord[];
+  /** Locked: shown, and never the writer's to change. */
+  readonly fixed: boolean;
+}
+
+/**
+ * **A workspace's own table of keys, which the writer may rebind** in
+ * Settings ▸ Hotkeys (`WorkspaceManifest.hotkeys`). The workspace answers its
+ * keys itself, where and when it chooses — the Editor's, some only while the
+ * paper has the keys, some wherever focus is; the application lists them,
+ * keeps the writer's own in their settings and hands them back through `use`,
+ * and refuses any of them to another workspace's `toolbox.hotkeys.add`.
+ * Declared in the manifest, not added at mount, because Settings lists them
+ * from Home too, before any project is open. Added 2026-12-01 (ADR-0046).
+ */
+export interface WorkspaceKeyTable {
+  /** What Settings ▸ Hotkeys lists, in order. */
+  readonly listed: () => readonly ListedHotkey[];
+  /** Keys none of its commands may be given: the menus' access keys, the surface's Bold. */
+  readonly reserved: readonly TakenKey[];
+  /** Every key it answers now, the writer's included. */
+  readonly taken: () => readonly TakenKey[];
+  /** The writer's own keys, by id, as Settings keeps them: answer these from now on. */
+  readonly use: (bindings: Readonly<Record<string, readonly Chord[]>>) => void;
+}
+
 /** A goal for the Goal pill: what it says, and the hooks the stylesheet colours it by. */
 export interface GoalPill {
   readonly text: string;
@@ -96,7 +164,8 @@ export interface GoalPill {
  *
  * Grouped by what it is for; each call is one line (`docs/WORKSPACES.md`
  * has an example of every one). After the groups come the calls the context
- * had before the toolbox, which the Editor still uses (`EarlierCalls`).
+ * had before the toolbox (`EarlierCalls`), kept for version 1 and used by
+ * nothing in Write-ist since the Editor moved onto the groups (ADR-0046).
  */
 export interface Toolbox extends EarlierCalls {
   /** Which version of this contract it is. */
@@ -181,6 +250,12 @@ export interface Toolbox extends EarlierCalls {
     readonly suggest: (word: string) => Promise<readonly string[]>;
     /** Add a word to the writer's own dictionary. Answers whether it was new. */
     readonly addWord: (word: string) => Promise<boolean>;
+    /**
+     * Take a word the writer added out of their dictionary again — an undone
+     * Add to Dictionary. The shipped dictionary is never changed. Answers
+     * whether it was one of theirs. Added 2026-12-01 (ADR-0046).
+     */
+    readonly removeWord: (word: string) => Promise<boolean>;
   };
 
   /**
@@ -219,12 +294,56 @@ export interface Toolbox extends EarlierCalls {
   };
 
   /**
+   * **Named things** — the lists of names a manuscript uses (the Editor's
+   * characters and locations), of kinds declared by whoever fills them: the
+   * counts, what the writer added and removed by hand, the names file
+   * (`names.txt`, in the project) and the offer by prefix
+   * (`src/names/named-things.ts`). Any workspace may read the lists. Added
+   * 2026-12-01 (ADR-0046).
+   */
+  readonly names: {
+    /** The names file, for these kinds, each with its headings in the file. */
+    readonly open: <K extends string>(kinds: readonly NamedKind<K>[]) => NamesFile<K>;
+    /**
+     * These are the project's lists from now on: the workspace that fills
+     * them says so, and hands how to ask for them as they are. Answers how to
+     * stop; coming down stops it too.
+     */
+    readonly share: (lists: () => NamedThings | undefined) => () => void;
+    /** The project's lists as they are now, or `undefined` while no workspace fills them. */
+    readonly lists: () => NamedThings | undefined;
+  };
+
+  /**
+   * ***Jump to*** — the ranges a writer jumps between, in order, each one's
+   * text and where it starts: the Editor's scenes. Whoever has them fills the
+   * list; any workspace may read it. The screenplay's panel calls them
+   * "Scenes". Added 2026-12-01 (ADR-0046).
+   */
+  readonly jumpTo: {
+    /**
+     * These are the project's ranges from now on: how to ask for them as
+     * they are, read only when someone asks. Answers how to stop; coming down
+     * stops it too.
+     */
+    readonly fill: (ranges: () => readonly JumpRange[]) => () => void;
+    /** The ranges now, in order; none while no workspace fills the list. */
+    readonly list: () => readonly JumpRange[];
+  };
+
+  /**
    * **Menus** — Write-ist's own (ADR-0034), never the system's: the menu File,
    * Edit and View are drawn with, opened where the workspace says.
    */
   readonly menus: {
     /** Open a menu of items at a point; answers it, to close. */
     readonly open: (spec: ContextMenuSpec) => ContextMenu;
+    /**
+     * Make a button drop a menu of items below it, as the Editor's File, Edit
+     * and View rows do, with an access key held with Alt (`spec.access`).
+     * Answers it, to dispose of. Added 2026-12-01 (ADR-0046).
+     */
+    readonly drop: (trigger: HTMLButtonElement, spec: MenuSpec) => DropMenu;
     /** A menu-like thing of the workspace's own (a picker) is open: any other closes. */
     readonly claim: (menu: { readonly close: (returnFocus?: boolean) => void }) => void;
     /** …and is closed again. */
@@ -314,20 +433,29 @@ export interface Toolbox extends EarlierCalls {
   readonly chooseCopyLocation: (suggestedName: string) => Promise<string | undefined>;
   /** The same for the PDF export: a save dialog, the chosen path or `undefined`. */
   readonly choosePdfLocation: (suggestedName: string) => Promise<string | undefined>;
+  /**
+   * Write a file to the place the writer has just chosen — a path
+   * `chooseCopyLocation` or `choosePdfLocation` answered through this
+   * toolbox, once — whole or not at all. Any other path is refused, writing
+   * nothing: Export As and Save a Copy write outside the project, and only
+   * there. Added 2026-12-01 (ADR-0046).
+   */
+  readonly writeChosen: (path: string, bytes: Uint8Array) => Promise<void>;
 }
 
 /**
  * **The calls the context had before the toolbox** — part of version 1, and
- * kept. The Editor reaches the manuscript through them (`filesystem` is the
- * whole disk, which the manuscript, its names and its exports need); each of
- * the others is the same as a grouped call above. **A new workspace uses the
+ * kept. Nothing in Write-ist calls them since the Editor moved onto the
+ * groups (ADR-0046, 2026-12-01): its manuscript goes through `files.disk`,
+ * scoped to its declared files, and its exports through `writeChosen`. Each
+ * flat one is the same as a grouped call above. **A new workspace uses the
  * groups**, never these: `files` keeps it to its own files, where
- * `filesystem` would not. `test/app/toolbox.test.ts` holds Notes and Plan to
- * that. Retiring these, once the Editor has moved, is a dated amendment to
- * ADR-0045.
+ * `filesystem` would not. `test/app/toolbox.test.ts` holds the Editor, Notes
+ * and Plan to that. Retiring these is a dated amendment to ADR-0045, and
+ * version 2.
  */
 export interface EarlierCalls {
-  /** The disk, unscoped: the Editor's manuscript. A new workspace uses `files`. */
+  /** The disk, unscoped. A new workspace uses `files`; the Editor uses `files.disk`. */
   readonly filesystem: Filesystem;
   /** `window.whenSwitchedAway`. */
   readonly whenSwitchedAway: (act: () => void) => () => void;
@@ -477,6 +605,12 @@ export interface WorkspaceManifest {
    * the hook is here so the next one need not change the application.
    */
   readonly settings?: readonly WorkspaceSetting[];
+  /**
+   * Its own table of keys the writer may rebind in Settings ▸ Hotkeys
+   * (`WorkspaceKeyTable`), if it has one: the Editor's command table. Most
+   * workspaces add a key or two with `toolbox.hotkeys.add` instead.
+   */
+  readonly hotkeys?: WorkspaceKeyTable;
   /** Draw it into the element given, and answer how to take it down. Everything it may use is in `toolbox`. */
   readonly mount: (into: HTMLElement, toolbox: Toolbox) => MountedWorkspace;
 }

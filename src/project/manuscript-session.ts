@@ -71,6 +71,17 @@ import { editingSession } from "./save.ts";
 /** Where the work stands against the disk, for the save pill. */
 export type SavedState = "saved" | "unsaved" | "saving";
 
+/**
+ * The names file, as the toolbox opens it for the screenplay's kinds
+ * (`toolbox.names`, ADR-0046). Without one, the session reads and writes
+ * `names.txt` through its filesystem, as before — the same file, the same way.
+ */
+export interface SessionNamesFile {
+  readonly read: () => Promise<ListsByHand>;
+  /** Whole or not at all, at the project as it is now. */
+  readonly write: (byHand: ListsByHand, project: Project) => Promise<void>;
+}
+
 /** What a session needs of the world. The Editor's `WorkspaceContext` carries most of it. */
 export interface SessionPorts {
   readonly filesystem: Filesystem;
@@ -116,6 +127,8 @@ export interface SessionPorts {
    * and comments being lit still work.
    */
   readonly readOnly?: boolean;
+  /** The names file through the toolbox; without it, through `filesystem`. */
+  readonly namesFile?: SessionNamesFile;
 }
 
 /** A line the caret is in: where it begins, and the name it gave when the caret arrived. */
@@ -148,11 +161,12 @@ export async function readManuscript(
   project: Project,
   report: (trouble: string) => void,
   file?: string,
+  namesFile?: Pick<SessionNamesFile, "read">,
 ): Promise<ManuscriptRead> {
   const opened = await openProject(filesystem, project, file);
   let namesByHand: ListsByHand | undefined;
   try {
-    namesByHand = await readNamesFile(filesystem, project);
+    namesByHand = await (namesFile === undefined ? readNamesFile(filesystem, project) : namesFile.read());
   } catch (error) {
     report(
       `Write-ist could not read this project's character and location lists, so it will not change them. ` +
@@ -217,6 +231,8 @@ export interface ManuscriptSession {
    * until the next save puts it in the new place.
    */
   readonly moveProject: (move: () => Promise<Project>) => Promise<Project>;
+  /** The project as this session writes it now: where a rename moved it, from the moment it did. */
+  readonly project: Project;
   /**
    * Resolves when every change to the name lists so far has been written, and every
    * change to the dictionary made (or has failed, and been said).
@@ -507,7 +523,8 @@ export function manuscriptSession(ports: SessionPorts, read: ManuscriptRead): Ma
     writingNames = writingNames.then(() =>
       inFolderTurn(async () => {
         try {
-          await writeNamesFile(ports.filesystem, session.project, toWrite);
+          if (ports.namesFile === undefined) await writeNamesFile(ports.filesystem, session.project, toWrite);
+          else await ports.namesFile.write(toWrite, session.project);
         } catch (error) {
           ports.report(
             `Write-ist could not save the change to the list. It holds while this project is open. ` +
@@ -548,6 +565,9 @@ export function manuscriptSession(ports: SessionPorts, read: ManuscriptRead): Ma
     },
     get layout() {
       return laid;
+    },
+    get project() {
+      return session.project;
     },
     get names() {
       return names;

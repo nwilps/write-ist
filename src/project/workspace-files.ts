@@ -104,6 +104,18 @@ export interface WorkspaceFiles {
   readonly move: (from: string, to: string) => Promise<void>;
   /** Delete a file directly inside a declared folder, for good. Ask the writer first. */
   readonly remove: (path: string) => Promise<void>;
+  /**
+   * **The disk, scoped to these files** — the `Filesystem` port, with absolute
+   * paths, for code that was written against it (the Editor's manuscript
+   * session, its drafts and goals: ADR-0046). Every path must be one this
+   * workspace declared, in the project; anything else is refused before the
+   * disk is asked, and the project's folder lists only what is declared.
+   * Nothing it offers moves or removes a folder. `here` is where the project
+   * is now as the caller sees it — a save queued behind a rename goes to the
+   * new folder before the shell has heard — and is used only while it is the
+   * same project. Added 2026-12-01.
+   */
+  readonly disk: (here?: () => Project | undefined) => Filesystem;
 }
 
 /** Thrown for a path the workspace did not declare; nothing was touched. */
@@ -112,15 +124,21 @@ export class NotDeclared extends Error {}
 /** A relative path, one or two plain segments: no `..`, no `.`, nothing hidden, no backslash. */
 const PLAIN_SEGMENT = /^(?!\.)[^/\\]+$/;
 
-/** The declared folders (without their `/`) and files. */
-function declarations(declared: readonly string[]): { folders: Set<string>; files: Set<string> } {
+/**
+ * The declared folders (without their `/`), files, and file patterns: a
+ * declared name with a `*` in it stands for any name with something in its
+ * place, no `/` — the Editor's open drafts are `manuscript *.fountain`.
+ */
+function declarations(declared: readonly string[]): { folders: Set<string>; files: Set<string>; patterns: RegExp[] } {
   const folders = new Set<string>();
   const files = new Set<string>();
+  const patterns: RegExp[] = [];
   for (const entry of declared) {
     if (entry.endsWith("/")) folders.add(entry.slice(0, -1));
+    else if (entry.includes("*")) patterns.push(new RegExp(`^${entry.split("*").map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[^/]+")}$`));
     else files.add(entry);
   }
-  return { folders, files };
+  return { folders, files, patterns };
 }
 
 /** The declared folder `path` is directly inside, or `undefined`. */
@@ -131,11 +149,12 @@ function folderOf(path: string, folders: ReadonlySet<string>): string | undefine
 }
 
 export function workspaceFiles(ports: WorkspaceFilesPorts): WorkspaceFiles {
-  const { folders, files } = declarations(ports.declared);
+  const { folders, files, patterns } = declarations(ports.declared);
   const quiet = (): (() => void) => () => {};
 
+  const isDeclaredFile = (path: string): boolean => files.has(path) || patterns.some((pattern) => pattern.test(path));
   const allows = (path: string): boolean =>
-    (files.has(path) && path.split("/").every((segment) => PLAIN_SEGMENT.test(segment))) || folderOf(path, folders) !== undefined;
+    (isDeclaredFile(path) && path.split("/").every((segment) => PLAIN_SEGMENT.test(segment))) || folderOf(path, folders) !== undefined;
   const check = (path: string): string => {
     if (!allows(path)) throw new NotDeclared(`${path} is not one of this workspace's files, so it has been left alone.`);
     return path;
@@ -224,5 +243,96 @@ export function workspaceFiles(ports: WorkspaceFilesPorts): WorkspaceFiles {
       if (folder === undefined) throw new NotDeclared(`${path} is not inside one of this workspace's folders, so it has been left alone.`);
       await ports.filesystem.removeWorkspaceFile(at(path), folder);
     },
+    disk: (here) => scopedDisk(ports.filesystem, () => roots(ports.project(), here?.()), { allows, isFolder: (name) => folders.has(name) && PLAIN_SEGMENT.test(name), isDeclaredFile }),
+  };
+}
+
+/** The project's folder as the shell has it, and as the caller has it if that differs and is the same project. */
+function roots(shell: Project, here: Project | undefined): readonly string[] {
+  const trim = (path: string): string => path.replace(/\/+$/, "");
+  return here === undefined || here.marker.projectId !== shell.marker.projectId || trim(here.path) === trim(shell.path)
+    ? [trim(shell.path)]
+    : [trim(here.path), trim(shell.path)];
+}
+
+/** What a path is, against the declaration: a declared file or folder, the project's folder itself, or neither. */
+interface Scope {
+  readonly allows: (relative: string) => boolean;
+  readonly isFolder: (relative: string) => boolean;
+  readonly isDeclaredFile: (relative: string) => boolean;
+}
+
+/** The `Filesystem` port, held to a workspace's declared files (`WorkspaceFiles.disk`). */
+function scopedDisk(filesystem: Filesystem, rootsNow: () => readonly string[], scope: Scope): Filesystem {
+  /** The path inside the project, or `undefined` when it is not in it; `""` is the folder itself. */
+  const inside = (path: string): string | undefined => {
+    for (const root of rootsNow()) {
+      if (path === root) return "";
+      if (path.startsWith(`${root}/`)) return path.slice(root.length + 1);
+    }
+    return undefined;
+  };
+  const refuse = (path: string): never => {
+    throw new NotDeclared(`${path} is not one of this workspace's files, so it has been left alone.`);
+  };
+  const file = (path: string): string => {
+    const relative = inside(path);
+    return relative !== undefined && scope.allows(relative) ? path : refuse(path);
+  };
+  const folder = (path: string): string => {
+    const relative = inside(path);
+    return relative !== undefined && relative !== "" && scope.isFolder(relative) ? path : refuse(path);
+  };
+  const never = async (path: string): Promise<never> => refuse(path);
+  return {
+    readDirectory: async (path) => {
+      const relative = inside(path);
+      // The project's folder lists only what is declared; a declared folder, all of it.
+      if (relative === "") {
+        const entries = await filesystem.readDirectory(path);
+        return entries.filter((entry) => (entry.isDirectory ? scope.isFolder(entry.name) : scope.isDeclaredFile(entry.name)));
+      }
+      return filesystem.readDirectory(folder(path));
+    },
+    readFile: async (path) => filesystem.readFile(file(path)),
+    writeFile: async (path, bytes) => filesystem.writeFile(file(path), bytes),
+    createDirectory: async (path) => filesystem.createDirectory(folder(path)),
+    exists: async (path) => filesystem.exists(file(path)),
+    modifiedAt: async (path) => filesystem.modifiedAt(file(path)),
+    appendFile: async (path, bytes) => filesystem.appendFile(file(path), bytes),
+    moveFile: async (from, to) => filesystem.moveFile(file(from), file(to)),
+    removeWorkspaceFile: async (path, name) => {
+      file(path);
+      if (!scope.isFolder(name) || inside(path) !== `${name}/${path.slice(path.lastIndexOf("/") + 1)}`) refuse(path);
+      return filesystem.removeWorkspaceFile(path, name);
+    },
+    moveFolder: never,
+    removeEmptyFolder: never,
+    exileFromGraveyard: never,
+  };
+}
+
+/**
+ * The `Filesystem` port for an export, which writes outside the project: it
+ * writes only through `write` — the toolbox's `writeChosen`, to the place the
+ * writer has just chosen — and does nothing else at all.
+ */
+export function chosenPlaceDisk(write: (path: string, bytes: Uint8Array) => Promise<void>): Filesystem {
+  const never = async (path: string): Promise<never> => {
+    throw new NotDeclared(`An export writes only where it was asked to, so ${path} has been left alone.`);
+  };
+  return {
+    readDirectory: never,
+    readFile: never,
+    writeFile: write,
+    createDirectory: never,
+    exists: never,
+    modifiedAt: never,
+    appendFile: never,
+    moveFile: never,
+    removeWorkspaceFile: never,
+    moveFolder: never,
+    removeEmptyFolder: never,
+    exileFromGraveyard: never,
   };
 }

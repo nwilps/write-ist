@@ -11,8 +11,8 @@
  * `placeOffer` lines the list up once it is on the paper.
  */
 import type { Coords, Drawing } from "../../../../src/screenplay/autocomplete.ts";
-import { element } from "../../screens/element.ts";
 import { scrollerOf } from "./caret-margin.ts";
+import { element } from "../../toolbox/index.ts";
 
 export function drawOffer(drawing: Drawing): HTMLElement {
   const ghost = element("span", { className: "autocomplete__ghost", textContent: drawing.ghost });

@@ -8,7 +8,7 @@
 import { PAGE } from "../../../../src/screenplay/geometry.ts";
 import type { TitlePageField } from "../../../../src/screenplay/document.ts";
 import { SHEET_POINTS, titlePageRuns } from "../../../../src/screenplay/title-page-layout.ts";
-import { element } from "../../screens/element.ts";
+import { element } from "../../toolbox/index.ts";
 
 const SVG = "http://www.w3.org/2000/svg";
 

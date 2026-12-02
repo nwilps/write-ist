@@ -31,10 +31,7 @@
  */
 import { ChevronLeft, createElement, Lock, type IconNode } from "lucide";
 import { draftMap, type DraftMap, type Drafts, type LockedDraft, type MapNode, type OpenDraft } from "../../../../src/project/drafts.ts";
-import { dialogAction } from "../../screens/dialog-action.ts";
-import { dialogKeys } from "../../screens/dialog-keys.ts";
-import { element } from "../../screens/element.ts";
-import { trouble } from "../../screens/trouble.ts";
+import { dialogAction, dialogKeys, element, trouble } from "../../toolbox/index.ts";
 
 export interface DraftTreeOptions {
   readonly drafts: Drafts;

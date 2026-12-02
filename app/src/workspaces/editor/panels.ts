@@ -10,7 +10,7 @@
  * **What is wired and what is not.** Bold, italic and underline run the marks
  * the keyboard already runs; an element row sets the type the way Tab does,
  * and Ctrl+1…7 say the same thing from the keyboard. A menu row opens the menu
- * it is handed (`app/src/menus/`), and a row with none
+ * it is handed, dropped through the toolbox (`toolbox.menus.drop`), and a row with none
  * is drawn and does nothing yet. Add comment opens a comment's card over the
  * selection, as Ctrl+M and the right-click menu do (`comment-cards.ts`). A
  * scene in the Scenes list takes the caret to its heading, as Next Scene does.
@@ -22,12 +22,9 @@ import type { EditorView } from "prosemirror-view";
 import { NUMBERED_TYPES, setElementType } from "../../../../src/screenplay/element-keys.ts";
 import type { ElementType } from "../../../../src/screenplay/document.ts";
 import { screenplaySchema } from "../../../../src/screenplay/schema.ts";
-import { dropMenu, type DropMenu, type MenuEntry } from "../../menus/drop-menu.ts";
-import { element } from "../../screens/element.ts";
-import { scrollWindow } from "../../screens/scroll-window.ts";
-import { chordHint } from "../../screens/shortcuts.ts";
+import { chordHint, dropMenu, element, scrollWindow, type DropMenu, type MenuEntry, type Toolbox } from "../../toolbox/index.ts";
 import { commandById, hintOf, whenKeyBindingsChange, type Command } from "./commands.ts";
-import { jumpToHeading, sceneHeadings } from "./scene-jump.ts";
+import { jumpToHeading, sceneHeadings, type SceneHeading } from "./scene-jump.ts";
 
 /** The three menu rows, and the letter each answers to with Alt held. */
 const MENUS: readonly (readonly [string, string])[] = [
@@ -101,11 +98,16 @@ export function keepWheelIn(list: HTMLElement, event: WheelEvent): void {
 /**
  * @param menus The items of each menu row, by its name. A row that is not
  *   here has no menu yet.
+ * @param drop How a menu row drops its menu: the toolbox's (`toolbox.menus.drop`).
+ * @param jumpTo The *Jump to* list the Scenes panel shows: the toolbox's
+ *   (`toolbox.jumpTo`). Without it, the scenes are read off the paper.
  */
 export function sidePanels(
   openSearch: () => void = () => {},
   menus: Readonly<Record<string, readonly MenuEntry[]>> = {},
   addComment: () => void = () => {},
+  drop: Toolbox["menus"]["drop"] = dropMenu,
+  jumpTo?: () => readonly SceneHeading[],
 ): Panels {
   let view: EditorView | undefined;
   const openMenus: DropMenu[] = [];
@@ -145,7 +147,7 @@ export function sidePanels(
       const trigger = row(label, chordHint({ key: access, alt: true }));
       const items = menus[label];
       if (items === undefined) return trigger;
-      const opened = dropMenu(trigger, { label, access, items });
+      const opened = drop(trigger, { label, access, items });
       openMenus.push(opened);
       return opened.anchor;
     }),
@@ -159,7 +161,7 @@ export function sidePanels(
   sceneList.addEventListener("click", (event) => {
     const chosen = event.target instanceof Element ? event.target.closest(".panel__scene") : null;
     if (chosen === null || view === undefined) return;
-    const heading = sceneHeadings(view.state.doc)[[...sceneList.children].indexOf(chosen)];
+    const heading = (jumpTo?.() ?? sceneHeadings(view.state.doc))[[...sceneList.children].indexOf(chosen)];
     if (heading !== undefined) jumpToHeading(view, heading.end);
   });
   // No scrollbar: Open Project's chevrons say there is more above or below
@@ -208,7 +210,7 @@ export function sidePanels(
   const update = (state: EditorState): void => {
     // The scene headings Previous and Next Scene visit. Redrawn only when the
     // list is not the one drawn.
-    const headings = sceneHeadings(state.doc).map((heading) => heading.text);
+    const headings = (jumpTo?.() ?? sceneHeadings(state.doc)).map((heading) => heading.text);
     const key = JSON.stringify(headings);
     if (key !== listed) {
       listed = key;

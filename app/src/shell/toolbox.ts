@@ -8,17 +8,19 @@
  * Nothing here knows what a workspace is for. It reads the manifest's id,
  * name, `files` and `settings`, and nothing else of it.
  */
+import { NAMES_FILE } from "../../../src/project/bundle.ts";
 import { readDetails } from "../../../src/project/details.ts";
+import { readByHand, writeByHand, type NamedThings } from "../../../src/names/named-things.ts";
 import { workspaceFiles } from "../../../src/project/workspace-files.ts";
 import { plainSpelling, type PlainSpellEngine, type WordAt } from "../../../src/spelling/plain.ts";
 import { settingValue, type WorkspaceSettingValues } from "../../../src/settings/workspace-settings.ts";
 import { openContextMenu } from "../menus/context-menu.ts";
-import { claimMenu, releaseMenu } from "../menus/drop-menu.ts";
+import { claimMenu, dropMenu, releaseMenu } from "../menus/drop-menu.ts";
 import { showConfirm } from "../screens/confirm-dialog.ts";
 import { chordMatches, isCapturedKey } from "../screens/shortcuts.ts";
 import { addHotkey } from "./hotkeys.ts";
 import type { WorkspacePlace } from "../../../src/project/workspace-places.ts";
-import { TOOLBOX_VERSION, type EarlierCalls, type Toolbox, type WorkspaceManifest } from "./workspace.ts";
+import { TOOLBOX_VERSION, type EarlierCalls, type JumpRange, type Toolbox, type WorkspaceManifest } from "./workspace.ts";
 
 /** How long the writer rests before their place is kept (`memory.moved`). Leaving keeps it too. */
 export const PLACE_REST_MS = 5_000;
@@ -40,6 +42,14 @@ export interface ToolboxParts {
   readonly appSettings: () => WorkspaceSettingValues | undefined;
   /** The writer changed Settings. Answers how to stop listening. */
   readonly whenAppSettingsChanged: (act: () => void) => () => void;
+  /** What every workspace of the project reads alike: its named things and its *Jump to* list. */
+  readonly shared?: ProjectShared;
+}
+
+/** Where the project's lists are, shared by every workspace's toolbox (`names.share`, `jumpTo.fill`). */
+export interface ProjectShared {
+  lists: (() => NamedThings | undefined) | undefined;
+  jumpTo: (() => readonly JumpRange[]) | undefined;
 }
 
 /** A toolbox, and how to put it away when its workspace comes down. */
@@ -52,6 +62,7 @@ export interface BuiltToolbox {
 export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
   const { manifest, earlier } = parts;
   const id = manifest.id;
+  const detailsChanged: Toolbox["whenDetailsChanged"] = (act) => earlier.whenDetailsChanged?.(act) ?? (() => {});
   const projectId = (): string => earlier.project.marker.projectId;
 
   // --- Hotkeys: answered while this workspace is on screen and no dialog is open. ---
@@ -86,7 +97,7 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
     resting = undefined;
   };
   const remember = async (place: WorkspacePlace, item?: string): Promise<boolean> => {
-    const places = earlier.workspacePlaces();
+    const places = earlier.workspacePlaces?.();
     if (places === undefined) return false;
     await places.remember(projectId(), id, place, item);
     kept.set(item, JSON.stringify(place));
@@ -105,7 +116,7 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
   const memory: Toolbox["memory"] = {
     recall: async (item) => {
       try {
-        return await earlier.workspacePlaces()?.recall(projectId(), id, item);
+        return await earlier.workspacePlaces?.()?.recall(projectId(), id, item);
       } catch {
         return undefined;
       }
@@ -119,7 +130,7 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
         if (movedTo === undefined) stopResting();
         else resting.item = movedTo;
       }
-      await earlier.workspacePlaces()?.forget(projectId(), id, item, movedTo);
+      await earlier.workspacePlaces?.()?.forget(projectId(), id, item, movedTo);
     },
     openedAt: (place, item) => {
       if (place === undefined) kept.delete(item);
@@ -139,6 +150,30 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
     stop: stopResting,
   };
 
+  // --- Named things: the names file, and the project's lists for any workspace to read. ---
+  const named: ProjectShared = parts.shared ?? { lists: undefined, jumpTo: undefined };
+  const shares = new Set<() => NamedThings | undefined>();
+  const unshare = (lists: () => NamedThings | undefined): void => {
+    shares.delete(lists);
+    if (named.lists === lists) named.lists = undefined;
+  };
+  // --- *Jump to*: the project's ranges, filled by whoever has them. ---
+  const fills = new Set<() => readonly JumpRange[]>();
+  const unfill = (ranges: () => readonly JumpRange[]): void => {
+    fills.delete(ranges);
+    if (named.jumpTo === ranges) named.jumpTo = undefined;
+  };
+
+  // --- A place the writer has just chosen, outside the project: written to once. ---
+  const chosen = new Set<string>();
+  const choosing =
+    (ask: (suggestedName: string) => Promise<string | undefined>) =>
+    async (suggestedName: string): Promise<string | undefined> => {
+      const path = await ask(suggestedName);
+      if (path !== undefined) chosen.add(path);
+      return path;
+    };
+
   const settingOf = (setting: string) => {
     const found = manifest.settings?.find((each) => each.id === setting);
     if (found === undefined) throw new Error(`${setting} is not one of ${manifest.name}'s settings.`);
@@ -147,11 +182,20 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
 
   const toolbox: Toolbox = {
     ...earlier,
+    // A context made of the earlier calls alone (`wholeToolbox`) may lack these two.
+    whenDetailsChanged: detailsChanged,
+    workspacePlaces: earlier.workspacePlaces ?? (() => undefined),
     get project() {
       return earlier.project;
     },
     version: TOOLBOX_VERSION,
     workspace: { id, name: manifest.name },
+    chooseCopyLocation: choosing(earlier.chooseCopyLocation),
+    choosePdfLocation: choosing(earlier.choosePdfLocation),
+    writeChosen: async (path, bytes) => {
+      if (!chosen.delete(path)) throw new Error("Write-ist writes a copy only where you have just chosen to put it, so nothing was written.");
+      await earlier.filesystem.writeFile(path, bytes);
+    },
     files: workspaceFiles({
       filesystem: earlier.filesystem,
       project: () => earlier.project,
@@ -168,6 +212,7 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
       misspelled: async (words) => (engine === undefined ? [] : engine.misspelled(words)),
       suggest: async (word) => (engine === undefined ? [] : engine.suggest(word)),
       addWord: async (word) => (engine === undefined ? false : engine.addWord(word)),
+      removeWord: async (word) => (await engine?.removeWord?.(word)) ?? false,
     },
     pills: {
       setStatus: earlier.setStatus,
@@ -196,8 +241,32 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
         return taken;
       },
     },
+    names: {
+      open: (kinds) => ({
+        read: () => readByHand(earlier.filesystem, earlier.project, NAMES_FILE, kinds),
+        write: async (byHand, project = earlier.project) => {
+          if (project.marker.projectId !== projectId()) throw new Error("That is not this project's names file.");
+          await writeByHand(earlier.filesystem, project, NAMES_FILE, kinds, byHand);
+        },
+      }),
+      share: (lists) => {
+        shares.add(lists);
+        named.lists = lists;
+        return () => unshare(lists);
+      },
+      lists: () => named.lists?.(),
+    },
+    jumpTo: {
+      fill: (ranges) => {
+        fills.add(ranges);
+        named.jumpTo = ranges;
+        return () => unfill(ranges);
+      },
+      list: () => named.jumpTo?.() ?? [],
+    },
     menus: {
       open: openContextMenu,
+      drop: dropMenu,
       claim: claimMenu,
       release: releaseMenu,
     },
@@ -213,7 +282,7 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
       },
       whenChanged: (act) => {
         const stopApp = parts.whenAppSettingsChanged(act);
-        const stopDetails = earlier.whenDetailsChanged(() => act());
+        const stopDetails = detailsChanged(() => act());
         return () => {
           stopApp();
           stopDetails();
@@ -225,7 +294,7 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
       read: async () => (await readDetails(earlier.filesystem, earlier.project.path)).details,
       edit: earlier.editProjectDetails,
       whenAsked: earlier.whenDetailsAsked,
-      whenChanged: earlier.whenDetailsChanged,
+      whenChanged: detailsChanged,
     },
     window: {
       whenSwitchedAway: earlier.whenSwitchedAway,
@@ -237,9 +306,44 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
     toolbox,
     dispose: () => {
       stopResting();
+      for (const lists of [...shares]) unshare(lists);
+      for (const ranges of [...fills]) unfill(ranges);
       for (const remove of [...removals]) remove();
       if (listening) window.removeEventListener("keydown", pressed, true);
       listening = false;
     },
   };
+}
+
+/** The grouped calls: a toolbox the shell built has every one. */
+const GROUPS = ["files", "memory", "spelling", "pills", "hotkeys", "names", "jumpTo", "menus", "dialogs", "settings", "details", "window"] as const;
+
+/**
+ * **A toolbox whole, from a context of version 1 that carries only the
+ * earlier calls** (`EarlierCalls`, ADR-0045). The shell always builds a whole
+ * one, and this hands it back untouched. A context made by hand before the
+ * groups — the tests that mount the Editor with the earlier calls alone — has
+ * each missing group made from its earlier calls, as the shell makes it, and
+ * the ones only the shell can give are inert: a hotkey is refused quietly,
+ * there is no pill beside the bar, no dictionary, and no setting of its own.
+ *
+ * The Editor reads its toolbox through this, so it uses the groups and nothing
+ * else. It goes when the earlier calls retire (ADR-0046, after PR 2).
+ */
+export function wholeToolbox(given: Toolbox, manifest: WorkspaceManifest, host: HTMLElement): Toolbox {
+  if (GROUPS.every((group) => given[group] !== undefined)) return given;
+  const { toolbox: made } = buildToolbox({
+    manifest,
+    host,
+    earlier: given,
+    setBesideBar: () => {},
+    onScreen: () => true,
+    appSettings: () => undefined,
+    whenAppSettingsChanged: () => () => {},
+  });
+  const own = Object.fromEntries(GROUPS.filter((group) => given[group] !== undefined).map((group) => [group, given[group]]));
+  return Object.defineProperty({ ...made, hotkeys: { add: () => undefined }, ...own }, "project", {
+    get: () => given.project,
+    enumerable: true,
+  });
 }

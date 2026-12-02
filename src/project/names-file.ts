@@ -37,8 +37,9 @@
  */
 import { NAMES_FILE } from "./bundle.ts";
 import type { Project } from "./bundle.ts";
-import { join, type Filesystem } from "./filesystem.ts";
-import { normaliseName, type NameKind } from "../screenplay/names.ts";
+import type { Filesystem } from "./filesystem.ts";
+import { parseByHand, readByHand, serialiseByHand, writeByHand, type NamedKind } from "../names/named-things.ts";
+import type { NameKind } from "../screenplay/names.ts";
 
 /** The names the writer added to each list by hand, and those they removed. */
 export interface ListsByHand extends Readonly<Record<NameKind, readonly string[]>> {
@@ -46,72 +47,34 @@ export interface ListsByHand extends Readonly<Record<NameKind, readonly string[]
   readonly removed?: Readonly<Record<NameKind, readonly string[]>>;
 }
 
-const KINDS: readonly NameKind[] = ["character", "location"];
-
-const HEADINGS: Readonly<Record<NameKind, string>> = {
-  character: "characters",
-  location: "locations",
-};
-
-const REMOVED_HEADINGS: Readonly<Record<NameKind, string>> = {
-  character: "removed characters",
-  location: "removed locations",
-};
-
-/** What an older Write-ist wrote for a removed name: read as removed, never written. */
-const HIDDEN_HEADINGS: Readonly<Record<NameKind, string>> = {
-  character: "hidden characters",
-  location: "hidden locations",
-};
+/**
+ * The screenplay's two kinds as the names file keeps them: their headings,
+ * and the older `hidden …` ones read as removed. The Editor declares these to
+ * the toolbox's named things (`toolbox.names`, ADR-0046).
+ */
+export const SCREENPLAY_NAME_KINDS: readonly NamedKind<NameKind>[] = [
+  { id: "character", heading: "characters", removedHeading: "removed characters", olderRemovedHeadings: ["hidden characters"] },
+  { id: "location", heading: "locations", removedHeading: "removed locations", olderRemovedHeadings: ["hidden locations"] },
+];
 
 export const NOTHING_BY_HAND: ListsByHand = { character: [], location: [] };
 
-/** One section's text: its heading, then its names, each once, in order; nothing when there are none. */
-function section(heading: string, names: readonly string[]): string {
-  const kept = [...new Set(names.map(normaliseName).filter((name) => name !== ""))].sort();
-  return kept.length === 0 ? "" : `${heading}\n${kept.map((name) => `  ${name}\n`).join("")}`;
-}
-
 /** The file's text for what the writer did by hand. */
 export function serialiseNamesFile(byHand: ListsByHand): string {
-  return [
-    ...KINDS.map((kind) => section(HEADINGS[kind], byHand[kind])),
-    ...KINDS.map((kind) => section(REMOVED_HEADINGS[kind], byHand.removed?.[kind] ?? [])),
-  ].join("");
+  return serialiseByHand(SCREENPLAY_NAME_KINDS, byHand);
 }
 
 /** What a file's text holds. */
 export function parseNamesFile(text: string): ListsByHand {
-  const added: Record<NameKind, string[]> = { character: [], location: [] };
-  const removed: Record<NameKind, string[]> = { character: [], location: [] };
-  let into: string[] | undefined;
-  for (const line of text.split(/\r?\n/)) {
-    if (line.trim() === "") continue;
-    if (!/^\s/.test(line)) {
-      const heading = line.trim().toLowerCase();
-      const kind = KINDS.find((one) => heading === HEADINGS[one]);
-      const gone = KINDS.find((one) => heading === REMOVED_HEADINGS[one] || heading === HIDDEN_HEADINGS[one]);
-      into = kind !== undefined ? added[kind] : gone !== undefined ? removed[gone] : undefined;
-      continue;
-    }
-    if (into === undefined) continue;
-    // An older file's hidden name carries a count after a tab: the name is what is before it.
-    const name = normaliseName(line.trim().split("\t")[0]!);
-    if (name !== "" && !into.includes(name)) into.push(name);
-  }
-  return removed.character.length === 0 && removed.location.length === 0 ? added : { ...added, removed };
+  return parseByHand(SCREENPLAY_NAME_KINDS, text);
 }
 
 /** What the bundle's names file holds; nothing done by hand when there is no file. */
 export async function readNamesFile(filesystem: Filesystem, project: Project): Promise<ListsByHand> {
-  const path = join(project.path, NAMES_FILE);
-  if (!(await filesystem.exists(path))) return NOTHING_BY_HAND;
-  const bytes = await filesystem.readFile(path);
-  return parseNamesFile(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  return readByHand(filesystem, project, NAMES_FILE, SCREENPLAY_NAME_KINDS);
 }
 
 /** Write it, whole or not at all (temp, flush, rename). */
 export async function writeNamesFile(filesystem: Filesystem, project: Project, byHand: ListsByHand): Promise<void> {
-  const bytes = new TextEncoder().encode(serialiseNamesFile(byHand));
-  await filesystem.writeFile(join(project.path, NAMES_FILE), bytes);
+  await writeByHand(filesystem, project, NAMES_FILE, SCREENPLAY_NAME_KINDS, byHand);
 }

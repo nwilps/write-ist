@@ -16,10 +16,7 @@
  * A modal `<dialog>` with no heading, as Settings' is, named for a screen
  * reader; Escape or Done closes it.
  */
-import { dialogAction } from "../../screens/dialog-action.ts";
-import { dialogKeys } from "../../screens/dialog-keys.ts";
-import { element } from "../../screens/element.ts";
-import { cell, emptyLine, onEnterWhileEditing, rowAction } from "../../screens/settings.ts";
+import { cell, dialogAction, dialogKeys, element, emptyLine, onEnterWhileEditing, rowAction } from "../../toolbox/index.ts";
 
 export interface NameListDialogOptions {
   /** "Character List" or "Location List": the dialog's name. */

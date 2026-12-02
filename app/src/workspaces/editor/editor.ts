@@ -54,8 +54,10 @@ import { PenLine } from "lucide";
 import { Selection, TextSelection } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { EXPORT_FORMATS, exportScript } from "../../../../src/project/export-formats.ts";
-import { MANUSCRIPT_FILE } from "../../../../src/project/bundle.ts";
-import { lockNames, readDrafts } from "../../../../src/project/drafts.ts";
+import { GOALS_FILE, MANUSCRIPT_FILE } from "../../../../src/project/bundle.ts";
+import { chosenPlaceDisk } from "../../../../src/project/workspace-files.ts";
+import { SCREENPLAY_NAME_KINDS } from "../../../../src/project/names-file.ts";
+import { DRAFTS_FOLDER, DRAFTS_INDEX, lockNames, openDraftFile, readDrafts } from "../../../../src/project/drafts.ts";
 import { draftDesk, fileOnPaper, type OnPaper } from "../../../../src/project/draft-desk.ts";
 import { exportScreenplay } from "../../../../src/screenplay/import.ts";
 import { clearComments } from "../../../../src/screenplay/comment-editing.ts";
@@ -72,15 +74,16 @@ import { printedPageCount } from "../../../../src/screenplay/pdf-pages.ts";
 import { hiddenTitlePage, setTitlePage, titlePageOf } from "../../../../src/screenplay/title-page-editing.ts";
 import { pasteInto } from "../../../../src/screenplay/clipboard.ts";
 import { caretPlaceFrom, caretPlaceOf, selectionAtPlace, type CaretPlace } from "../../../../src/screenplay/caret-place.ts";
-import { commandForKey, keyTakenAway, runCommand, type CommandHost } from "./commands.ts";
+import { commandForKey, EDITOR_KEY_TABLE, keyTakenAway, runCommand, type CommandHost } from "./commands.ts";
 import { contextMenuItems } from "./context-menu-items.ts";
-import { openContextMenu, type ContextMenu } from "../../menus/context-menu.ts";
 import { editorMenus } from "./menus.ts";
 import { sidePanels } from "./panels.ts";
+import { sceneHeadings } from "./scene-jump.ts";
 import { commentCards, type CommentCards } from "./comment-cards.ts";
 import { drawOffer, placeOffer } from "./autocomplete-draw.ts";
 import { placeOnBreak } from "../../../../src/screenplay/page-break-editing.ts";
-import { formattingOf, readDetails } from "../../../../src/project/details.ts";
+import { formattingOf } from "../../../../src/project/details.ts";
+import type { ProjectDetails } from "../../../../src/project/details.ts";
 import { formattingAttributes } from "./paper-formatting.ts";
 import { openNameListDialog } from "./name-list-dialog.ts";
 import type { NameKind } from "../../../../src/screenplay/names.ts";
@@ -104,16 +107,18 @@ import { openGoalsDialog } from "./goals-dialog.ts";
 import { openKeyboardShortcutsDialog } from "./keyboard-shortcuts-dialog.ts";
 import { openTitlePageDialog } from "./title-page-dialog.ts";
 import { openSearch, type SearchDialog } from "./search-dialog.ts";
-import { element } from "../../screens/element.ts";
-import { tauriSpellEngine } from "../../spell-tauri.ts";
-import { message } from "../../screens/trouble.ts";
-import { isCapturedKey, type Chord } from "../../screens/shortcuts.ts";
-import type {
-  MountedWorkspace,
-  WorkspaceContext,
-  WorkspaceManifest,
-} from "../../shell/workspace.ts";
-import type { WorkspacePlace } from "../../toolbox/index.ts";
+import {
+  element,
+  isCapturedKey,
+  message,
+  wholeToolbox,
+  type Chord,
+  type ContextMenu,
+  type MountedWorkspace,
+  type Toolbox,
+  type WorkspaceManifest,
+  type WorkspacePlace,
+} from "../../toolbox/index.ts";
 /** How often the Goal pill looks at the clock, to notice the day has turned over. */
 const GOAL_REFRESH_MS = 60_000;
 /**
@@ -131,11 +136,22 @@ export const editorWorkspace: WorkspaceManifest = {
   icon: PenLine,
   // The manuscript is written here, so a project always has it.
   alwaysOn: true,
-  files: [MANUSCRIPT_FILE],
+  // What it writes (ADR-0046): the manuscript and each open draft beside it
+  // (`manuscript 2a.fountain`), the locked drafts, their index, and the goals.
+  // The names file is the toolbox's (`toolbox.names`).
+  files: [MANUSCRIPT_FILE, openDraftFile("*"), `${DRAFTS_FOLDER}/`, DRAFTS_INDEX, GOALS_FILE],
+  // The command table: listed in Settings ▸ Hotkeys and rebindable there, answered by the Editor.
+  hotkeys: EDITOR_KEY_TABLE,
   mount,
 };
 
-function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
+function mount(into: HTMLElement, given: Toolbox): MountedWorkspace {
+  // Everything the Editor uses is a grouped call on its toolbox (ADR-0045, ADR-0046).
+  const toolbox = wholeToolbox(given, editorWorkspace, into);
+  // The disk, scoped to the files the manifest declares: the manuscript
+  // session, the drafts and the goals are handed this, so the save routine
+  // itself is unchanged. It follows a rename the session has made.
+  const disk = toolbox.files.disk(() => session?.project);
   const page = element("div", { className: "page" });
   const reading = element("p", {
     className: "page__reading",
@@ -173,9 +189,9 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
    */
   const desk = draftDesk(
     {
-      filesystem: context.filesystem,
-      project: () => context.project,
-      report: context.report,
+      filesystem: disk,
+      project: () => toolbox.project,
+      report: toolbox.report,
       gone: () => gone,
     },
     {
@@ -288,7 +304,7 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
         pasteInto(target, incoming);
       } catch {
         // The webview may refuse a read that no key press asked for.
-        context.report("Write-ist could not read the clipboard from the menu. Press Ctrl+V to paste.");
+        toolbox.report("Write-ist could not read the clipboard from the menu. Press Ctrl+V to paste.");
       }
     })();
   };
@@ -303,7 +319,7 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
     // A newer right-click, or leaving, came while the dictionary was answering.
     if (ask !== contextAsks || gone || view === undefined) return;
     const editing = view;
-    contextMenu = openContextMenu({
+    contextMenu = toolbox.menus.open({
       label: "Edit",
       items,
       x,
@@ -368,16 +384,17 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
       pageCount: () => printedPageCount(writing.manuscript(), formatting),
       write: (format, range, emphasis) =>
         exportScript(format, {
-          filesystem: context.filesystem,
-          project: context.project,
-          places: context,
+          // Outside the project: only to the place the writer has just chosen.
+          filesystem: chosenPlaceDisk(toolbox.writeChosen),
+          project: toolbox.project,
+          places: toolbox,
           document: writing.manuscript,
           faces: courierPrimeFaces,
           range,
           formatting,
           ...(emphasis === undefined ? {} : { emphasis }),
         }),
-      report: context.report,
+      report: toolbox.report,
       closed: () => view?.focus(),
     });
   };
@@ -409,7 +426,16 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
       closed: () => view?.focus(),
     });
   };
-  const stopListeningForGoals = context.whenGoalsAsked(editGoals);
+  const stopListeningForGoals = toolbox.pills.whenGoalsAsked(editGoals);
+  // The name lists are the toolbox's named things (ADR-0046): the Editor
+  // declares the screenplay's two kinds, the session feeds them each
+  // element's names, and any workspace may read them as they are.
+  const namesFile = toolbox.names.open(SCREENPLAY_NAME_KINDS);
+  const stopSharingNames = toolbox.names.share(() => session?.names);
+  // *Jump to* is the toolbox's list (ADR-0046): the Editor fills it from the
+  // scene headings, read when asked, and the Scenes panel and Previous/Next
+  // Scene read it from there.
+  const stopFillingJumpTo = toolbox.jumpTo.fill(() => (session === undefined ? [] : sceneHeadings(session.state.doc)));
   // Edit ▸ Character List and Location List: the names autocomplete offers.
   // Adding and removing say nothing; the list redrawn is the answer.
   const editNameList = (kind: NameKind): void => {
@@ -418,7 +444,7 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
     openNameListDialog(into, {
       title: kind === "character" ? "Character List" : "Location List",
       noun: kind,
-      names: () => writing.nameList(kind),
+      names: () => toolbox.names.lists()?.list(kind) ?? [],
       add: (name) => writing.addName(kind, name),
       remove: (name) => writing.removeName(kind, name),
       closed: () => view?.focus(),
@@ -445,13 +471,13 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
   // stay as they are.
   const editProjectDetails = (): void => {
     if (session === undefined || view === undefined || into.querySelector("dialog[open]") !== null) return;
-    context.editProjectDetails({ into, carryOut: session.moveProject, closed: () => view?.focus() });
+    toolbox.details.edit({ into, carryOut: session.moveProject, closed: () => view?.focus() });
   };
-  const stopListeningForDetails = context.whenDetailsAsked(editProjectDetails);
+  const stopListeningForDetails = toolbox.details.whenAsked(editProjectDetails);
   // File ▸ Settings…: the application's, over the paper, never over another dialog.
   const openSettings = (): void => {
     if (searching !== undefined || into.querySelector("dialog[open]") !== null) return;
-    context.openSettings({ into, closed: () => view?.focus() });
+    toolbox.settings.open({ into, closed: () => view?.focus() });
   };
   // The day turns over without a keystroke: the pill is refreshed each minute.
   const goalClock = setInterval(() => session?.showGoal(), GOAL_REFRESH_MS);
@@ -475,11 +501,11 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
   };
   const keepPlace = async (): Promise<void> => {
     const item = itemOnPaper();
-    if (item !== undefined) await context.memory.keep(placeOnPaper(), item);
+    if (item !== undefined) await toolbox.memory.keep(placeOnPaper(), item);
   };
   const restPlace = (): void => {
     const item = itemOnPaper();
-    if (item !== undefined) context.memory.moved(placeOnPaper, item);
+    if (item !== undefined) toolbox.memory.moved(placeOnPaper, item);
   };
 
   // What the command table (`commands.ts`) runs against: the menus, the keys
@@ -490,10 +516,10 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
     lockDraft: () => openLock(),
     draftTree: () => openTree(),
     readOnly,
-    toProjects: context.leave.toProjects,
+    toProjects: toolbox.leave.toProjects,
     editProjectDetails,
     openSettings,
-    toHome: context.leave.toHome,
+    toHome: toolbox.leave.toHome,
     editTitlePage: () => openTitlePage("edit"),
     viewTitlePage: () => openTitlePage("view"),
     editGoals,
@@ -532,28 +558,29 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
           void writing.addToDictionary(editing, issue).then(
             () => editing.focus(),
             (error: unknown) =>
-              context.report(`Write-ist could not add that word to your dictionary. ${message(error)}`),
+              toolbox.report(`Write-ist could not add that word to your dictionary. ${message(error)}`),
           );
         },
       };
     },
     view: () => view,
+    jumpTo: toolbox.jumpTo.list,
   };
 
   // The paper with a column of panels either side (the desk design, §2.2),
   // and the comments' cards in those columns, under the panels.
-  const panels = sidePanels(startSearch, editorMenus(host), host.addComment);
+  const panels = sidePanels(startSearch, editorMenus(host), host.addComment, toolbox.menus.drop, toolbox.jumpTo.list);
   const commentLayer = commentCards({ page, columns: { left: panels.left, right: panels.right } });
   cards = commentLayer;
   // Ctrl+M, through the toolbox (ADR-0045): listed under the Editor, answered
   // while it is on screen, and not while a card has the keys.
-  const stopAddCommentKey = context.hotkeys?.add({ id: "add-comment", label: "Add Comment", chord: ADD_COMMENT, act: host.addComment });
+  const stopAddCommentKey = toolbox.hotkeys.add({ id: "add-comment", label: "Add Comment", chord: ADD_COMMENT, act: host.addComment });
   // After every change of state: the panels, and the spellcheck pill, which
   // shows only while the pass is on — however it was turned on or off.
   const shown = (writing: ManuscriptSession): void => {
     panels.update(writing.state);
     commentLayer.update(writing.state);
-    context.setSpellcheck(writing.spellcheck.isOn(writing.state));
+    toolbox.pills.setSpellcheck(writing.spellcheck.isOn(writing.state));
   };
   into.replaceChildren(element("div", { className: "desk" }, [panels.left, page, commentLayer.layer, panels.right]));
   drawZoom();
@@ -599,11 +626,11 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
   const drawLockedPill = (): void => {
     const showing = desk.showing();
     if (showing?.kind !== "locked") {
-      context.pills?.setBesideBar?.(undefined);
+      toolbox.pills.setBesideBar(undefined);
       return;
     }
     lockedPill.show(showing.draft);
-    context.pills?.setBesideBar?.(lockedPill.element);
+    toolbox.pills.setBesideBar(lockedPill.element);
   };
 
   /**
@@ -616,22 +643,22 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
     page.prepend(reading);
     const file = fileOnPaper(target);
     let read: Awaited<ReturnType<typeof readManuscript>>;
-    let details: Awaited<ReturnType<typeof readDetails>>;
+    let details: ProjectDetails;
     let place: CaretPlace | undefined;
     try {
       [read, details, place] = await Promise.all([
-        readManuscript(context.filesystem, context.project, context.report, file),
+        readManuscript(disk, toolbox.project, toolbox.report, file, namesFile),
         // The project's own formatting (`details.md`); never throws.
-        readDetails(context.filesystem, context.project.path),
+        toolbox.details.read(),
         // Where the caret was left in this draft; nothing when it never was. Never throws.
-        context.memory.recall(file).then(caretPlaceFrom),
+        toolbox.memory.recall(file).then(caretPlaceFrom),
       ]);
     } catch (error) {
       reading.remove();
       if (gone) return undefined;
       // Words about their file, never a stack trace. Nothing was written,
       // because the failure was a read (ADR-0008 rule 3).
-      context.report(
+      toolbox.report(
         target.kind === "open"
           ? `Write-ist could not read this project's screenplay, so nothing has been changed. ${message(error)}`
           : `Write-ist could not read Draft ${target.draft.name}, so it is not shown. Nothing has been changed. ${message(error)}`,
@@ -648,30 +675,32 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
   const mountPaper = (
     target: OnPaper,
     read: Awaited<ReturnType<typeof readManuscript>>,
-    details: Awaited<ReturnType<typeof readDetails>>,
+    details: ProjectDetails,
     place: CaretPlace | undefined,
   ): void => {
     const file = fileOnPaper(target);
-    formatting = formattingOf(details.details);
+    formatting = formattingOf(details);
     const locked = target.kind === "locked";
 
     const writing = manuscriptSession(
       {
-        filesystem: context.filesystem,
-        project: context.project,
-        report: context.report,
-        setSaved: context.setSaved,
-        setStatus: context.setStatus,
-        setGoal: context.setGoal,
-        ledger: context.ledger,
-        whenSwitchedAway: context.whenSwitchedAway,
-        whenSwitchedBack: context.whenSwitchedBack,
-        spellEngine: tauriSpellEngine,
+        filesystem: disk,
+        project: toolbox.project,
+        report: toolbox.report,
+        setSaved: toolbox.pills.setSaved,
+        setStatus: toolbox.pills.setStatus,
+        setGoal: toolbox.pills.setGoal,
+        ledger: toolbox.ledger,
+        whenSwitchedAway: toolbox.window.whenSwitchedAway,
+        whenSwitchedBack: toolbox.window.whenSwitchedBack,
+        // The application's dictionary, the one every workspace checks with.
+        spellEngine: toolbox.spelling,
         drawSeam: drawSheetBreak,
         drawOffer,
         placeOffer,
         formatting,
         readOnly: locked,
+        namesFile,
         reloaded: (spellingWasOn) => {
           view?.updateState(writing.state);
           if (spellingWasOn && view !== undefined) writing.spellcheck.setOn(view, true);
@@ -690,7 +719,7 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
     const opensAt = resumed ?? start;
     if (opensAt !== undefined) writing.apply(writing.state.tr.setSelection(opensAt));
     const opened = caretPlaceOf(writing.state.doc, writing.state.selection.head);
-    context.memory.openedAt(opened === undefined ? undefined : { ...opened }, file);
+    toolbox.memory.openedAt(opened === undefined ? undefined : { ...opened }, file);
 
     // #48 / #49 — page count from the model, never the DOM. Open and reload
     // take a full paginate; each edit re-packs from the affected page onward.
@@ -798,20 +827,20 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
     if (session === undefined || view === undefined || desk.busy() || showing?.kind !== "open") return;
     if (into.querySelector("dialog[open]") !== null) return;
     const open = showing.open;
-    void readDrafts(context.filesystem, context.project).then(
+    void readDrafts(disk, toolbox.project).then(
       (drafts) => {
         const now = desk.showing();
         if (gone || now?.kind !== "open" || now.open !== open || into.querySelector("dialog[open]") !== null) return;
         openLockDialog(into, { names: lockNames(drafts, open), lock: desk.lock, closed: () => view?.focus() });
       },
-      (error: unknown) => context.report(`Write-ist could not read this project's drafts. ${message(error)}`),
+      (error: unknown) => toolbox.report(`Write-ist could not read this project's drafts. ${message(error)}`),
     );
   };
 
   // File ▸ Draft Tree…: every draft, to read a locked one or write in another open one.
   const openTree = (): void => {
     if (session === undefined || desk.busy() || into.querySelector("dialog[open]") !== null) return;
-    void readDrafts(context.filesystem, context.project).then(
+    void readDrafts(disk, toolbox.project).then(
       (drafts) => {
         if (gone || into.querySelector("dialog[open]") !== null) return;
         const showing = desk.showing();
@@ -825,7 +854,7 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
           closed: () => view?.focus(),
         });
       },
-      (error: unknown) => context.report(`Write-ist could not read this project's drafts. ${message(error)}`),
+      (error: unknown) => toolbox.report(`Write-ist could not read this project's drafts. ${message(error)}`),
     );
   };
 
@@ -862,10 +891,12 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
       // text to take down. The read's own continuation sees this and stops.
       if (session === undefined) {
         gone = true;
-        context.memory.stop();
+        toolbox.memory.stop();
         clearInterval(goalClock);
         stopListeningForGoals();
         stopListeningForDetails();
+        stopSharingNames();
+        stopFillingJumpTo();
         stopListeningForSearch?.();
         page.removeEventListener("contextmenu", onContextMenu);
         stopMarginClicks();
@@ -887,12 +918,14 @@ function mount(into: HTMLElement, context: WorkspaceContext): MountedWorkspace {
       await keepPlace();
 
       gone = true;
-      context.memory.stop();
+      toolbox.memory.stop();
       window.removeEventListener("resize", redrawZoom);
       document.removeEventListener("scroll", holdCentred, true);
       clearInterval(goalClock);
       stopListeningForGoals();
       stopListeningForDetails();
+      stopSharingNames();
+      stopFillingJumpTo();
       session = undefined;
       page.removeEventListener("contextmenu", onContextMenu);
       stopMarginClicks();

@@ -10,7 +10,7 @@
  * A command with `steps` is drawn as a row of steps (View ▸ Zoom's − and +),
  * which runs the two commands it names.
  */
-import type { MenuEntry } from "../../menus/drop-menu.ts";
+import type { MenuEntry } from "../../toolbox/index.ts";
 import { COMMANDS, commandById, hintOf, isRebindable, runCommand, type CommandHost, type MenuName } from "./commands.ts";
 
 export type { EditorActions } from "./commands.ts";

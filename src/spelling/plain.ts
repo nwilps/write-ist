@@ -26,6 +26,8 @@ export interface PlainSpellEngine {
   misspelled(words: readonly string[]): Promise<readonly string[]>;
   suggest(word: string): Promise<readonly string[]>;
   addWord(word: string): Promise<boolean>;
+  /** Forget a word the writer added (an undone Add to Dictionary). An engine without it forgets nothing. */
+  removeWord?(word: string): Promise<boolean>;
 }
 
 /** A word in the text, by character offset. */

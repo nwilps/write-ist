@@ -8,8 +8,8 @@
  * What it needs besides, to write its own types and draw its own surface, is
  * here: the contract's types, and the few small pieces every screen of
  * Write-ist is drawn with. Nothing else under `app/src/` is a workspace's to
- * import; `test/app/toolbox.test.ts` holds Notes, Plan and the template to
- * that.
+ * import; `test/app/toolbox.test.ts` holds the Editor, Notes, Plan and the
+ * template to that.
  *
  * The guide is `docs/WORKSPACES.md`; the folder to copy is
  * `app/src/workspaces/_template/`.
@@ -20,30 +20,70 @@ export {
   TOOLBOX_VERSION,
   type DetailsRequest,
   type GoalPill,
+  type JumpRange,
   type MountedWorkspace,
+  type NamesFile,
   type SaveState,
   type SettingsRequest,
+  type ListedHotkey,
+  type TakenKey,
   type Toolbox,
   type WorkspaceHotkey,
+  type WorkspaceKeyTable,
   type WorkspaceManifest,
 } from "../shell/workspace.ts";
 export type { WorkspaceSetting } from "../../../src/settings/workspace-settings.ts";
+/** A toolbox whole, from a context of version 1 made of the earlier calls alone. The Editor's, until those retire. */
+export { wholeToolbox } from "../shell/toolbox.ts";
 
 // What the calls take and answer.
 export type { FileWork, FolderEntry, OpenFile, WorkspaceFiles } from "../../../src/project/workspace-files.ts";
 export type { FileSaveState, WorkspaceFileRead } from "../../../src/project/workspace-file.ts";
 export type { WorkspacePlace } from "../../../src/project/workspace-places.ts";
+export type { ByHand, NamedEntry, NamedKind, NamedThings, NameEntry } from "../../../src/names/named-things.ts";
 export type { ProjectDetails } from "../../../src/project/details.ts";
 export type { Project } from "../../../src/project/bundle.ts";
 export type { PlainSpellEngine, WordAt } from "../../../src/spelling/plain.ts";
 export type { ConfirmSpec } from "../screens/confirm-dialog.ts";
 export type { ContextMenu, ContextMenuSpec } from "../menus/context-menu.ts";
-export type { MenuAside, MenuDivider, MenuEntry, MenuItem } from "../menus/drop-menu.ts";
+export type { DropMenu, MenuAside, MenuDivider, MenuEntry, MenuItem, MenuSpec } from "../menus/drop-menu.ts";
 
 // The small pieces every screen is drawn with.
 /** Make an element with properties and children, as every screen does. */
 export { element } from "../screens/element.ts";
+/**
+ * A drop menu under a button, as `toolbox.menus.drop` makes one: for a piece
+ * drawn before it is handed a toolbox (the Editor's side panels, on their own).
+ */
+export { dropMenu } from "../menus/drop-menu.ts";
+/**
+ * The application's list of keys, read as View ▸ Hotkeys and Settings ▸
+ * Hotkeys read it: a row for each workspace tab's Alt key, the keys each
+ * workspace added through its toolbox, grouped under it, and Alt+Left and
+ * Alt+Right. Read only: a workspace adds keys with `toolbox.hotkeys.add`.
+ */
+export { addedGroups, keysOf, workspaceRows, type HotkeyRow } from "../shell/hotkeys.ts";
+export { NEXT_WORKSPACE, PREVIOUS_WORKSPACE } from "../shell/workspace-keys.ts";
+/** A list with no scrollbar, its chevrons saying there is more above or below, as Open Project's and the Scenes panel's. */
+export { scrollWindow } from "../screens/scroll-window.ts";
 /** Keys: whether a press is a chord, how a chord is written beside a menu item, whether a field has the keys. */
-export { chordHint, chordMatches, isCapturedKey, type Chord } from "../screens/shortcuts.ts";
-/** An error's own words, for the end of a sentence about the writer's file. */
-export { message } from "../screens/trouble.ts";
+export { chordHint, chordMatches, isCapturedKey, type Chord, type KeyPress } from "../screens/shortcuts.ts";
+/** An error's own words, for the end of a sentence about the writer's file; and trouble said in a dialog, under its fields. */
+export { message, trouble } from "../screens/trouble.ts";
+
+// The pieces every dialog is built from (ADR-0046, PR 2, step 2): New Project's
+// button, keys, drop-down, switch and field, as the Editor's eight dialogs use them.
+/** A dialog's button: `[Esc] Cancel`, `[Enter] Lock >`. */
+export { dialogAction } from "../screens/dialog-action.ts";
+/** A dialog's keys: the arrows between its rows, Enter in a field, Escape. */
+export { dialogKeys, enterSubmits } from "../screens/dialog-keys.ts";
+/** A drop-down drawn as the application's own, never the system's. */
+export { dialogSelect, type DialogSelect, type DialogSelectSpec } from "../screens/dialog-select.ts";
+/** A switch: on or off. */
+export { dialogToggle, type DialogToggle, type DialogToggleSpec } from "../screens/dialog-toggle.ts";
+/** A labelled field, and the chevron beside a drop-down in one. */
+export { chevron, field } from "../screens/new-project.ts";
+/** The confirm a dialog of the workspace's own is built on, for a body of its own. */
+export { confirmDialog } from "../screens/confirm-dialog.ts";
+/** The cells a list in a dialog is drawn with, as Settings draws its own. */
+export { cell, emptyLine, onEnterWhileEditing, rowAction } from "../screens/settings-cells.ts";

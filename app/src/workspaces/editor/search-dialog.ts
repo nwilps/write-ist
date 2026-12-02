@@ -14,7 +14,7 @@
 import { createElement, ArrowUpDown, Search } from "lucide";
 import type { Node as EditorNode } from "prosemirror-model";
 import { findInManuscript, type Match } from "../../../../src/screenplay/search.ts";
-import { element } from "../../screens/element.ts";
+import { element } from "../../toolbox/index.ts";
 
 export interface SearchDialog {
   readonly close: () => void;
