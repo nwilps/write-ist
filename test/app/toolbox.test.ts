@@ -26,7 +26,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { askToEditProjectDetails, type WorkspaceChoice } from "../../app/src/screens/project-dialogs.ts";
 import { openSettingsDialog } from "../../app/src/screens/settings.ts";
-import { addedGroups, offerWorkspaces } from "../../app/src/shell/hotkeys.ts";
+import { declareHotkeys, listedHotkeys, offerWorkspaces } from "../../app/src/shell/hotkeys.ts";
 import { mountShell, type MountedShell } from "../../app/src/shell/shell.ts";
 import { TOOLBOX_VERSION, type WorkspaceManifest } from "../../app/src/shell/workspace.ts";
 import type { Project } from "../../src/project/bundle.ts";
@@ -380,47 +380,37 @@ describe("Sketch, a workspace registered only in this test, through its toolbox 
     expect(box(reopened).selectionStart).toBe(9);
   });
 
-  it("adds a hotkey, listed under its name in both Hotkeys lists and answered only while it is on screen", async () => {
+  it("declares a hotkey: listed under its name in Settings, the writer's to rebind, and answered only while it is on screen", async () => {
     const { into, probe } = await withSketch();
-    expect(probe.added).toBe(true);
-    // The Editor's own Add Comment is listed too, under its name, first as its tab is.
-    expect(addedGroups().map((group) => group.id)).toEqual(["editor", "sketch"]);
-    expect(addedGroups().find((group) => group.id === "sketch")).toEqual({ id: "sketch", name: "Sketch", rows: [{ id: "tidy", label: "Tidy Sketch", chord: { key: "j", mod: true } }] });
-    expect(shortcutGroups().find((group) => group.name === "Sketch")?.rows).toEqual([{ label: "Tidy Sketch", hints: ["[Ctrl + J]"] }]);
-    expect(shortcutCommands().find((command) => command.id === "sketch-tidy")).toMatchObject({ label: "Tidy Sketch (Sketch)", fixed: true });
+    expect(listedHotkeys().find((row) => row.id === "sketch-tidy")).toEqual({
+      id: "sketch-tidy",
+      label: "Tidy Sketch (Sketch)",
+      defaults: [{ key: "j", mod: true }],
+      fixed: false,
+      scope: "sketch",
+    });
+    // The Editor's Ctrl+K list is the Editor's own: Sketch's key is in Settings.
+    expect(shortcutGroups().map((group) => group.name)).toEqual(["File", "Edit", "View", "Writing"]);
 
     expect(press("j", { ctrlKey: true }).defaultPrevented).toBe(true);
     expect(probe.tidied).toBe(1);
-    // Not while a dialog is open, and not from behind another workspace.
+    // Not from behind another workspace.
     alt("1");
     expect(press("j", { ctrlKey: true }).defaultPrevented).toBe(false);
     expect(probe.tidied).toBe(1);
     expect(tabNames(into)).toContain("Sketch");
   });
 
-  it("is refused an application key, one it has already, or one that is only typing — quietly; another workspace's keys are no bar", async () => {
-    const { probe } = await withSketch();
-    const add = (chord: { key: string; mod?: true; alt?: true }) =>
-      probe.toolbox!.hotkeys.add({ id: `try-${chord.key}`, label: "Try", chord, act: () => {} });
-    expect(add({ key: "1", alt: true })).toBeUndefined(); // the Editor's tab
-    expect(add({ key: "ArrowLeft", alt: true })).toBeUndefined(); // Previous Workspace
-    expect(add({ key: "Escape" })).toBeUndefined(); // Home
-    expect(add({ key: "s", mod: true })).toBeUndefined(); // Save, the application's in every workspace
-    expect(add({ key: "j", mod: true })).toBeUndefined(); // its own Tidy
-    expect(add({ key: "q" })).toBeUndefined(); // a bare letter is typing
-    expect(add({ key: "q", mod: true, alt: true })).toBeUndefined(); // AltGr's
-    expect(document.querySelector(".trouble")).toBeNull();
-    // The Editor's keys — its Hotkeys, the surface's Bold, its Add Comment — and Notes' Spellcheck answer
-    // only while those workspaces are on screen, so Sketch may have them for its own (ADR-0045, amended 2026-12-01).
-    for (const chord of [{ key: "k", mod: true }, { key: "b", mod: true }, { key: "m", mod: true }, { key: ";", mod: true }] as const) {
-      const taken = add(chord);
-      expect(taken, chord.key).toBeTypeOf("function");
-      taken!();
+  it("may not declare an application key, and may declare a key another workspace has (ADR-0045, amended 2026-12-01)", () => {
+    const sketch = { id: "sketch", name: "Sketch" };
+    for (const chord of [{ key: "Escape" }, { key: "s", mod: true }, { key: "ArrowLeft", alt: true }, { key: "ArrowRight", alt: true }] as const) {
+      expect(() => declareHotkeys(sketch, [{ id: "try", label: "Try", chord }]), chord.key).toThrow(/is the application's .* key, so Sketch cannot declare it/);
     }
-    const taken = add({ key: "F9" });
-    expect(taken).toBeTypeOf("function");
-    taken!();
-    expect(addedGroups().find((group) => group.id === "sketch")!.rows.map((row) => row.id)).toEqual(["tidy"]);
+    // The Editor's keys — its Hotkeys, the surface's Bold, its Add Comment — and Notes' Spellcheck answer only
+    // while those workspaces are on screen, so Sketch may have them for its own.
+    for (const chord of [{ key: "k", mod: true }, { key: "b", mod: true }, { key: "m", mod: true }, { key: ";", mod: true }] as const) {
+      expect(() => declareHotkeys(sketch, [{ id: "try", label: "Try", chord }]), chord.key).not.toThrow();
+    }
   });
 
   it("opens Write-ist's own menu, and deletes a sketch only after the destructive confirm, in its own words", async () => {
@@ -535,17 +525,15 @@ describe("Sketch, a workspace registered only in this test, through its toolbox 
 
   it("taken out of the list again, leaves nothing behind in the Hotkeys lists", async () => {
     await withSketch();
-    expect(addedGroups().map((group) => group.name)).toEqual(["Editor", "Sketch"]);
+    expect(listedHotkeys().map((row) => row.id)).toContain("sketch-tidy");
     await shell!.unmount();
     shell = undefined;
     document.body.replaceChildren();
-    // Taken down with the shell, the Editor's key goes too, and comes back with it.
-    expect(addedGroups()).toEqual([]);
     await openProject(WORKSPACES);
-    expect(addedGroups()).toEqual([
-      { id: "editor", name: "Editor", rows: [{ id: "add-comment", label: "Add Comment", chord: { key: "m", mod: true } }] },
-    ]);
-    expect(shortcutGroups().map((group) => group.name)).toEqual(["File", "Edit", "View", "Editor", "Writing"]);
+    expect(listedHotkeys().map((row) => row.id)).not.toContain("sketch-tidy");
+    // Add Comment is the Editor's declared command, in its table: listed under Writing.
+    expect(shortcutGroups().map((group) => group.name)).toEqual(["File", "Edit", "View", "Writing"]);
+    expect(shortcutGroups().find((group) => group.name === "Writing")!.rows).toContainEqual({ label: "Add Comment", hints: ["[Ctrl + M]"] });
     expect(viewRows().join("\n")).not.toContain("Sketch");
   });
 });

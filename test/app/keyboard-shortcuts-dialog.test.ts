@@ -161,7 +161,7 @@ describe("the list, generated from the command table", () => {
       "previous-workspace",
       "next-workspace",
     ]);
-    expect(ids("Writing")).toEqual(["search", "previous-scene", "next-scene", ...NUMBERED_TYPES.map((type) => `element-${type}`), "context-menu"]);
+    expect(ids("Writing")).toEqual(["search", "previous-scene", "next-scene", ...NUMBERED_TYPES.map((type) => `element-${type}`), "context-menu", "add-comment"]);
   });
 
   it("lists Zoom In, Zoom Out and Reset Zoom under View, with their keys", () => {
@@ -756,19 +756,22 @@ describe("one page, nothing scrolled, in the app's window", () => {
     expect([appWindow.width, appWindow.height]).toEqual([1100, 820]);
   });
 
-  it("packs to 891 by about 671, inside 1100 by 820, with 40px margins", () => {
+  it("packs to 891 by about 676, inside 1100 by 820, with 40px margins", () => {
     expect(packed().width).toBe(891);
-    expect(packed().height).toBeCloseTo(670.8, 5);
+    expect(packed().height).toBeCloseTo(675.6, 5);
     // It was 579.6, with Writing the taller side by 28.8. Writing has gained the
     // two scene rows and View the five workspace rows, so File, Edit and View
     // are now the taller side, by 43.2, and the dialog is taller by View's five
     // rows less the 28.8 Writing used to lead by: 91.2. Writing has since
     // gained Right-Click Menu (Ctrl + Alt + Enter), a third row, so File, Edit
-    // and View lead by 19.2 and the dialog is the same height as it was.
-    expect(packed().left).toBeGreaterThan(packed().right);
-    expect(packed().left - packed().right).toBeCloseTo(5 * px("--size-row") - 3 * px("--size-row") - 28.8, 5);
-    expect(packed().left - packed().right).toBeCloseTo(19.2, 5);
-    expect(packed().height - 579.6).toBeCloseTo(5 * px("--size-row") - 28.8, 5);
+    // and View led by 19.2. Then Add Comment (Ctrl + M) came into the table
+    // (ADR-0045, amended 2026-12-01), a fourth row under Writing, where it had
+    // been a group of its own under View while the Editor was up: Writing now
+    // leads by 4.8, and the dialog is that much taller.
+    expect(packed().right).toBeGreaterThan(packed().left);
+    expect(packed().right - packed().left).toBeCloseTo(4 * px("--size-row") - 5 * px("--size-row") + 28.8, 5);
+    expect(packed().right - packed().left).toBeCloseTo(4.8, 5);
+    expect(packed().height - 579.6).toBeCloseTo(4 * px("--size-row"), 5);
     // Room to spare all round, so nothing scrolls.
     expect(packed().width + px("--space-loose") * 2).toBeLessThanOrEqual(appWindow.width);
     expect(packed().height + px("--space-loose") * 2).toBeLessThanOrEqual(appWindow.height);

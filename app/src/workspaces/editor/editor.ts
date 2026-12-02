@@ -74,7 +74,7 @@ import { printedPageCount } from "../../../../src/screenplay/pdf-pages.ts";
 import { hiddenTitlePage, setTitlePage, titlePageOf } from "../../../../src/screenplay/title-page-editing.ts";
 import { pasteInto } from "../../../../src/screenplay/clipboard.ts";
 import { caretPlaceFrom, caretPlaceOf, selectionAtPlace, type CaretPlace } from "../../../../src/screenplay/caret-place.ts";
-import { commandForKey, EDITOR_KEY_TABLE, keyTakenAway, runCommand, type CommandHost } from "./commands.ts";
+import { commandById, commandForKey, EDITOR_KEY_TABLE, keyTakenAway, runCommand, type CommandHost } from "./commands.ts";
 import { contextMenuItems } from "./context-menu-items.ts";
 import { editorMenus } from "./menus.ts";
 import { sidePanels } from "./panels.ts";
@@ -111,7 +111,6 @@ import {
   element,
   isCapturedKey,
   message,
-  type Chord,
   type ContextMenu,
   type MountedWorkspace,
   type Toolbox,
@@ -120,12 +119,6 @@ import {
 } from "../../toolbox/index.ts";
 /** How often the Goal pill looks at the clock, to notice the day has turned over. */
 const GOAL_REFRESH_MS = 60_000;
-/**
- * Add Comment's key. Ctrl+Alt+M, the other word processors' key, cannot be
- * one here: Ctrl and Alt with a letter is AltGr typing it (`ctrlAltAllowed`).
- * Shift is never counted, so Ctrl+M is the nearest, and nothing else has it.
- */
-const ADD_COMMENT: Chord = { key: "m", mod: true };
 
 export const editorWorkspace: WorkspaceManifest = {
   id: "editor",
@@ -538,7 +531,8 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     redo: () => undoOrRedo("redo"),
     openContextMenu: openContextAtCaret,
     addComment: () => {
-      if (!readOnly()) void cards?.add();
+      // Its key is heard wherever focus is, and does nothing under a dialog.
+      if (!readOnly() && document.querySelector("dialog[open]") === null) void cards?.add();
     },
     misspellingAt: (at) => {
       const writing = session;
@@ -570,9 +564,6 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
   const panels = sidePanels(startSearch, editorMenus(host), host.addComment, toolbox.menus.drop, toolbox.jumpTo.list);
   const commentLayer = commentCards({ page, columns: { left: panels.left, right: panels.right } });
   cards = commentLayer;
-  // Ctrl+M, through the toolbox (ADR-0045): listed under the Editor, answered
-  // while it is on screen, and not while a card has the keys.
-  const stopAddCommentKey = toolbox.hotkeys.add({ id: "add-comment", label: "Add Comment", chord: ADD_COMMENT, act: host.addComment });
   // After every change of state: the panels, and the spellcheck pill, which
   // shows only while the pass is on — however it was turned on or off.
   const shown = (writing: ManuscriptSession): void => {
@@ -750,9 +741,11 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
           openContextAtCaret();
           return true;
         }
-        const asked = commandForKey(event, "editor");
+        const found = commandForKey(event, "editor");
         // A key the writer took away does nothing, not what the surface did with it.
-        if (asked === undefined) return keyTakenAway(event, "editor");
+        if (found === undefined) return keyTakenAway(event, "editor");
+        // Undo's key with Shift redoes, as the surface's own keymap had it.
+        const asked = found.id === "undo" && event.shiftKey ? (commandById("redo") ?? found) : found;
         runCommand(asked, host);
         return true;
       },
@@ -900,7 +893,6 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
         stopMarginClicks();
         contextMenu?.close(false);
         panels.dispose();
-        stopAddCommentKey?.();
         commentLayer.dispose();
         window.removeEventListener("resize", redrawZoom);
         document.removeEventListener("scroll", holdCentred, true);
@@ -930,7 +922,6 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
       contextMenu?.close(false);
       stopListeningForSearch?.();
       panels.dispose();
-      stopAddCommentKey?.();
       commentLayer.dispose();
       searching?.close();
       view?.destroy();

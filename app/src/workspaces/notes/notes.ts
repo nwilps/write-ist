@@ -84,6 +84,7 @@ import {
   declareHotkeys,
   element,
   message,
+  SAVE_KEY,
   type Chord,
   type ContextMenu,
   type FileSaveState,
@@ -102,12 +103,13 @@ const NOTES = "notes";
 
 /**
  * The keys Notes answers itself and declares (ADR-0045, amended 2026-12-01):
- * listed in Settings ▸ Hotkeys under its name, from Home too, and the writer
- * may rebind Spellcheck and Right-Click Menu there. Save is the standard key,
- * so locked. Notes asks `NOTES_KEYS.matches` as it answers a press.
+ * listed in Settings ▸ Hotkeys under its name, from Home too, and every one
+ * is the writer's to rebind there. Save is not Notes' to declare: Ctrl+S is
+ * the application's (`SAVE_KEY`), the same in every workspace, and Notes
+ * answers it with the safe save. Notes asks `NOTES_KEYS.matches` as it
+ * answers a press.
  */
 const NOTES_KEYS = declareHotkeys({ id: NOTES, name: "Notes" }, [
-  { id: "save", label: "Save", chord: { key: "s", mod: true }, fixed: true },
   { id: "spellcheck", label: "Spellcheck", chord: { key: ";", mod: true } },
   { id: "context-menu", label: "Right-Click Menu", chord: { key: "Enter", mod: true, alt: true } },
 ]);
@@ -413,7 +415,7 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
           openContextAtCaret();
           return true;
         }
-        if (NOTES_KEYS.matches("save", event)) {
+        if (chordMatches(SAVE_KEY, event)) {
           event.preventDefault();
           save();
           return true;

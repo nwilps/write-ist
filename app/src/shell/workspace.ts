@@ -70,24 +70,10 @@ export type SaveState = "saved" | "unsaved" | "saving";
  * without changing it; a call removed or renamed, or one whose promise
  * changes, raises it — and only by a dated amendment to ADR-0045. Version 2
  * (2026-12-01) retired the calls the context had before the toolbox, and
- * scoped `hotkeys.add` to the workspace.
+ * `hotkeys.add` with them: every key a workspace has is declared in its
+ * manifest (`WorkspaceManifest.hotkeys`), and is the writer's to rebind.
  */
 export const TOOLBOX_VERSION = 2;
-
-/**
- * A key a workspace adds for as long as it is up (`toolbox.hotkeys.add`):
- * listed, locked, never the writer's to rebind. A key the writer may rebind is
- * declared in the manifest instead (`WorkspaceManifest.hotkeys`).
- */
-export interface WorkspaceHotkey {
-  /** Stable within the workspace; never shown. */
-  readonly id: string;
-  /** What the Hotkeys lists call it. */
-  readonly label: string;
-  readonly chord: Chord;
-  /** Pressed while this workspace is on screen and no dialog is open. */
-  readonly act: () => void;
-}
 
 /**
  * The names file, opened for the kinds a workspace declares
@@ -135,7 +121,11 @@ export interface ListedHotkey {
   readonly label: string;
   /** Its own keys, before the writer changed any. */
   readonly defaults: readonly Chord[];
-  /** Locked: shown, and never the writer's to change. */
+  /**
+   * Locked: one of the application's fixed set (its own keys, the Editor's
+   * typing keys), listed greyed and never the writer's to change. Never a
+   * workspace's to choose: every key a workspace declares is rebindable.
+   */
   readonly fixed: boolean;
   /**
    * The workspace that answers it: its keys clash only with that workspace's
@@ -149,8 +139,8 @@ export interface ListedHotkey {
  * Settings ▸ Hotkeys (`WorkspaceManifest.hotkeys`). The workspace answers its
  * keys itself, where and when it chooses — the Editor's, some only while the
  * paper has the keys, some wherever focus is; the application lists them,
- * keeps the writer's own in their settings and hands them back through `use`,
- * and refuses any of them to the same workspace's `toolbox.hotkeys.add`.
+ * keeps the writer's own in their settings and hands them back through `use`.
+ * **Every one is the writer's to rebind**: there is no way to lock one.
  * Declared in the manifest, not added at mount, because Settings lists them
  * from Home too, before any project is open. Added 2026-12-01 (ADR-0046).
  *
@@ -159,9 +149,13 @@ export interface ListedHotkey {
  * command table is written out by hand.
  */
 export interface WorkspaceKeyTable {
-  /** What Settings ▸ Hotkeys lists, in order. */
+  /**
+   * What Settings ▸ Hotkeys lists, in order: its commands, rebindable, then
+   * any of the application's fixed set that is only this workspace's (the
+   * Editor's typing keys), locked.
+   */
   readonly listed: () => readonly ListedHotkey[];
-  /** Keys none of its commands may be given: the menus' access keys, the surface's Bold. */
+  /** Keys none of its commands may be given: the Editor's typing keys, the menus' access keys among them. */
   readonly reserved: readonly TakenKey[];
   /** Every key it answers now, the writer's included. */
   readonly taken: () => readonly TakenKey[];
@@ -298,22 +292,6 @@ export interface Toolbox {
      * workspace is on screen; what is in it is the workspace's.
      */
     readonly setBesideBar: (pill: HTMLElement | undefined) => void;
-  };
-
-  /**
-   * **Hotkeys** — add a key for as long as the workspace is up, listed in
-   * View ▸ Hotkeys and Settings ▸ Hotkeys under the workspace's name, locked,
-   * and answered while it is on screen and no dialog is open. **Not for a key
-   * the writer may rebind**: that is declared in the manifest (`hotkeys`,
-   * made with `declareHotkeys`). An application key (Escape, a tab's Alt key,
-   * Alt+Left, Alt+Right), a key the workspace already has, a bare letter or
-   * Ctrl+Alt with a character is refused, quietly: `add` answers `undefined`.
-   * Another workspace's keys do not count: they answer only while that one is
-   * on screen. Otherwise it answers how to take the key away; it goes by
-   * itself when the workspace comes down.
-   */
-  readonly hotkeys: {
-    readonly add: (hotkey: WorkspaceHotkey) => (() => void) | undefined;
   };
 
   /**
@@ -575,9 +553,9 @@ export interface WorkspaceManifest {
   /**
    * Its own keys, which the writer may rebind in Settings ▸ Hotkeys
    * (`WorkspaceKeyTable`), if it has any: Notes' and Plan's, made with
-   * `declareHotkeys`, and the Editor's command table. **Every key the writer
-   * may rebind is declared here**, never added at mount: Settings lists these
-   * from Home, before any project is open.
+   * `declareHotkeys`, and the Editor's command table. **Every key a workspace
+   * has is declared here, and every one is the writer's to rebind**: Settings
+   * lists these from Home, before any project is open.
    */
   readonly hotkeys?: WorkspaceKeyTable;
   /** Draw it into the element given, and answer how to take it down. Everything it may use is in `toolbox`. */

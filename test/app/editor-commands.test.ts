@@ -277,16 +277,18 @@ describe("the Editor's menus", () => {
     expect(act["resetZoom"]).toHaveBeenCalledOnce();
   });
 
-  // Undo's keys are the screenplay surface's keymap, which runs the session's
-  // undo (Add to Dictionary included): the table only draws them.
+  // Undo's keys are the writer's to rebind (ADR-0045, amended 2026-12-01), so
+  // the Editor answers them while the paper has the keys, before the screenplay
+  // surface's keymap would; both run the session's undo (Add to Dictionary included).
   it("offer Undo and Redo at the top of Edit, with the keys the paper answers", () => {
     for (const id of ["undo", "redo"]) {
-      expect(commandById(id)?.keys, id).toBe("elsewhere");
+      expect(commandById(id)?.keys, id).toBeUndefined();
       expect(commandById(id)?.menu, id).toEqual({ name: "Edit", group: "undo" });
     }
     expect(commandById("undo")?.chord).toEqual({ key: "z", mod: true });
     expect(commandById("redo")?.chord).toEqual({ key: "y", mod: true });
-    expect(commandForKey(press("z", { ctrl: true }), "editor")).toBeUndefined();
+    expect(commandForKey(press("z", { ctrl: true }), "editor")?.id).toBe("undo");
+    expect(commandForKey(press("y", { ctrl: true }), "editor")?.id).toBe("redo");
   });
 
   it("tick the spelling item from whether the pass is on", () => {

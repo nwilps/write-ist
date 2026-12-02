@@ -347,6 +347,28 @@
   cursor: default;
 }
 
+/*
+ * A key of the application's fixed set (ADR-0045, amended 2026-12-01): listed,
+ * never hidden, and greyed — its name, its chips, and a lock where + would be.
+ */
+.settings__cell--fixed .settings__row-name {
+  color: var(--colour-muted);
+}
+
+.settings__cell--fixed .settings__chip--fixed {
+  border-color: var(--colour-border);
+  background: transparent;
+}
+
+.settings__lock {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--size-chip);
+  height: var(--size-chip);
+  color: var(--colour-faint);
+}
+
 .settings__chip--blank {
   color: var(--colour-faint);
 }

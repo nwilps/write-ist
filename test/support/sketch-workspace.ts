@@ -15,6 +15,7 @@
  */
 import { PenLine, SpellCheck, Trash2 } from "lucide";
 import {
+  declareHotkeys,
   element,
   message,
   type MenuEntry,
@@ -32,8 +33,7 @@ export const SKETCH_FOLDER = "sketches";
 export interface SketchProbe {
   toolbox: Toolbox | undefined;
   file: OpenFile | undefined;
-  /** Whether its hotkey was added, and how many times it was pressed. */
-  added: boolean;
+  /** How many times its declared key was pressed. */
   tidied: number;
   /** The settings, as last read. */
   wrap: boolean | undefined;
@@ -44,12 +44,14 @@ export interface SketchProbe {
   ready: Promise<void>;
 }
 
+/** Sketch's one key, declared: the writer's to rebind, as every declared key is. */
+const KEYS = declareHotkeys({ id: "sketch", name: "Sketch" }, [{ id: "tidy", label: "Tidy Sketch", chord: { key: "j", mod: true } }]);
+
 export function sketchWorkspace(key = "4"): { readonly manifest: WorkspaceManifest; readonly probe: SketchProbe } {
   let opened: () => void = () => {};
   const probe: SketchProbe = {
     toolbox: undefined,
     file: undefined,
-    added: false,
     tidied: 0,
     wrap: undefined,
     guides: undefined,
@@ -118,8 +120,15 @@ export function sketchWorkspace(key = "4"): { readonly manifest: WorkspaceManife
       toolbox.details.edit({ into, carryOut: (move) => (probe.file === undefined ? move() : probe.file.relocate(move)), closed: () => box.focus() });
     });
 
-    // --- A hotkey. ---
-    probe.added = toolbox.hotkeys.add({ id: "tidy", label: "Tidy Sketch", chord: { key: "j", mod: true }, act: () => probe.tidied++ }) !== undefined;
+    // --- A declared key, answered by Sketch, with the writer's own if they changed it. ---
+    // Heard wherever focus is, while Sketch is on screen and no dialog is open.
+    let shown = true;
+    const onKey = (event: KeyboardEvent): void => {
+      if (!shown || !KEYS.matches("tidy", event) || document.querySelector("dialog[open]") !== null) return;
+      event.preventDefault();
+      if (!event.repeat) probe.tidied++;
+    };
+    window.addEventListener("keydown", onKey);
 
     // --- A menu of its own, and the destructive confirm. ---
     const askToDelete = (name: string): void =>
@@ -165,10 +174,14 @@ export function sketchWorkspace(key = "4"): { readonly manifest: WorkspaceManife
     return {
       focus: () => box.focus(),
       hide: () => {
+        shown = false;
         void probe.file?.save();
         void keepPlace();
       },
-      show: () => box.focus(),
+      show: () => {
+        shown = true;
+        box.focus();
+      },
       relocate: (move) => (probe.file === undefined ? move() : probe.file.relocate(move)),
       unmount: async () => {
         if (probe.file !== undefined && !(await probe.file.leave())) return false;
@@ -176,6 +189,7 @@ export function sketchWorkspace(key = "4"): { readonly manifest: WorkspaceManife
         stopSettings();
         stopDetails();
         box.removeEventListener("contextmenu", onMenu);
+        window.removeEventListener("keydown", onKey);
         return true;
       },
     };
@@ -188,6 +202,7 @@ export function sketchWorkspace(key = "4"): { readonly manifest: WorkspaceManife
       key,
       icon: PenLine,
       files: [SKETCH_FILE, `${SKETCH_FOLDER}/`],
+      hotkeys: KEYS,
       settings: [
         { id: "wrap", label: "Wrap Lines", place: "app", default: true },
         { id: "guides", label: "Show Guides", place: "project", default: false },

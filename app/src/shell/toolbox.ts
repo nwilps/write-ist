@@ -17,8 +17,6 @@ import { settingValue, type WorkspaceSettingValues } from "../../../src/settings
 import { openContextMenu } from "../menus/context-menu.ts";
 import { claimMenu, dropMenu, releaseMenu } from "../menus/drop-menu.ts";
 import { showConfirm } from "../screens/confirm-dialog.ts";
-import { chordMatches, isCapturedKey } from "../screens/shortcuts.ts";
-import { addHotkey } from "./hotkeys.ts";
 import type { Filesystem } from "../../../src/project/filesystem.ts";
 import type { WorkspacePlace, WorkspacePlaces } from "../../../src/project/workspace-places.ts";
 import { TOOLBOX_VERSION, type JumpRange, type Toolbox, type WorkspaceManifest } from "./workspace.ts";
@@ -50,8 +48,6 @@ export interface ToolboxParts {
   readonly host: HTMLElement;
   /** What the shell hands over for this workspace. */
   readonly shell: ShellCalls;
-  /** Whether this workspace is the one on screen: its hotkeys answer only then. */
-  readonly onScreen: () => boolean;
   /** The application's dictionary, if it has one. */
   readonly spellEngine?: PlainSpellEngine | undefined;
   /** The values of the workspaces' application-wide settings, as Settings keeps them. */
@@ -71,7 +67,7 @@ export interface ProjectShared {
 /** A toolbox, and how to put it away when its workspace comes down. */
 export interface BuiltToolbox {
   readonly toolbox: Toolbox;
-  /** Take away its hotkeys and stop listening for them. */
+  /** Stop what it shares and what is waiting to be kept. */
   readonly dispose: () => void;
 }
 
@@ -80,18 +76,6 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
   const id = manifest.id;
   const detailsChanged = shell.details.whenChanged;
   const projectId = (): string => shell.project.marker.projectId;
-
-  // --- Hotkeys: answered while this workspace is on screen and no dialog is open. ---
-  const removals = new Set<() => void>();
-  const hotkeys: Parameters<Toolbox["hotkeys"]["add"]>[0][] = [];
-  const pressed = (event: KeyboardEvent): void => {
-    if (!parts.onScreen() || document.querySelector("dialog[open]") !== null || isCapturedKey(event)) return;
-    const found = hotkeys.find((hotkey) => chordMatches(hotkey.chord, event));
-    if (found === undefined) return;
-    event.preventDefault();
-    if (!event.repeat) found.act();
-  };
-  let listening = false;
 
   // --- Spellcheck: the application's dictionary, as plain text asks it. ---
   const engine = parts.spellEngine;
@@ -230,25 +214,6 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
       removeWord: async (word) => (await engine?.removeWord?.(word)) ?? false,
     },
     pills: shell.pills,
-    hotkeys: {
-      add: (hotkey) => {
-        const remove = addHotkey(manifest, hotkey);
-        if (remove === undefined) return undefined;
-        hotkeys.push(hotkey);
-        if (!listening) {
-          window.addEventListener("keydown", pressed, true);
-          listening = true;
-        }
-        const taken = (): void => {
-          remove();
-          removals.delete(taken);
-          const at = hotkeys.indexOf(hotkey);
-          if (at >= 0) hotkeys.splice(at, 1);
-        };
-        removals.add(taken);
-        return taken;
-      },
-    },
     names: {
       open: (kinds) => ({
         read: () => readByHand(shell.filesystem, shell.project, NAMES_FILE, kinds),
@@ -313,9 +278,6 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
       stopResting();
       for (const lists of [...shares]) unshare(lists);
       for (const ranges of [...fills]) unfill(ranges);
-      for (const remove of [...removals]) remove();
-      if (listening) window.removeEventListener("keydown", pressed, true);
-      listening = false;
     },
   };
 }

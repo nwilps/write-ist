@@ -26,7 +26,7 @@
  * that touches the disk arrives as a port, and the commands and their keys
  * arrive as data, so this draws and listens.
  */
-import { ChevronRight, CirclePlus, createElement, RotateCcw, X, type IconNode } from "lucide";
+import { ChevronRight, CirclePlus, createElement, Lock, RotateCcw, X, type IconNode } from "lucide";
 import type { Project } from "../../../src/project/bundle.ts";
 import {
   DEFAULTS_ALL,
@@ -77,7 +77,11 @@ export interface ShortcutCommand {
   readonly label: string;
   /** Its own keys, before the writer changed any. */
   readonly defaults: readonly Chord[];
-  /** Standard keys (Copy, Save, Escape…): shown, and never changed. */
+  /**
+   * One of the application's fixed set (Home, Save, the tabs, the Editor's
+   * typing keys): shown greyed with a lock, and never changed. Every other
+   * key is the writer's to rebind.
+   */
   readonly fixed: boolean;
   /** The workspace that answers it, so its keys clash only with that one's and the application's. None: everywhere. */
   readonly scope?: string | undefined;
@@ -568,7 +572,8 @@ export function openSettingsDialog(into: HTMLElement, options: SettingsDialogOpt
   /**
    * One command's cell: its name, and at the far right its keys as chips, or
    * `Blank`; then + to add a key, and ↺ to put back its own keys when they
-   * have changed. A fixed command's chips are only words.
+   * have changed. A fixed key's row is listed too — nothing is hidden — greyed,
+   * its chips only words, and a lock where the + would be.
    */
   function keyCell(command: ShortcutCommand): { readonly cell: HTMLLIElement; readonly rows: () => HTMLElement[][] } {
     const chips = element("div", { className: "settings__chips" });
@@ -583,8 +588,10 @@ export function openSettingsDialog(into: HTMLElement, options: SettingsDialogOpt
     /** Draw the chips again, and put focus on the one at `focusAt` (an index in `controls`, or `"add"`). */
     const draw = (focusAt?: number | "add"): void => {
       if (command.fixed) {
+        const lock = element("span", { className: "settings__lock", role: "img", ariaLabel: "Locked" }, [icon(Lock, "settings__icon")]);
         chips.replaceChildren(
           ...command.defaults.map((chord) => element("span", { className: "settings__chip settings__chip--fixed", textContent: chordName(chord) })),
+          lock,
         );
         controls = [];
         return;

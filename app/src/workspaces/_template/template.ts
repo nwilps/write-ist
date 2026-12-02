@@ -45,11 +45,12 @@ const FILE = "scratch.md";
 
 /**
  * Your keys, declared: listed in Settings ▸ Hotkeys under your workspace's
- * name (from Home too), and the writer may rebind them there. Every key a
- * writer may rebind is declared like this, never added while you are up. The
- * application's own keys (Escape, the tabs' Alt keys, Alt+Left and Alt+Right)
- * are never yours; any other key is yours while your workspace is on screen,
- * even one another workspace also uses.
+ * name (from Home too), and **every one is the writer's to rebind** there —
+ * there is no way to lock one. Every key you have is declared like this. The
+ * application's own keys (Escape, Ctrl+S, the tabs' Alt keys, Alt+Left and
+ * Alt+Right) are never yours to declare: answer Save with `SAVE_KEY`. Any
+ * other key is yours while your workspace is on screen, even one another
+ * workspace also uses.
  */
 const KEYS = declareHotkeys({ id: "template", name: "Template" }, [
   { id: "empty", label: "Empty Scratch", chord: { key: "e", mod: true } },
@@ -149,7 +150,6 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
   box.addEventListener("contextmenu", onMenu);
 
   // Your declared key, answered by you, with the writer's own key if they changed it.
-  // (`toolbox.hotkeys.add` is only for a key you need for a while and the writer never rebinds.)
   const onKey = (event: KeyboardEvent): void => {
     if (!KEYS.matches("empty", event)) return;
     event.preventDefault();

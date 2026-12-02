@@ -28,16 +28,15 @@ export {
   type ListedHotkey,
   type TakenKey,
   type Toolbox,
-  type WorkspaceHotkey,
   type WorkspaceKeyTable,
   type WorkspaceManifest,
 } from "../shell/workspace.ts";
 export type { WorkspaceSetting } from "../../../src/settings/workspace-settings.ts";
 /**
  * **Declare a workspace's keys** for its manifest's `hotkeys`: listed in
- * Settings ▸ Hotkeys from launch, rebindable there unless `fixed`, kept in
- * `settings.json`. Every key a writer may rebind is declared, never added at
- * mount; the workspace asks `matches` as it answers a key press.
+ * Settings ▸ Hotkeys from launch, **every one the writer's to rebind** there,
+ * kept in `settings.json`. A workspace has no other way to have a key, and no
+ * way to lock one; the workspace asks `matches` as it answers a key press.
  */
 export { declareHotkeys, type DeclaredHotkey, type DeclaredHotkeys } from "../shell/hotkeys.ts";
 
@@ -63,17 +62,18 @@ export { element } from "../screens/element.ts";
 export { dropMenu } from "../menus/drop-menu.ts";
 /**
  * The application's list of keys, read as View ▸ Hotkeys and Settings ▸
- * Hotkeys read it: a row for each workspace tab's Alt key, the keys each
- * workspace added through its toolbox, grouped under it, and Alt+Left and
- * Alt+Right. Read only: a workspace declares its keys (`declareHotkeys`), or
- * adds one for the time it is up with `toolbox.hotkeys.add`.
+ * Hotkeys read it: a row for each workspace tab's Alt key, and Alt+Left and
+ * Alt+Right; whether a key is one of the application's own, which no
+ * workspace declares; and Save's key, which a workspace that writes answers
+ * with the safe save. Read only: a workspace declares its keys
+ * (`declareHotkeys`), and every one it declares is the writer's to rebind.
  */
-export { addedGroups, keysOf, workspaceRows, type HotkeyRow } from "../shell/hotkeys.ts";
+export { isApplicationKey, SAVE_KEY, workspaceRows, type HotkeyRow } from "../shell/hotkeys.ts";
 export { NEXT_WORKSPACE, PREVIOUS_WORKSPACE } from "../shell/workspace-keys.ts";
 /** A list with no scrollbar, its chevrons saying there is more above or below, as Open Project's and the Scenes panel's. */
 export { scrollWindow } from "../screens/scroll-window.ts";
 /** Keys: whether a press is a chord, how a chord is written beside a menu item, whether a field has the keys. */
-export { chordHint, chordMatches, isCapturedKey, type Chord, type KeyPress } from "../screens/shortcuts.ts";
+export { chordHint, chordMatches, chordsOverlap, isCapturedKey, type Chord, type KeyPress } from "../screens/shortcuts.ts";
 /** An error's own words, for the end of a sentence about the writer's file; and trouble said in a dialog, under its fields. */
 export { message, trouble } from "../screens/trouble.ts";
 

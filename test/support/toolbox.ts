@@ -60,7 +60,6 @@ export function mountOnToolbox(
     manifest,
     host: into,
     shell: testShell(shell),
-    onScreen: () => true,
     appSettings: () => undefined,
     whenAppSettingsChanged: quiet,
   });

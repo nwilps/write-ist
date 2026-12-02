@@ -137,7 +137,7 @@ interface Hosted {
   /** The element it was drawn into, its own; hidden while another workspace is on screen. */
   readonly host: HTMLElement;
   mounted: MountedWorkspace | undefined;
-  /** Puts its toolbox away (its hotkeys) when it comes down. */
+  /** Puts its toolbox away (what it shares) when it comes down. */
   dispose: () => void;
   readonly pills: Pills;
   readonly goalsAsked: Set<() => void>;
@@ -318,7 +318,6 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
       manifest: record.manifest,
       host: record.host,
       shell: shellCallsFor(record),
-      onScreen: () => onScreen(record),
       spellEngine: screen.spellEngine,
       shared,
       appSettings: screen.workspaceSettings ?? (() => undefined),

@@ -66,6 +66,7 @@ import {
   element,
   isCapturedKey,
   message,
+  SAVE_KEY,
   type Chord,
   type ContextMenu,
   type MenuEntry,
@@ -105,14 +106,15 @@ const PALETTE_COLUMNS = 3;
 
 /**
  * The keys Plan answers itself and declares (ADR-0045, amended 2026-12-01):
- * listed in Settings ▸ Hotkeys under its name, from Home too. Save, Undo and
- * Redo are the standard keys, so locked; the writer may rebind the rest. Plan
- * asks `PLAN_KEYS.matches` as it answers a press.
+ * listed in Settings ▸ Hotkeys under its name, from Home too, and every one
+ * is the writer's to rebind there, Undo and Redo included. Save is not Plan's
+ * to declare: Ctrl+S is the application's (`SAVE_KEY`), the same in every
+ * workspace, and Plan answers it with the safe save. Plan asks
+ * `PLAN_KEYS.matches` as it answers a press.
  */
 const PLAN_KEYS = declareHotkeys({ id: "plan", name: "Plan" }, [
-  { id: "save", label: "Save", chord: { key: "s", mod: true }, fixed: true },
-  { id: "undo", label: "Undo", chord: { key: "z", mod: true }, fixed: true },
-  { id: "redo", label: "Redo", chord: { key: "y", mod: true }, fixed: true },
+  { id: "undo", label: "Undo", chord: { key: "z", mod: true } },
+  { id: "redo", label: "Redo", chord: { key: "y", mod: true } },
   { id: "context-menu", label: "Right-Click Menu", chord: { key: "Enter", mod: true, alt: true } },
   // Enter opens the card under the outline, or makes one on an empty square; F2 renames, as a note's tab does.
   { id: "open", label: "Open Card", chord: { key: "Enter" } },
@@ -743,7 +745,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
       event.preventDefault();
       return;
     }
-    if (PLAN_KEYS.matches("save", event)) {
+    if (chordMatches(SAVE_KEY, event)) {
       event.preventDefault();
       void session.save();
       return;

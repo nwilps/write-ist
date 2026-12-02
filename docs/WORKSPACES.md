@@ -54,7 +54,7 @@ application.
 - Say what the **pills** at the bottom say (a count, a goal), and put a pill of its own beside the
   workspace bar.
 - Declare **keyboard shortcuts**, which then appear in Settings ▸ Hotkeys under its name — from
-  Home too — where the writer may rebind them.
+  Home too — where the writer may rebind every one of them.
 - Open Write-ist's **own menus** and **confirm dialogs**, in its own words.
 - Declare **settings switches**, which the application draws for it in Settings, Edit Project
   Details and New Project Defaults.
@@ -119,7 +119,7 @@ export const snacksWorkspace: WorkspaceManifest = { // was templateWorkspace
   key: "7",           // Alt+7 opens it. 1, 2 and 3 are the Editor, Notes and Plan
   icon: Cookie,
   files: [FILE],      // what in the project folder is yours; a name ending "/" is a folder
-  hotkeys: KEYS,      // your keys, listed in Settings ▸ Hotkeys
+  hotkeys: KEYS,      // your keys, listed in Settings ▸ Hotkeys, every one rebindable
   mount,
 };
 ```
@@ -204,7 +204,7 @@ This is the contract. A call that is not listed here is not part of it. Notes
 The one module a workspace imports from the application. It holds:
 
 - **The contract:** `TOOLBOX_VERSION`, `Toolbox`, `WorkspaceManifest`, `MountedWorkspace`,
-  `WorkspaceHotkey`, `WorkspaceKeyTable`, `ListedHotkey`, `TakenKey`, `WorkspaceSetting`,
+  `WorkspaceKeyTable`, `ListedHotkey`, `TakenKey`, `WorkspaceSetting`,
   `GoalPill`, `SaveState`, `DetailsRequest`, `SettingsRequest`, `NamesFile`, `JumpRange`.
 - **What the calls take and answer:** `FileWork`, `OpenFile`, `FolderEntry`, `WorkspaceFiles`,
   `FileSaveState`, `WorkspaceFileRead`, `WorkspacePlace`, `ProjectDetails`, `Project`,
@@ -213,8 +213,9 @@ The one module a workspace imports from the application. It holds:
   `NamedEntry`, `NameEntry`, `ByHand`.
 - **The small pieces every screen is drawn with:**
   - `element(tag, properties, …children)` — make an element, as every screen does;
-  - `chordMatches(chord, event)`, `chordHint(chord)`, `isCapturedKey(event)` — whether a key press
-    is a chord, how a chord is written beside a menu item, and whether a text field has the keys;
+  - `chordMatches(chord, event)`, `chordHint(chord)`, `chordsOverlap(one, other)`,
+    `isCapturedKey(event)` — whether a key press is a chord, how a chord is written beside a menu
+    item, whether two chords are the same key, and whether a text field has the keys;
   - `message(error)` — an error's own words, for the end of a sentence about the writer's file;
     `trouble(sentence)` — that sentence drawn in a dialog, under its fields;
   - `dropMenu(button, spec)` — a menu dropped under a button, as `toolbox.menus.drop` makes one;
@@ -225,9 +226,10 @@ The one module a workspace imports from the application. It holds:
   (the confirm, with a body of your own), and the list cells Settings draws with: `cell`,
   `emptyLine`, `rowAction`, `onEnterWhileEditing`.
 - **Your keys:** `declareHotkeys(workspace, keys)`, with `DeclaredHotkey` and `DeclaredHotkeys` —
-  see [Hotkeys](#hotkeys--declared-in-the-manifest-and-toolboxhotkeys).
-- **The application's list of keys, read only:** `workspaceRows()`, `addedGroups()`, `keysOf(id)`,
-  `PREVIOUS_WORKSPACE`, `NEXT_WORKSPACE` — what View ▸ Hotkeys lists, if you draw a list of keys.
+  see [Hotkeys](#hotkeys--declared-in-the-manifest-every-one-rebindable).
+- **The application's keys, read only:** `SAVE_KEY` (Ctrl+S, which you answer with the safe save),
+  `isApplicationKey(chord)`, `workspaceRows()`, `PREVIOUS_WORKSPACE`, `NEXT_WORKSPACE` — what View ▸
+  Hotkeys lists, if you draw a list of keys.
 
 Icons come from `lucide` directly (ADR-0035).
 
@@ -252,8 +254,8 @@ Optional:
 - `showsPaperFade: false` — don't draw the paper's fades at the window's top and bottom edges
   while yours is on screen. They are for the Editor's paper; Notes and Plan turn them off.
 - `settings: [...]` — switches of your own (see [Settings](#settings--toolboxsettings)).
-- `hotkeys: KEYS` — the keys you answer yourself, which the writer may rebind, made with
-  `declareHotkeys` (see [Hotkeys](#hotkeys--declared-in-the-manifest-and-toolboxhotkeys)). Notes
+- `hotkeys: KEYS` — the keys you answer yourself, every one the writer's to rebind, made with
+  `declareHotkeys` (see [Hotkeys](#hotkeys--declared-in-the-manifest-every-one-rebindable)). Notes
   and Plan declare theirs this way; the Editor's command table is one written out by hand.
 
 A name in `files` may hold a `*`, standing for any name with something in its place (no `/`): the
@@ -280,10 +282,9 @@ can talk to you:
 | `focus()`    | no       | Give the keys back, when one of the application's menus closes. |
 | `relocate(move)` | no   | The project is being renamed, which moves its folder. Run `move` at a moment you are not writing, and go on writing where it went. An open file does this for you: `file.relocate(move)`. Any workspace that writes files should have it. |
 
-**Cleanup.** When you come down, the toolbox puts away what it can on its own: **the keys you
-added with `toolbox.hotkeys.add` are removed** (declared keys stay listed: they are your
-manifest's), and **a place still waiting to be kept is dropped** (call `toolbox.memory.stop()`
-anyway, to say so). The rest is yours to undo in `unmount`:
+**Cleanup.** When you come down, the toolbox puts away what it can on its own: **a place still
+waiting to be kept is dropped** (call `toolbox.memory.stop()` anyway, to say so). Your declared
+keys stay listed in Settings: they are your manifest's, not your mount's. The rest is yours to undo in `unmount`:
 
 - every `when…` call answers a function that stops listening — call it (the template calls
   `stopDetails()`);
@@ -428,14 +429,16 @@ The pill beside the bar is yours to fill and dress; the application floats it ju
 workspace bar, or a row lower on a narrow window, and shows it only while your workspace is on
 screen.
 
-### Hotkeys — declared in the manifest, and `toolbox.hotkeys`
+### Hotkeys — declared in the manifest, every one rebindable
 
-**One rule: a key the writer may rebind is declared, never added while you are up.** Declare your
-keys in your manifest with `declareHotkeys`, and answer them yourself, asking `matches`:
+**One rule: every key you have is declared, and every declared key is the writer's to rebind**
+(ADR-0045, amended 2026-12-01). There is no option to lock one — no `fixed`, no "rebindable" flag.
+Declare your keys in your manifest with `declareHotkeys`, and answer them yourself, asking
+`matches`:
 
 ```ts
 const KEYS = declareHotkeys({ id: "plan", name: "Plan" }, [
-  { id: "save", label: "Save", chord: { key: "s", mod: true }, fixed: true },  // locked: listed, never rebound
+  { id: "undo", label: "Undo", chord: { key: "z", mod: true } },
   { id: "rename", label: "Rename Card", chord: { key: "F2" } },
   { id: "delete", label: "Delete Card", chord: { key: "Delete", alsoKeys: ["Backspace"] } },
 ]);
@@ -443,51 +446,58 @@ const KEYS = declareHotkeys({ id: "plan", name: "Plan" }, [
 
 // where you answer a key press:
 if (KEYS.matches("rename", event)) { event.preventDefault(); rename(); }
+// Save is the application's key, not yours to declare: answer it with the safe save.
+if (chordMatches(SAVE_KEY, event)) { event.preventDefault(); void file.save(); }
 // beside a menu item, the key it has now (the writer's own, if they changed it):
 { label: "Rename", hint: () => KEYS.hint("rename"), act: rename }
 ```
 
 `mod` is Ctrl (Cmd on a Mac). Each key is listed in Settings ▸ Hotkeys as `Rename Card (Plan)`,
-**from Home too**, before any project is open. The writer may give any key that is not `fixed`
-other keys, or none; theirs are kept in `settings.json` under `<your id>-<key id>`
-(`plan-rename`), and `matches`, `chordsOf` and `hint` answer with them from then on. An id is
-lower case letters, digits and `-`. This is how Notes and Plan declare theirs; the Editor's command
-table is a `WorkspaceKeyTable` written out by hand, because its keys also make its menus.
+**from Home too**, before any project is open. The writer may give any of them other keys, or none;
+theirs are kept in `settings.json` under `<your id>-<key id>` (`plan-rename`), and `matches`,
+`chordsOf` and `hint` answer with them from then on. An id is lower case letters, digits and `-`.
+Declaring an application key (Escape, Ctrl+S, Alt+Left, Alt+Right) throws when the table is made:
+it is not yours. This is how Notes and Plan declare theirs; the Editor's command table is a
+`WorkspaceKeyTable` written out by hand, because its keys also make its menus.
 
-**A key for a while: `toolbox.hotkeys.add`.** For a key the writer never rebinds and you need only
-while you are up — the Editor's Ctrl+M for Add Comment is one:
+A key you need only for a while — while a panel is open, say — is still declared: answer it only
+while you need it. There is no way to add a key at runtime (`toolbox.hotkeys.add` was retired in
+version 2).
 
-```ts
-const takeAway = toolbox.hotkeys.add({ id: "tidy", label: "Tidy Cards", chord: { key: "j", mod: true }, act: tidy });
-```
+**The fixed set: the only keys no writer may change.** They are the application's, never a
+workspace's:
 
-It is listed, locked, under your name in View ▸ Hotkeys and Settings ▸ Hotkeys, and the toolbox
-answers it for you while you are on screen and no dialog is open. `add` answers a function that
-takes the key away again; it goes by itself when you come down. It answers `undefined`, adding
-nothing and showing nothing, for an application key, a key you already have (declared or added),
-a bare letter (that is just typing), or Ctrl+Alt with a character: pick another.
+- **the application's own keys**, the same on every screen: Escape (Home), Ctrl+S (Save), the
+  tabs' Alt keys, Alt+Left and Alt+Right;
+- **the Editor's typing keys** (`TYPING_KEYS`): Enter and Ctrl+Enter, Tab and Shift+Tab, Backspace
+  and Delete (and with Ctrl), Bold, Italic, Underline, Cut, Copy, Paste, Select All, the Menu key
+  and Shift+F10, and the menus' Alt+F, Alt+E and Alt+V. An Editor command whose key is one of
+  these (Save Project, Home, the clipboard) is fixed by that, never by a flag.
+
+**Nothing is hidden.** Settings ▸ Hotkeys lists **every** key: the application's first, then each
+workspace's declared keys, then the Editor's typing keys. A fixed key's row is greyed — its name
+and chips muted — with a small Lucide `Lock` where the + would be, and nothing in it can be pressed
+or edited. Every value is a design token (ADR-0030, ADR-0035).
 
 **Who may have a key, and who wins** (ADR-0045, amended 2026-12-01):
 
-- **The application owns the one list of keys.** Checking for clashes and reserved keys,
-  rebinding, keeping the writer's keys in `settings.json`, and the list in Settings ▸ Hotkeys are
-  all the application's, in `app/src/shell/hotkeys.ts`. Two things are not yet wholly its own: a
-  declared key is answered by its workspace, asking `matches` (only keys added with `add` are
-  answered by the toolbox), and View ▸ Hotkeys (Ctrl+K), the Editor's glance at its keys, shows the
-  Editor's keys and keys added with `add`, not Notes' or Plan's declared ones.
+- **The application owns the one list of keys.** The fixed set, checking for clashes, rebinding,
+  keeping the writer's keys in `settings.json`, and the list in Settings ▸ Hotkeys are all the
+  application's, in `app/src/shell/hotkeys.ts`. Two things are not yet wholly its own: a declared
+  key is answered by its workspace, asking `matches`; and View ▸ Hotkeys (Ctrl+K), the Editor's
+  glance at its keys, shows the Editor's keys, not Notes' or Plan's.
 - **Everyone else only declares.** The application, the Editor and each workspace say what their
   commands are called, their own keys, and whose they are; none of them keeps a list of its own.
   Surfaces will declare their keys the same way through the surface contract (ADR-0046, PR 3);
   that is not built yet.
-- **The application's keys are never shadowed.** Escape (Home), Ctrl+S (Save), the tabs' Alt keys,
-  Alt+Left and Alt+Right are the same on every screen: no workspace may `add` them, and Settings
-  will not give one to any other command.
+- **The application's keys are never shadowed.** No workspace may declare one, and Settings will
+  not give one to any other command.
 - **A workspace's key wins only while that workspace is on screen.** Two workspaces may each have
   the same key — the Editor's Spellcheck and Notes' are both Ctrl+; — because only one of them is
   ever on screen. A key clashes only with an application key or another key of the same workspace.
 - **Clashes are said quietly.** Settings ▸ Hotkeys refuses a clashing key and says whose it is in a
-  line under the command (`Ctrl + ; is already used by Spellcheck (Notes).`); `add` answers
-  `undefined`. Never a toast, never a dialog.
+  line under the command (`Ctrl + ; is already used by Spellcheck (Notes).`). Never a toast, never
+  a dialog.
 - **A small core is the application's alone:** the safe save and its moments (`toolbox.files`),
   the application's keys above, and Settings itself (never listed, never given a key by a
   workspace). No workspace or surface overrides them.
@@ -668,8 +678,8 @@ The toolbox has a version: `TOOLBOX_VERSION`, also `toolbox.version`. **It is 2.
 
 The four `memory` calls added on 2026-11-30 (`openedAt`, `moved`, `keep`, `stop`), and the Editor's
 additions of 2026-12-01, were additions, so the version stayed 1. Version 2 (2026-12-01) removed
-the earlier calls, and changed what `hotkeys.add` promises: another workspace's keys no longer bar
-a key, and Ctrl+S joined the application's keys that always do.
+the earlier calls and `hotkeys.add` with them: every key a workspace has is declared, and every
+declared key is the writer's to rebind; Ctrl+S joined the application's keys.
 
 ---
 
@@ -782,7 +792,7 @@ not to:
 - **Copy: versioning.** A builder must know which calls they can rely on. That is
   `TOOLBOX_VERSION` and its rule.
 - **Copy: cleanup on unload.** Everything a plugin added is taken away when it is turned off.
-  Our `unmount`, and the hotkeys and place rest the toolbox removes itself, are the start of this.
+  Our `unmount`, and the place rest the toolbox drops itself, are the start of this.
 - **Don't copy: no permissions.** An Obsidian plugin can do anything the app can. In Write-ist,
   **each workspace will declare what it needs through Tauri capabilities** — today there is one
   capability file for the whole window (`src-tauri/capabilities/default.json`), and a manifest's
