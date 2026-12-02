@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mountShell, type MountedShell } from "../../app/src/shell/shell.ts";
-import type { WorkspaceContext, WorkspaceManifest } from "../../app/src/shell/workspace.ts";
+import type { Toolbox, WorkspaceManifest } from "../../app/src/shell/workspace.ts";
 import { WORKSPACES } from "../../app/src/workspaces/registry.ts";
 import { offerWorkspaces } from "../../app/src/shell/hotkeys.ts";
 import { COMMANDS, commandById, hintOf, withWorkspaceTabs } from "../../app/src/workspaces/editor/commands.ts";
@@ -68,7 +68,6 @@ function shellOf(workspaces: readonly WorkspaceManifest[], shown?: readonly stri
     shown,
     openSettings: () => {},
     ledger: () => undefined,
-    places: () => undefined,
   });
   up.push(shell);
   return into;
@@ -210,7 +209,6 @@ describe("choosing a tab", () => {
       askToEditDetails: () => {},
       openSettings: () => {},
       ledger: () => undefined,
-      places: () => undefined,
     });
     up.push(shell);
     alt("2");
@@ -223,13 +221,13 @@ describe("choosing a tab", () => {
   it("keeps each workspace's own save pill, counts and spellcheck, and shows the one on screen", async () => {
     const said = WORKSPACES.map((workspace) => ({
       ...workspace,
-      mount: (_host: HTMLElement, context: WorkspaceContext) => {
+      mount: (_host: HTMLElement, context: Toolbox) => {
         if (workspace.id === "editor") {
-          context.setStatus("p. ~1 / 1 | w. 3");
-          context.setSpellcheck(true);
+          context.pills.setStatus("p. ~1 / 1 | w. 3");
+          context.pills.setSpellcheck(true);
         } else {
-          context.setStatus("w. 12");
-          context.setSaved("unsaved");
+          context.pills.setStatus("w. 12");
+          context.pills.setSaved("unsaved");
         }
         return { unmount: async () => true };
       },
@@ -250,7 +248,6 @@ describe("choosing a tab", () => {
         askToEditDetails: () => {},
         openSettings: () => {},
         ledger: () => undefined,
-        places: () => undefined,
       }),
     );
     const counts = into.querySelector<HTMLElement>(".pill--counts")!;
@@ -284,7 +281,6 @@ describe("choosing a tab", () => {
       askToEditDetails: () => {},
       openSettings: () => {},
       ledger: () => undefined,
-      places: () => undefined,
     });
     alt("2");
     alt("1");

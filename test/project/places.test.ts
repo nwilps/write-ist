@@ -3,13 +3,12 @@
  * 2026-11-30): `workspace-places.txt` in app data, under the Editor's id, one
  * item for each draft's file. The older `places.txt`, the Editor's own file
  * until then, is read while the store holds no line of the Editor's, and is
- * never written; and the toolbox's earlier `places` call reads and writes the
- * same places.
+ * never written. (The toolbox's earlier `places` call, a view onto the same
+ * places, retired with toolbox version 1: ADR-0045, amended 2026-12-01.)
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { editorPlacesIn } from "../../src/project/places.ts";
 import {
   EARLIER_PLACES_FILE,
   openWorkspacePlaces,
@@ -87,31 +86,6 @@ describe("the Editor's older places.txt", () => {
     await store.remember("id-kitchen", "editor", { ...kitchen }, "manuscript.fountain");
     expect(caretPlaceFrom(await store.recall("id-kitchen", "editor", "manuscript.fountain"))).toEqual(kitchen);
     expect(readFileSync(earlierFile())).toEqual(before);
-  });
-});
-
-describe("the toolbox's earlier places call", () => {
-  it("reads and writes the Editor's places in the one store, the trunk's when no file is said", async () => {
-    const store = openWorkspacePlaces(nodeFilesystem, temporary.path);
-    const places = editorPlacesIn(store, "editor");
-    await places.remember("id-kitchen", kitchen);
-    await places.remember("id-kitchen", harbour, "drafts/1.fountain");
-    expect(await places.recall("id-kitchen")).toEqual(kitchen);
-    expect(await places.recall("id-kitchen", "manuscript.fountain")).toEqual(kitchen);
-    expect(await places.recall("id-kitchen", "drafts/1.fountain")).toEqual(harbour);
-    expect(await places.recall("id-missing")).toBeUndefined();
-    expect(caretPlaceFrom(await store.recall("id-kitchen", "editor", "drafts/1.fountain"))).toEqual(harbour);
-    // One store: no places.txt is made.
-    expect(existsSync(earlierFile())).toBe(false);
-  });
-
-  it("answers nothing when the store will not read, and leaves it untouched", async () => {
-    writeFileSync(storeFile(), "this is not a list of places\n");
-    const before = readFileSync(storeFile());
-    const places = editorPlacesIn(openWorkspacePlaces(nodeFilesystem, temporary.path), "editor");
-    expect(await places.recall("id-kitchen")).toBeUndefined();
-    await expect(places.remember("id-kitchen", kitchen)).rejects.toThrow(/places/i);
-    expect(readFileSync(storeFile())).toEqual(before);
   });
 });
 

@@ -1,9 +1,9 @@
 /**
- * Putting a workspace's toolbox together (ADR-0045): the calls the shell
- * already had for it (`EarlierCalls`), and around them the grouped calls,
- * each a narrow door onto a system the application already has — scoped to
- * this workspace, so it reaches its own files, its own places, its own keys
- * and settings, and no other workspace's.
+ * Putting a workspace's toolbox together (ADR-0045): from what the shell
+ * hands over for it (`ShellCalls`, unscoped, never a workspace's to see), the
+ * grouped calls, each a narrow door onto a system the application already has
+ * — scoped to this workspace, so it reaches its own files, its own places, its
+ * own keys and settings, and no other workspace's.
  *
  * Nothing here knows what a workspace is for. It reads the manifest's id,
  * name, `files` and `settings`, and nothing else of it.
@@ -19,21 +19,37 @@ import { claimMenu, dropMenu, releaseMenu } from "../menus/drop-menu.ts";
 import { showConfirm } from "../screens/confirm-dialog.ts";
 import { chordMatches, isCapturedKey } from "../screens/shortcuts.ts";
 import { addHotkey } from "./hotkeys.ts";
-import type { WorkspacePlace } from "../../../src/project/workspace-places.ts";
-import { TOOLBOX_VERSION, type EarlierCalls, type JumpRange, type Toolbox, type WorkspaceManifest } from "./workspace.ts";
+import type { Filesystem } from "../../../src/project/filesystem.ts";
+import type { WorkspacePlace, WorkspacePlaces } from "../../../src/project/workspace-places.ts";
+import { TOOLBOX_VERSION, type JumpRange, type Toolbox, type WorkspaceManifest } from "./workspace.ts";
 
 /** How long the writer rests before their place is kept (`memory.moved`). Leaving keeps it too. */
 export const PLACE_REST_MS = 5_000;
+
+/**
+ * **What the shell hands over for one workspace**, unscoped: the disk, every
+ * workspace's places, and the shell's own pills, dialogs and window events.
+ * The toolbox is built from it and scopes it; a workspace never sees it. (Until
+ * version 2 these were on the toolbox itself, as the earlier calls.)
+ */
+export interface ShellCalls extends Pick<Toolbox, "project" | "report" | "leave" | "ledger" | "chooseCopyLocation" | "choosePdfLocation" | "pills" | "window"> {
+  /** The whole disk, which `files` holds to the declared files. */
+  readonly filesystem: Filesystem;
+  /** Every workspace's places, which `memory` holds to this one's. */
+  readonly workspacePlaces: () => WorkspacePlaces | undefined;
+  /** Edit Project Details, the name pill, and the details being saved. */
+  readonly details: Pick<Toolbox["details"], "edit" | "whenAsked" | "whenChanged">;
+  /** The application's Settings dialog. */
+  readonly openSettings: Toolbox["settings"]["open"];
+}
 
 /** What the shell knows that the toolbox is built from. */
 export interface ToolboxParts {
   readonly manifest: WorkspaceManifest;
   /** The element the workspace was drawn into: dialogs go over it. */
   readonly host: HTMLElement;
-  /** The calls the context had before the toolbox, as the shell makes them for this workspace. */
-  readonly earlier: EarlierCalls & Pick<Toolbox, "project" | "report" | "leave" | "ledger" | "chooseCopyLocation" | "choosePdfLocation">;
-  /** The pill beside the workspace bar (`pills.setBesideBar`). */
-  readonly setBesideBar: (pill: HTMLElement | undefined) => void;
+  /** What the shell hands over for this workspace. */
+  readonly shell: ShellCalls;
   /** Whether this workspace is the one on screen: its hotkeys answer only then. */
   readonly onScreen: () => boolean;
   /** The application's dictionary, if it has one. */
@@ -60,10 +76,10 @@ export interface BuiltToolbox {
 }
 
 export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
-  const { manifest, earlier } = parts;
+  const { manifest, shell } = parts;
   const id = manifest.id;
-  const detailsChanged: Toolbox["whenDetailsChanged"] = (act) => earlier.whenDetailsChanged?.(act) ?? (() => {});
-  const projectId = (): string => earlier.project.marker.projectId;
+  const detailsChanged = shell.details.whenChanged;
+  const projectId = (): string => shell.project.marker.projectId;
 
   // --- Hotkeys: answered while this workspace is on screen and no dialog is open. ---
   const removals = new Set<() => void>();
@@ -97,7 +113,7 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
     resting = undefined;
   };
   const remember = async (place: WorkspacePlace, item?: string): Promise<boolean> => {
-    const places = earlier.workspacePlaces?.();
+    const places = shell.workspacePlaces();
     if (places === undefined) return false;
     await places.remember(projectId(), id, place, item);
     kept.set(item, JSON.stringify(place));
@@ -116,7 +132,7 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
   const memory: Toolbox["memory"] = {
     recall: async (item) => {
       try {
-        return await earlier.workspacePlaces?.()?.recall(projectId(), id, item);
+        return await shell.workspacePlaces()?.recall(projectId(), id, item);
       } catch {
         return undefined;
       }
@@ -130,7 +146,7 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
         if (movedTo === undefined) stopResting();
         else resting.item = movedTo;
       }
-      await earlier.workspacePlaces?.()?.forget(projectId(), id, item, movedTo);
+      await shell.workspacePlaces()?.forget(projectId(), id, item, movedTo);
     },
     openedAt: (place, item) => {
       if (place === undefined) kept.delete(item);
@@ -181,29 +197,28 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
   };
 
   const toolbox: Toolbox = {
-    ...earlier,
-    // A context made of the earlier calls alone (`wholeToolbox`) may lack these two.
-    whenDetailsChanged: detailsChanged,
-    workspacePlaces: earlier.workspacePlaces ?? (() => undefined),
-    get project() {
-      return earlier.project;
-    },
     version: TOOLBOX_VERSION,
     workspace: { id, name: manifest.name },
-    chooseCopyLocation: choosing(earlier.chooseCopyLocation),
-    choosePdfLocation: choosing(earlier.choosePdfLocation),
+    get project() {
+      return shell.project;
+    },
+    report: shell.report,
+    leave: shell.leave,
+    ledger: shell.ledger,
+    chooseCopyLocation: choosing(shell.chooseCopyLocation),
+    choosePdfLocation: choosing(shell.choosePdfLocation),
     writeChosen: async (path, bytes) => {
       if (!chosen.delete(path)) throw new Error("Write-ist writes a copy only where you have just chosen to put it, so nothing was written.");
-      await earlier.filesystem.writeFile(path, bytes);
+      await shell.filesystem.writeFile(path, bytes);
     },
     files: workspaceFiles({
-      filesystem: earlier.filesystem,
-      project: () => earlier.project,
+      filesystem: shell.filesystem,
+      project: () => shell.project,
       declared: manifest.files,
-      report: earlier.report,
-      setSaved: earlier.setSaved,
-      whenSwitchedAway: earlier.whenSwitchedAway,
-      whenSwitchedBack: earlier.whenSwitchedBack,
+      report: shell.report,
+      setSaved: shell.pills.setSaved,
+      whenSwitchedAway: shell.window.whenSwitchedAway,
+      whenSwitchedBack: shell.window.whenSwitchedBack,
     }),
     memory,
     spelling: {
@@ -214,14 +229,7 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
       addWord: async (word) => (engine === undefined ? false : engine.addWord(word)),
       removeWord: async (word) => (await engine?.removeWord?.(word)) ?? false,
     },
-    pills: {
-      setStatus: earlier.setStatus,
-      setGoal: earlier.setGoal,
-      whenGoalsAsked: earlier.whenGoalsAsked,
-      setSaved: earlier.setSaved,
-      setSpellcheck: earlier.setSpellcheck,
-      setBesideBar: parts.setBesideBar,
-    },
+    pills: shell.pills,
     hotkeys: {
       add: (hotkey) => {
         const remove = addHotkey(manifest, hotkey);
@@ -243,10 +251,10 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
     },
     names: {
       open: (kinds) => ({
-        read: () => readByHand(earlier.filesystem, earlier.project, NAMES_FILE, kinds),
-        write: async (byHand, project = earlier.project) => {
+        read: () => readByHand(shell.filesystem, shell.project, NAMES_FILE, kinds),
+        write: async (byHand, project = shell.project) => {
           if (project.marker.projectId !== projectId()) throw new Error("That is not this project's names file.");
-          await writeByHand(earlier.filesystem, project, NAMES_FILE, kinds, byHand);
+          await writeByHand(shell.filesystem, project, NAMES_FILE, kinds, byHand);
         },
       }),
       share: (lists) => {
@@ -277,7 +285,7 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
       read: async (setting) => {
         const found = settingOf(setting);
         if (found.place === "app") return settingValue(parts.appSettings(), id, found);
-        const { details } = await readDetails(earlier.filesystem, earlier.project.path);
+        const { details } = await readDetails(shell.filesystem, shell.project.path);
         return settingValue(details.workspaceSettings, id, found);
       },
       whenChanged: (act) => {
@@ -288,18 +296,15 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
           stopDetails();
         };
       },
-      open: earlier.openSettings,
+      open: shell.openSettings,
     },
     details: {
-      read: async () => (await readDetails(earlier.filesystem, earlier.project.path)).details,
-      edit: earlier.editProjectDetails,
-      whenAsked: earlier.whenDetailsAsked,
+      read: async () => (await readDetails(shell.filesystem, shell.project.path)).details,
+      edit: shell.details.edit,
+      whenAsked: shell.details.whenAsked,
       whenChanged: detailsChanged,
     },
-    window: {
-      whenSwitchedAway: earlier.whenSwitchedAway,
-      whenSwitchedBack: earlier.whenSwitchedBack,
-    },
+    window: shell.window,
   };
 
   return {
@@ -313,37 +318,4 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
       listening = false;
     },
   };
-}
-
-/** The grouped calls: a toolbox the shell built has every one. */
-const GROUPS = ["files", "memory", "spelling", "pills", "hotkeys", "names", "jumpTo", "menus", "dialogs", "settings", "details", "window"] as const;
-
-/**
- * **A toolbox whole, from a context of version 1 that carries only the
- * earlier calls** (`EarlierCalls`, ADR-0045). The shell always builds a whole
- * one, and this hands it back untouched. A context made by hand before the
- * groups — the tests that mount the Editor with the earlier calls alone — has
- * each missing group made from its earlier calls, as the shell makes it, and
- * the ones only the shell can give are inert: a hotkey is refused quietly,
- * there is no pill beside the bar, no dictionary, and no setting of its own.
- *
- * The Editor reads its toolbox through this, so it uses the groups and nothing
- * else. It goes when the earlier calls retire (ADR-0046, after PR 2).
- */
-export function wholeToolbox(given: Toolbox, manifest: WorkspaceManifest, host: HTMLElement): Toolbox {
-  if (GROUPS.every((group) => given[group] !== undefined)) return given;
-  const { toolbox: made } = buildToolbox({
-    manifest,
-    host,
-    earlier: given,
-    setBesideBar: () => {},
-    onScreen: () => true,
-    appSettings: () => undefined,
-    whenAppSettingsChanged: () => () => {},
-  });
-  const own = Object.fromEntries(GROUPS.filter((group) => given[group] !== undefined).map((group) => [group, given[group]]));
-  return Object.defineProperty({ ...made, hotkeys: { add: () => undefined }, ...own }, "project", {
-    get: () => given.project,
-    enumerable: true,
-  });
 }

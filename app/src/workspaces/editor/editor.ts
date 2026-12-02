@@ -111,7 +111,6 @@ import {
   element,
   isCapturedKey,
   message,
-  wholeToolbox,
   type Chord,
   type ContextMenu,
   type MountedWorkspace,
@@ -145,9 +144,8 @@ export const editorWorkspace: WorkspaceManifest = {
   mount,
 };
 
-function mount(into: HTMLElement, given: Toolbox): MountedWorkspace {
+function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
   // Everything the Editor uses is a grouped call on its toolbox (ADR-0045, ADR-0046).
-  const toolbox = wholeToolbox(given, editorWorkspace, into);
   // The disk, scoped to the files the manifest declares: the manuscript
   // session, the drafts and the goals are handed this, so the save routine
   // itself is unchanged. It follows a rename the session has made.

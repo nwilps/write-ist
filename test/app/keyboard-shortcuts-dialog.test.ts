@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHome } from "../../app/src/screens/home.ts";
 import { answerKey } from "../../app/src/screens/shortcuts.ts";
-import type { MountedWorkspace, WorkspaceContext } from "../../app/src/shell/workspace.ts";
+import type { MountedWorkspace } from "../../app/src/shell/workspace.ts";
 import {
   COMMANDS,
   commandById,
@@ -37,7 +37,7 @@ import { NUMBERED_TYPES, TAB_CYCLE } from "../../src/screenplay/element-keys.ts"
 import { readFixtureBytes } from "../support/files.ts";
 import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
 import { fakeEngine } from "../support/spell-engine.ts";
-import { forgetfulMemory } from "../support/memory.ts";
+import { mountOnToolbox } from "../support/toolbox.ts";
 
 // The Rust dictionary is not here; the fake stands in for it.
 vi.mock("../../app/src/spell-tauri.ts", () => ({ tauriSpellEngine: fakeEngine() }));
@@ -630,27 +630,7 @@ describe("Ctrl+K in the Editor", () => {
       { sourcePath: source, projectsDirectory: join(temporary.path, "write-ist") },
     );
     const project = await openProject(nodeFilesystem, imported.project);
-    const quiet = (): (() => void) => () => {};
-    const context = {
-      project: project.project,
-      filesystem: nodeFilesystem,
-      report: () => {},
-      setStatus: () => {},
-      setGoal: () => {},
-      whenGoalsAsked: quiet,
-      whenDetailsAsked: quiet,
-      setSaved: () => {},
-      setSpellcheck: () => {},
-      whenSwitchedAway: quiet,
-      whenSwitchedBack: quiet,
-      leave: { toProjects: () => {}, toHome: () => {} },
-      ledger: () => undefined,
-      places: () => undefined,
-      memory: forgetfulMemory(),
-      chooseCopyLocation: async () => undefined,
-      choosePdfLocation: async () => undefined,
-    } as unknown as WorkspaceContext;
-    const mounted = editorWorkspace.mount(into, context);
+    const mounted = mountOnToolbox(editorWorkspace, into, { project: project.project, filesystem: nodeFilesystem });
     await vi.waitFor(() => expect(into.querySelector(".ProseMirror")).not.toBeNull());
     return { into, mounted };
   }

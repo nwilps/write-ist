@@ -9,13 +9,15 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { EditorView } from "prosemirror-view";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import type { MountedWorkspace, WorkspaceContext } from "../../app/src/shell/workspace.ts";
+import type { MountedWorkspace } from "../../app/src/shell/workspace.ts";
 import { openExportDialog } from "../../app/src/workspaces/editor/export-dialog.ts";
+import type { Project } from "../../src/project/bundle.ts";
 import { EXPORT_FORMATS, exportScript } from "../../src/project/export-formats.ts";
+import type { Filesystem } from "../../src/project/filesystem.ts";
 import { fountainCopyOf } from "../../src/screenplay/fountain-copy.ts";
 import { parse } from "../../src/screenplay/parse.ts";
 import { fakeEngine } from "../support/spell-engine.ts";
-import { forgetfulMemory } from "../support/memory.ts";
+import { mountOnToolbox } from "../support/toolbox.ts";
 
 vi.mock("../../app/src/spell-tauri.ts", () => ({ tauriSpellEngine: fakeEngine() }));
 const { editorWorkspace } = await import("../../app/src/workspaces/editor/editor.ts");
@@ -643,30 +645,15 @@ describe("Export As… in the Editor", () => {
       } as Record<string, unknown>,
       { get: (target, name) => target[name as string] ?? (async () => undefined) },
     );
-    const quiet = (): (() => void) => () => {};
-    const context = {
-      project: { path: "/p", marker: { name: "Small", projectId: "x" } },
-      filesystem,
-      report: vi.fn(),
-      setStatus: () => {},
-      setGoal: () => {},
-      whenGoalsAsked: quiet,
-      whenDetailsAsked: quiet,
-      setSaved: () => {},
-      setSpellcheck: () => {},
-      whenSwitchedAway: quiet,
-      whenSwitchedBack: quiet,
-      leave: { toProjects: () => {}, toHome: () => {} },
-      ledger: () => undefined,
-      places: () => undefined,
-      memory: forgetfulMemory(),
-      chooseCopyLocation: async () => "/out/copy.fountain",
-      choosePdfLocation: async () => undefined,
-    } as unknown as WorkspaceContext;
     const into = document.body.appendChild(document.createElement("div"));
     // The Editor keeps its view to itself; it sets the caret's room on it as it opens.
     const viewSeen = vi.spyOn(EditorView.prototype, "setProps");
-    const mounted: MountedWorkspace = editorWorkspace.mount(into, context);
+    const mounted: MountedWorkspace = mountOnToolbox(editorWorkspace, into, {
+      project: { path: "/p", marker: { name: "Small", projectId: "x" } } as Project,
+      filesystem: filesystem as unknown as Filesystem,
+      report: vi.fn(),
+      chooseCopyLocation: async () => "/out/copy.fountain",
+    });
     await vi.waitFor(() => expect(into.querySelector(".ProseMirror")).not.toBeNull());
     const view = viewSeen.mock.contexts[0] as EditorView;
     viewSeen.mockRestore();

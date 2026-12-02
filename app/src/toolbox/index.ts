@@ -33,8 +33,13 @@ export {
   type WorkspaceManifest,
 } from "../shell/workspace.ts";
 export type { WorkspaceSetting } from "../../../src/settings/workspace-settings.ts";
-/** A toolbox whole, from a context of version 1 made of the earlier calls alone. The Editor's, until those retire. */
-export { wholeToolbox } from "../shell/toolbox.ts";
+/**
+ * **Declare a workspace's keys** for its manifest's `hotkeys`: listed in
+ * Settings ▸ Hotkeys from launch, rebindable there unless `fixed`, kept in
+ * `settings.json`. Every key a writer may rebind is declared, never added at
+ * mount; the workspace asks `matches` as it answers a key press.
+ */
+export { declareHotkeys, type DeclaredHotkey, type DeclaredHotkeys } from "../shell/hotkeys.ts";
 
 // What the calls take and answer.
 export type { FileWork, FolderEntry, OpenFile, WorkspaceFiles } from "../../../src/project/workspace-files.ts";
@@ -60,7 +65,8 @@ export { dropMenu } from "../menus/drop-menu.ts";
  * The application's list of keys, read as View ▸ Hotkeys and Settings ▸
  * Hotkeys read it: a row for each workspace tab's Alt key, the keys each
  * workspace added through its toolbox, grouped under it, and Alt+Left and
- * Alt+Right. Read only: a workspace adds keys with `toolbox.hotkeys.add`.
+ * Alt+Right. Read only: a workspace declares its keys (`declareHotkeys`), or
+ * adds one for the time it is up with `toolbox.hotkeys.add`.
  */
 export { addedGroups, keysOf, workspaceRows, type HotkeyRow } from "../shell/hotkeys.ts";
 export { NEXT_WORKSPACE, PREVIOUS_WORKSPACE } from "../shell/workspace-keys.ts";

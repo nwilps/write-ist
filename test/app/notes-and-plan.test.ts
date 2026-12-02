@@ -15,6 +15,7 @@ import { TextSelection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { askToEditProjectDetails, type WorkspaceChoice } from "../../app/src/screens/project-dialogs.ts";
 import { answerKey } from "../../app/src/screens/shortcuts.ts";
+import { useKeyBindings } from "../../app/src/shell/hotkeys.ts";
 import { mountShell, type MountedShell } from "../../app/src/shell/shell.ts";
 import type { Project } from "../../src/project/bundle.ts";
 import { createProject } from "../../src/project/create.ts";
@@ -73,6 +74,8 @@ beforeEach(async () => {
   homes = 0;
 });
 afterEach(async () => {
+  // The writer's own keys, as Settings hands them in: back to every key's own.
+  useKeyBindings({});
   await shell?.unmount();
   shell = undefined;
   document.body.replaceChildren();
@@ -94,7 +97,6 @@ async function openProject() {
     whenSwitchedAway: quiet,
     whenSwitchedBack: quiet,
     ledger: () => undefined,
-    places: () => undefined,
     workspacePlaces: () => places,
     // As `main.ts` hands it over: the dictionary, for every workspace's toolbox.
     spellEngine: fakeEngine(),
@@ -543,6 +545,24 @@ describe("Notes", () => {
     await closeProject();
     expect(folderFiles()).toEqual(["Keep.md"]);
     expect(readFileSync(noteFile("Keep"), "utf8")).toBe("Stays.");
+  });
+
+  it("answers the writer's own Right-Click Menu key once it is rebound in Settings, and only in Notes", async () => {
+    writeNotes({ Ideas: "" });
+    const into = await openProject();
+    // As `main.ts` hands Settings' keys in, under the id Notes declares.
+    useKeyBindings({ "notes-context-menu": [{ key: "F9", mod: true }] });
+    alt("2");
+    const view = await notesView(into);
+    const key = (init: KeyboardEventInit) => view.dom.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }));
+    key({ key: "Enter", ctrlKey: true, altKey: true });
+    await new Promise((settled) => setTimeout(settled, 20));
+    expect(document.querySelector(".drop-menu--context")).toBeNull();
+    key({ key: "F9", ctrlKey: true });
+    await vi.waitFor(() => expect(document.querySelector(".drop-menu--context")).not.toBeNull());
+    // The Editor's Right-Click Menu keeps its own key: the binding is Notes' alone.
+    const { commandById, hintOf } = await import("../../app/src/workspaces/editor/commands.ts");
+    expect(hintOf(commandById("context-menu")!)).toBe("[Ctrl + Alt + Enter]");
   });
 
   it("answers a right-click with Write-ist's own menu, never the webview's", async () => {
@@ -1222,6 +1242,17 @@ describe("Plan", () => {
         alt("3");
         await vi.waitFor(() => expect(lit(third)).toEqual(["c-3"]));
         expect(ring(third)).toBeUndefined();
+      });
+
+      it("answers the writer's own Rename Card key once it is rebound in Settings, and F2 no more", async () => {
+        const into = await openPlan();
+        useKeyBindings({ "plan-rename": [{ key: "F4" }] });
+        pressGrid(into, 20, 1);
+        expect(lit(into)).toEqual(["c-2"]);
+        expect(press("F2").defaultPrevented).toBe(false);
+        expect(into.querySelector(".plan__title-edit")).toBeNull();
+        expect(press("F4").defaultPrevented).toBe(true);
+        expect(into.querySelector(".plan__title-edit")).not.toBeNull();
       });
 
       it("keeps F2 for Rename, and Shift and the arrows for moving the card under the outline", async () => {

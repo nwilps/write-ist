@@ -81,6 +81,7 @@ import { sliceOf, textOfSlice } from "../../../../src/notes/text.ts";
 import {
   chordHint,
   chordMatches,
+  declareHotkeys,
   element,
   message,
   type Chord,
@@ -99,11 +100,20 @@ import "./notes.css";
 /** The workspace's id, which its places in `workspace-places.txt` are kept under. */
 const NOTES = "notes";
 
-/** The keys Notes answers itself. The standard ones, as in every editor. */
+/**
+ * The keys Notes answers itself and declares (ADR-0045, amended 2026-12-01):
+ * listed in Settings ▸ Hotkeys under its name, from Home too, and the writer
+ * may rebind Spellcheck and Right-Click Menu there. Save is the standard key,
+ * so locked. Notes asks `NOTES_KEYS.matches` as it answers a press.
+ */
+const NOTES_KEYS = declareHotkeys({ id: NOTES, name: "Notes" }, [
+  { id: "save", label: "Save", chord: { key: "s", mod: true }, fixed: true },
+  { id: "spellcheck", label: "Spellcheck", chord: { key: ";", mod: true } },
+  { id: "context-menu", label: "Right-Click Menu", chord: { key: "Enter", mod: true, alt: true } },
+]);
+
+/** The standard keys the editing view answers for itself, for the hints beside the right-click menu's items. */
 const KEYS = {
-  save: { key: "s", mod: true },
-  spellcheck: { key: ";", mod: true },
-  contextMenu: { key: "Enter", mod: true, alt: true },
   cut: { key: "x", mod: true },
   copy: { key: "c", mod: true },
   paste: { key: "v", mod: true },
@@ -132,6 +142,7 @@ export const notesWorkspace: WorkspaceManifest = {
   files: NOTES_FILES,
   // No paper under the shell's fades: with the moving background on they would be bands over the desk.
   showsPaperFade: false,
+  hotkeys: NOTES_KEYS,
   mount: (into, toolbox) => mountNotes(into, toolbox),
 };
 
@@ -325,7 +336,7 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
         {
           label: "Spellcheck",
           icon: SpellCheck,
-          hint: chordHint(KEYS.spellcheck),
+          hint: () => NOTES_KEYS.hint("spellcheck"),
           checked: () => active?.session.spelling.isOn() === true,
           act: toggleSpelling,
         },
@@ -397,17 +408,17 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
         keymap(baseKeymap),
       ],
       handleKeyDown: (_editing, event) => {
-        if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey) || chordMatches(KEYS.contextMenu, event)) {
+        if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey) || NOTES_KEYS.matches("context-menu", event)) {
           event.preventDefault();
           openContextAtCaret();
           return true;
         }
-        if (chordMatches(KEYS.save, event)) {
+        if (NOTES_KEYS.matches("save", event)) {
           event.preventDefault();
           save();
           return true;
         }
-        if (chordMatches(KEYS.spellcheck, event)) {
+        if (NOTES_KEYS.matches("spellcheck", event)) {
           event.preventDefault();
           toggleSpelling();
           return true;

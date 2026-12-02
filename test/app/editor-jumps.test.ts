@@ -100,7 +100,6 @@ async function editing(place?: CaretPlace) {
     whenSwitchedAway: quiet,
     whenSwitchedBack: quiet,
     ledger: () => undefined,
-    places: () => undefined,
     workspacePlaces: () => forgetfulPlaces(place === undefined ? undefined : { ...place }),
     chooseCopyLocation: async () => undefined,
     choosePdfLocation: async () => undefined,
@@ -375,6 +374,7 @@ describe("Ctrl+Alt+Enter", () => {
       label: "Right-Click Menu",
       defaults: [{ key: "Enter", mod: true, alt: true }],
       fixed: false,
+      scope: "editor",
     });
     const writing = shortcutGroups().find((group) => group.name === "Writing")!;
     expect(writing.rows).toContainEqual({ label: "Right-Click Menu", hints: ["[Ctrl + Alt + Enter]"] });

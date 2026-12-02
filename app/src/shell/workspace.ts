@@ -35,12 +35,10 @@
  */
 import type { IconNode } from "lucide";
 import type { Project } from "../../../src/project/bundle.ts";
-import type { Filesystem } from "../../../src/project/filesystem.ts";
 import type { Ledger } from "../../../src/project/ledger.ts";
-import type { Places } from "../../../src/project/places.ts";
 import type { ProjectDetails } from "../../../src/project/details.ts";
 import type { WorkspaceFiles } from "../../../src/project/workspace-files.ts";
-import type { WorkspacePlace, WorkspacePlaces } from "../../../src/project/workspace-places.ts";
+import type { WorkspacePlace } from "../../../src/project/workspace-places.ts";
 import type { WordAt } from "../../../src/spelling/plain.ts";
 import type { ByHand, NamedKind, NamedThings } from "../../../src/names/named-things.ts";
 import type { WorkspaceSetting } from "../../../src/settings/workspace-settings.ts";
@@ -70,11 +68,17 @@ export type SaveState = "saved" | "unsaved" | "saving";
 /**
  * The toolbox's version. **A public contract** (ADR-0045): calls are added
  * without changing it; a call removed or renamed, or one whose promise
- * changes, raises it — and only by a dated amendment to ADR-0045.
+ * changes, raises it — and only by a dated amendment to ADR-0045. Version 2
+ * (2026-12-01) retired the calls the context had before the toolbox, and
+ * scoped `hotkeys.add` to the workspace.
  */
-export const TOOLBOX_VERSION = 1;
+export const TOOLBOX_VERSION = 2;
 
-/** A hotkey a workspace adds (`toolbox.hotkeys.add`). */
+/**
+ * A key a workspace adds for as long as it is up (`toolbox.hotkeys.add`):
+ * listed, locked, never the writer's to rebind. A key the writer may rebind is
+ * declared in the manifest instead (`WorkspaceManifest.hotkeys`).
+ */
 export interface WorkspaceHotkey {
   /** Stable within the workspace; never shown. */
   readonly id: string;
@@ -117,6 +121,11 @@ export interface JumpRange {
 export interface TakenKey {
   readonly label: string;
   readonly chord: Chord;
+  /**
+   * The workspace whose key it is, answered only while that workspace is on
+   * screen; none for the application's own keys, which are everyone's.
+   */
+  readonly scope?: string;
 }
 
 /** A command as Settings ▸ Hotkeys lists it. */
@@ -128,6 +137,11 @@ export interface ListedHotkey {
   readonly defaults: readonly Chord[];
   /** Locked: shown, and never the writer's to change. */
   readonly fixed: boolean;
+  /**
+   * The workspace that answers it: its keys clash only with that workspace's
+   * other keys and the application's own. None means everywhere.
+   */
+  readonly scope?: string;
 }
 
 /**
@@ -136,9 +150,13 @@ export interface ListedHotkey {
  * keys itself, where and when it chooses — the Editor's, some only while the
  * paper has the keys, some wherever focus is; the application lists them,
  * keeps the writer's own in their settings and hands them back through `use`,
- * and refuses any of them to another workspace's `toolbox.hotkeys.add`.
+ * and refuses any of them to the same workspace's `toolbox.hotkeys.add`.
  * Declared in the manifest, not added at mount, because Settings lists them
  * from Home too, before any project is open. Added 2026-12-01 (ADR-0046).
+ *
+ * Most workspaces make one with `declareHotkeys` (the toolbox's public
+ * module) from a list of names and keys, as Notes and Plan do; the Editor's
+ * command table is written out by hand.
  */
 export interface WorkspaceKeyTable {
   /** What Settings ▸ Hotkeys lists, in order. */
@@ -163,11 +181,11 @@ export interface GoalPill {
  * `TOOLBOX_VERSION`. Nothing in it names a surface or a workspace.
  *
  * Grouped by what it is for; each call is one line (`docs/WORKSPACES.md`
- * has an example of every one). After the groups come the calls the context
- * had before the toolbox (`EarlierCalls`), kept for version 1 and used by
- * nothing in Write-ist since the Editor moved onto the groups (ADR-0046).
+ * has an example of every one). The flat calls the context had before the
+ * toolbox — `filesystem`, `places`, `workspacePlaces`, `setStatus` and the
+ * rest — retired in version 2 (ADR-0045, amended 2026-12-01).
  */
-export interface Toolbox extends EarlierCalls {
+export interface Toolbox {
   /** Which version of this contract it is. */
   readonly version: typeof TOOLBOX_VERSION;
   /** Which workspace this toolbox is for: its manifest's id and name. */
@@ -283,11 +301,16 @@ export interface Toolbox extends EarlierCalls {
   };
 
   /**
-   * **Hotkeys** — add a key, listed in View ▸ Hotkeys and Settings ▸ Hotkeys
-   * under the workspace's name, and answered while it is on screen. A key
-   * someone already has is refused, quietly: `add` answers `undefined`.
-   * Otherwise it answers how to take the key away; it goes by itself when
-   * the workspace comes down.
+   * **Hotkeys** — add a key for as long as the workspace is up, listed in
+   * View ▸ Hotkeys and Settings ▸ Hotkeys under the workspace's name, locked,
+   * and answered while it is on screen and no dialog is open. **Not for a key
+   * the writer may rebind**: that is declared in the manifest (`hotkeys`,
+   * made with `declareHotkeys`). An application key (Escape, a tab's Alt key,
+   * Alt+Left, Alt+Right), a key the workspace already has, a bare letter or
+   * Ctrl+Alt with a character is refused, quietly: `add` answers `undefined`.
+   * Another workspace's keys do not count: they answer only while that one is
+   * on screen. Otherwise it answers how to take the key away; it goes by
+   * itself when the workspace comes down.
    */
   readonly hotkeys: {
     readonly add: (hotkey: WorkspaceHotkey) => (() => void) | undefined;
@@ -443,62 +466,6 @@ export interface Toolbox extends EarlierCalls {
   readonly writeChosen: (path: string, bytes: Uint8Array) => Promise<void>;
 }
 
-/**
- * **The calls the context had before the toolbox** — part of version 1, and
- * kept. Nothing in Write-ist calls them since the Editor moved onto the
- * groups (ADR-0046, 2026-12-01): its manuscript goes through `files.disk`,
- * scoped to its declared files, and its exports through `writeChosen`. Each
- * flat one is the same as a grouped call above. **A new workspace uses the
- * groups**, never these: `files` keeps it to its own files, where
- * `filesystem` would not. `test/app/toolbox.test.ts` holds the Editor, Notes
- * and Plan to that. Retiring these is a dated amendment to ADR-0045, and
- * version 2.
- */
-export interface EarlierCalls {
-  /** The disk, unscoped. A new workspace uses `files`; the Editor uses `files.disk`. */
-  readonly filesystem: Filesystem;
-  /** `window.whenSwitchedAway`. */
-  readonly whenSwitchedAway: (act: () => void) => () => void;
-  /** `window.whenSwitchedBack`. */
-  readonly whenSwitchedBack: (act: () => void) => () => void;
-  /** `pills.setStatus`. */
-  readonly setStatus: (text: string) => void;
-  /** `pills.setGoal`. */
-  readonly setGoal: (pill: GoalPill | undefined) => void;
-  /** `pills.whenGoalsAsked`. */
-  readonly whenGoalsAsked: (act: () => void) => () => void;
-  /** `details.whenAsked`. */
-  readonly whenDetailsAsked: (act: () => void) => () => void;
-  /**
-   * `details.edit`: open Edit Project Details for this project. The shell's
-   * name pill, `project` and the workspace bar follow; the workspace stays
-   * mounted. A rename's move waits its turn with every workspace that is up
-   * (`MountedWorkspace.relocate`), not only the one that asked.
-   */
-  readonly editProjectDetails: (request: DetailsRequest) => void;
-  /** `details.whenChanged`. */
-  readonly whenDetailsChanged: (act: (details: ProjectDetails) => void) => () => void;
-  /** `settings.open`. */
-  readonly openSettings: (request: SettingsRequest) => void;
-  /** `pills.setSaved`. */
-  readonly setSaved: (state: SaveState) => void;
-  /** `pills.setSpellcheck`. */
-  readonly setSpellcheck: (on: boolean) => void;
-  /**
-   * Where the writer was in each draft of each project — the Editor's caret,
-   * unscoped. Since 2026-11-30 the same places `memory` keeps under the
-   * Editor's id (ADR-0045, amended), kept for version 1; nothing calls it,
-   * and the Editor uses `memory`. Opened at launch, so a function, as the
-   * ledger is.
-   */
-  readonly places: () => Places | undefined;
-  /** Every workspace's places, unscoped. A new workspace uses `memory`. */
-  readonly workspacePlaces: () => WorkspacePlaces | undefined;
-}
-
-/** The name the toolbox had before it was one (ADR-0045): the same object. */
-export type WorkspaceContext = Toolbox;
-
 /** A workspace that has been put on screen. */
 export interface MountedWorkspace {
   /**
@@ -606,9 +573,11 @@ export interface WorkspaceManifest {
    */
   readonly settings?: readonly WorkspaceSetting[];
   /**
-   * Its own table of keys the writer may rebind in Settings ▸ Hotkeys
-   * (`WorkspaceKeyTable`), if it has one: the Editor's command table. Most
-   * workspaces add a key or two with `toolbox.hotkeys.add` instead.
+   * Its own keys, which the writer may rebind in Settings ▸ Hotkeys
+   * (`WorkspaceKeyTable`), if it has any: Notes' and Plan's, made with
+   * `declareHotkeys`, and the Editor's command table. **Every key the writer
+   * may rebind is declared here**, never added at mount: Settings lists these
+   * from Home, before any project is open.
    */
   readonly hotkeys?: WorkspaceKeyTable;
   /** Draw it into the element given, and answer how to take it down. Everything it may use is in `toolbox`. */

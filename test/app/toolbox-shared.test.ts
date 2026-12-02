@@ -62,7 +62,6 @@ async function withSketch(chosen?: string) {
     whenSwitchedAway: quiet,
     whenSwitchedBack: quiet,
     ledger: () => undefined,
-    places: () => undefined,
     spellEngine: fakeEngine(),
     chooseCopyLocation: async () => chosen,
     choosePdfLocation: async () => undefined,

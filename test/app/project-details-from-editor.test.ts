@@ -104,7 +104,6 @@ async function editing() {
     whenSwitchedAway: quiet,
     whenSwitchedBack: quiet,
     ledger: () => undefined,
-    places: () => undefined,
     spellEngine: fakeEngine(),
     chooseCopyLocation: async () => undefined,
     openSettings: () => {},

@@ -82,7 +82,7 @@ export interface SessionNamesFile {
   readonly write: (byHand: ListsByHand, project: Project) => Promise<void>;
 }
 
-/** What a session needs of the world. The Editor's `WorkspaceContext` carries most of it. */
+/** What a session needs of the world. The Editor hands it what its toolbox gives: `files.disk`, the pills, `report`, the ledger. */
 export interface SessionPorts {
   readonly filesystem: Filesystem;
   /** The project as it was opened; `moveProject` is how it changes after that. */

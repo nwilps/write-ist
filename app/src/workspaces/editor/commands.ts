@@ -93,6 +93,9 @@ import {
 import { ZOOM_LEVELS } from "./paper-zoom.ts";
 import { jumpToScene, type SceneHeading } from "./scene-jump.ts";
 
+/** The Editor's manifest id: whose keys these are (`editorWorkspace.id`). */
+const EDITOR = "editor";
+
 /** What the window does for the Editor: the parts of a command that need a window. */
 export interface EditorActions {
   /** Undo and redo: the same commands the keys run, so Add to Dictionary is undone in its turn. */
@@ -528,7 +531,7 @@ export function shortcutCommands(): readonly ListedHotkey[] {
   // The keys workspaces added through their toolbox, after the table's: theirs, so not the writer's to change here.
   const added = addedGroups().flatMap((group) =>
     // Named by workspace, so two workspaces' keys of one id are two rows.
-    group.rows.map((row) => ({ id: `${group.id}-${row.id}`, label: `${row.label} (${group.name})`, defaults: [row.chord], fixed: true })),
+    group.rows.map((row) => ({ id: `${group.id}-${row.id}`, label: `${row.label} (${group.name})`, defaults: [row.chord], fixed: true, scope: group.id })),
   );
   return [...own, ...added];
 }
@@ -542,6 +545,8 @@ function listedCommands(): readonly ListedHotkey[] {
       label: command.label,
       defaults: defaultChords(command),
       fixed: !isRebindable(command),
+      // Answered only while the Editor is on screen: another workspace may have the same key.
+      scope: EDITOR,
     }));
 }
 
@@ -554,7 +559,7 @@ function listedCommands(): readonly ListedHotkey[] {
  */
 export const EDITOR_KEY_TABLE: WorkspaceKeyTable = {
   listed: listedCommands,
-  reserved: RESERVED_KEYS,
+  reserved: RESERVED_KEYS.map((key) => ({ ...key, scope: EDITOR })),
   taken: () => takenKeys(),
   use: (bindings) => useKeyBindings(bindings),
 };
@@ -568,7 +573,7 @@ export function takenKeys(): readonly { readonly label: string; readonly chord: 
 export function hintOf(command: Command): string | undefined {
   const chord =
     command.addedKey !== undefined
-      ? keysOf("editor").find((key) => key.id === command.addedKey)?.chord
+      ? keysOf(EDITOR).find((key) => key.id === command.addedKey)?.chord
       : command.sameKeyAs === undefined
         ? chordsOf(command)[0]
         : chordsOf(commandById(command.sameKeyAs) ?? command)[0];

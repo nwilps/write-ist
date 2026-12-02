@@ -79,13 +79,19 @@ export interface ShortcutCommand {
   readonly defaults: readonly Chord[];
   /** Standard keys (Copy, Save, Escape…): shown, and never changed. */
   readonly fixed: boolean;
+  /** The workspace that answers it, so its keys clash only with that one's and the application's. None: everywhere. */
+  readonly scope?: string | undefined;
 }
 
 /** What Hotkeys edits: the commands, and the keys no command may take. */
 export interface SettingsShortcuts {
   readonly commands: readonly ShortcutCommand[];
-  /** Keys that are taken without being a command's here: the menus' Alt+F, the surface's Ctrl+B. */
-  readonly reserved: readonly { readonly label: string; readonly chord: Chord }[];
+  /**
+   * Keys that are taken without being a command's here: the application's
+   * Escape and Alt keys, everywhere; the menus' Alt+F and the surface's
+   * Ctrl+B, in the Editor (`scope`).
+   */
+  readonly reserved: readonly { readonly label: string; readonly chord: Chord; readonly scope?: string | undefined }[];
 }
 
 /** The writer's own words (ADR-0032): the custom dictionary, never the shipped one. */
@@ -542,10 +548,17 @@ export function openSettingsDialog(into: HTMLElement, options: SettingsDialogOpt
   /** The keys a command answers now: the writer's, where they changed them. */
   const keysOf = (command: ShortcutCommand): readonly KeyBinding[] =>
     (command.fixed ? undefined : current.keyBindings[command.id]) ?? command.defaults;
-  /** Who has this key now, if anyone but `except`: a command, or a reserved key. */
+  /**
+   * Whether two keys could be asked for in one place: either is everywhere, or
+   * both are one workspace's. Notes' Spellcheck and the Editor's never are.
+   */
+  const meet = (one: string | undefined, other: string | undefined): boolean => one === undefined || other === undefined || one === other;
+  /** Who has this key now where `except` answers, if anyone but it: a command, or a reserved key. */
   const ownerOf = (chord: Chord, except: ShortcutCommand): string | undefined =>
-    commands.find((command) => command !== except && keysOf(command).some((held) => chordsOverlap(held, chord)))?.label ??
-    options.shortcuts.reserved.find((reserved) => chordsOverlap(reserved.chord, chord))?.label;
+    commands.find(
+      (command) => command !== except && meet(command.scope, except.scope) && keysOf(command).some((held) => chordsOverlap(held, chord)),
+    )?.label ??
+    options.shortcuts.reserved.find((reserved) => meet(reserved.scope, except.scope) && chordsOverlap(reserved.chord, chord))?.label;
   /** Keep a command's keys: dropped from the file when they are its own again. */
   const setKeys = (command: ShortcutCommand, keys: readonly KeyBinding[]): void => {
     const { [command.id]: _old, ...others } = current.keyBindings;

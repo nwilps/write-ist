@@ -41,8 +41,7 @@ import { SKETCH_FILE, SKETCH_FOLDER, sketchWorkspace } from "../support/sketch-w
 
 vi.mock("../../app/src/spell-tauri.ts", () => ({ tauriSpellEngine: fakeEngine() }));
 const { WORKSPACES } = await import("../../app/src/workspaces/registry.ts");
-const { alsoTaken } = await import("../../app/src/shell/hotkeys.ts");
-const { RESERVED_KEYS, shortcutCommands, takenKeys } = await import("../../app/src/workspaces/editor/commands.ts");
+const { RESERVED_KEYS, shortcutCommands } = await import("../../app/src/workspaces/editor/commands.ts");
 const { shortcutGroups } = await import("../../app/src/workspaces/editor/keyboard-shortcuts-dialog.ts");
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -56,8 +55,6 @@ beforeAll(() => {
     this.removeAttribute("open");
     this.dispatchEvent(new Event("close"));
   };
-  // As `main.ts` does at launch: a workspace's key is never one the Editor's commands have.
-  alsoTaken(takenKeys);
 });
 
 // --- The only door ------------------------------------------------------------
@@ -93,8 +90,24 @@ const reachesPast = (file: string, code?: string): string[] => {
     .filter((target) => target.startsWith(APP) && target !== TOOLBOX && !target.startsWith(own))
     .map((target) => relative(root, target));
 };
-/** The earlier calls, which reach the whole disk or every workspace. */
-const EARLIER = /\b(?:toolbox|context)\.(?:filesystem|workspacePlaces|places|setStatus|setGoal|setSaved|setSpellcheck|whenSwitchedAway|whenSwitchedBack|whenGoalsAsked|whenDetailsAsked|whenDetailsChanged|editProjectDetails|openSettings)\b/;
+/** The earlier calls, retired in version 2 (ADR-0045, amended 2026-12-01), which reached the whole disk or every workspace. */
+const RETIRED = [
+  "filesystem",
+  "workspacePlaces",
+  "places",
+  "setStatus",
+  "setGoal",
+  "setSaved",
+  "setSpellcheck",
+  "whenSwitchedAway",
+  "whenSwitchedBack",
+  "whenGoalsAsked",
+  "whenDetailsAsked",
+  "whenDetailsChanged",
+  "editProjectDetails",
+  "openSettings",
+] as const;
+const EARLIER = new RegExp(`\\b(?:toolbox|context)\\.(?:${RETIRED.join("|")})\\b`);
 
 describe("the toolbox is the only door (ADR-0045)", () => {
   it("objects to a workspace file that reaches past it, or uses an earlier call — the check can fail", () => {
@@ -131,14 +144,16 @@ describe("the toolbox is the only door (ADR-0045)", () => {
     expect(WORKSPACES.map((workspace) => workspace.id)).not.toContain("sketch");
   });
 
-  it("is version 1, and says so on every toolbox", async () => {
-    expect(TOOLBOX_VERSION).toBe(1);
+  it("is version 2, and says so on every toolbox", async () => {
+    expect(TOOLBOX_VERSION).toBe(2);
     const { manifest, probe } = sketchWorkspace();
     await openProject([...WORKSPACES, manifest]);
     alt(manifest.key);
     await probe.ready;
     expect(probe.toolbox!.version).toBe(TOOLBOX_VERSION);
     expect(probe.toolbox!.workspace).toEqual({ id: "sketch", name: "Sketch" });
+    // The earlier calls retired with version 1: not on a toolbox at all, so nothing can reach the whole disk through it.
+    for (const retired of RETIRED) expect(retired in probe.toolbox!, retired).toBe(false);
   });
 });
 
@@ -190,7 +205,6 @@ async function openProject(workspaces: readonly WorkspaceManifest[]): Promise<HT
     whenSwitchedAway: quiet,
     whenSwitchedBack: quiet,
     ledger: () => undefined,
-    places: () => undefined,
     workspacePlaces: () => places,
     spellEngine: fakeEngine(),
     workspaceSettings: () => settings.workspaceSettings,
@@ -384,19 +398,25 @@ describe("Sketch, a workspace registered only in this test, through its toolbox 
     expect(tabNames(into)).toContain("Sketch");
   });
 
-  it("is refused a key someone already has, or one that is only typing — quietly", async () => {
+  it("is refused an application key, one it has already, or one that is only typing — quietly; another workspace's keys are no bar", async () => {
     const { probe } = await withSketch();
     const add = (chord: { key: string; mod?: true; alt?: true }) =>
       probe.toolbox!.hotkeys.add({ id: `try-${chord.key}`, label: "Try", chord, act: () => {} });
     expect(add({ key: "1", alt: true })).toBeUndefined(); // the Editor's tab
     expect(add({ key: "ArrowLeft", alt: true })).toBeUndefined(); // Previous Workspace
-    expect(add({ key: "k", mod: true })).toBeUndefined(); // the Editor's Hotkeys
-    expect(add({ key: "b", mod: true })).toBeUndefined(); // the surface's Bold
-    expect(add({ key: "m", mod: true })).toBeUndefined(); // the Editor's Add Comment, added through its own toolbox
+    expect(add({ key: "Escape" })).toBeUndefined(); // Home
+    expect(add({ key: "s", mod: true })).toBeUndefined(); // Save, the application's in every workspace
     expect(add({ key: "j", mod: true })).toBeUndefined(); // its own Tidy
     expect(add({ key: "q" })).toBeUndefined(); // a bare letter is typing
     expect(add({ key: "q", mod: true, alt: true })).toBeUndefined(); // AltGr's
     expect(document.querySelector(".trouble")).toBeNull();
+    // The Editor's keys — its Hotkeys, the surface's Bold, its Add Comment — and Notes' Spellcheck answer
+    // only while those workspaces are on screen, so Sketch may have them for its own (ADR-0045, amended 2026-12-01).
+    for (const chord of [{ key: "k", mod: true }, { key: "b", mod: true }, { key: "m", mod: true }, { key: ";", mod: true }] as const) {
+      const taken = add(chord);
+      expect(taken, chord.key).toBeTypeOf("function");
+      taken!();
+    }
     const taken = add({ key: "F9" });
     expect(taken).toBeTypeOf("function");
     taken!();
