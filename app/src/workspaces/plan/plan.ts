@@ -66,7 +66,6 @@ import {
   declareHotkeys,
   element,
   icon,
-  isCapturedKey,
   message,
   SAVE_KEY,
   tokenMilliseconds,
@@ -732,10 +731,12 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     { passive: false },
   );
 
-  // --- Keys. Heard on the way down, while Plan is on screen. ---
+  // --- Keys. Heard on the way down through the registry (`toolbox.keys.answer`,
+  // the toolbox survey, 1h): only while Plan is on screen, never under a
+  // dialog, never a key Settings is recording. A press Plan used is kept from
+  // the page. ---
   const keys = (event: KeyboardEvent): void => {
-    if (hidden || session === undefined || isCapturedKey(event)) return;
-    if (document.querySelector("dialog[open]") !== null) return;
+    if (session === undefined) return;
     if (chordMatches(SAVE_KEY, event)) {
       event.preventDefault();
       void session.save();
@@ -815,7 +816,10 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
       if (writing.resize(id, Math.max(1, placed.cells + dx))) changed();
     }
   };
-  window.addEventListener("keydown", keys, true);
+  const stopKeys = toolbox.keys.answer((event) => {
+    keys(event);
+    return event.defaultPrevented;
+  });
 
   // The application's File menu (the toolbox survey, 1g), just right of the
   // workspace bar: Save Project, Open Project, Edit Project Details…,
@@ -904,7 +908,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
   const takeDown = (): void => {
     gone = true;
     toolbox.memory.stop();
-    window.removeEventListener("keydown", keys, true);
+    stopKeys();
     desk.removeEventListener("contextmenu", quietMenu);
     for (const panel of panels.values()) panel.closePalette();
     stopListeningForDetails();

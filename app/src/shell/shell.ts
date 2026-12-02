@@ -36,7 +36,7 @@ import { isCapturedKey, LEAVE, type Gesture } from "../screens/shortcuts.ts";
 import { trouble as troublePanel } from "../screens/trouble.ts";
 import type { ProjectDetailsRoute } from "../screens/project-dialogs.ts";
 import { icon, tokenMilliseconds } from "../screens/drawn.ts";
-import { GLOBAL_KEYS, HOTKEYS_KEY, offerWorkspaces, swallowsWindowZoom } from "./hotkeys.ts";
+import { answerWindowKey, GLOBAL_KEYS, HOTKEYS_KEY, listenForKeys, offerWorkspaces } from "./hotkeys.ts";
 import { toggleHotkeysDialog } from "../screens/hotkeys-dialog.ts";
 import { buildToolbox, type ProjectShared, type ShellCalls } from "./toolbox.ts";
 import type {
@@ -301,7 +301,7 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
         }),
     },
     openSettings: screen.openSettings,
-    keys: { showHotkeys: () => void showHotkeys(record) },
+    keys: { showHotkeys: () => void showHotkeys(record), answer: (act) => listenForKeys(record.manifest.id, act) },
     askDetails: () => record.detailsAsked.forEach((act) => act()),
     window: { whenSwitchedAway: screen.whenSwitchedAway, whenSwitchedBack: screen.whenSwitchedBack },
     leave: { toProjects: screen.onClose, toHome: screen.onHome },
@@ -432,17 +432,16 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
       if (!event.repeat) showHotkeys();
       return;
     }
-    // The webview's zoom keys never zoom the whole window: only a workspace
-    // that answers one itself (the Editor's paper) hears it.
-    if (swallowsWindowZoom(active?.manifest.id, event)) {
+    const dialogOpen = document.querySelector("dialog[open]") !== null;
+    const to = dialogOpen ? undefined : workspaceAsked(bar.shown(), bar.selected(), event);
+    if (to !== undefined) {
       event.preventDefault();
+      if (!event.repeat) bar.select(to);
       return;
     }
-    if (document.querySelector("dialog[open]") !== null) return;
-    const to = workspaceAsked(bar.shown(), bar.selected(), event);
-    if (to === undefined) return;
-    event.preventDefault();
-    if (!event.repeat) bar.select(to);
+    // Then the workspace on screen's own keys, through the registry (the
+    // toolbox survey, 1h); a zoom key no one answers never zooms the window.
+    answerWindowKey(active?.manifest.id, event, dialogOpen);
   };
   window.addEventListener("keydown", askedForTab, true);
 

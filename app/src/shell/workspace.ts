@@ -442,6 +442,16 @@ export interface Toolbox {
      * the application's, does wherever focus is.
      */
     readonly showHotkeys: () => void;
+    /**
+     * **Hear the window's keys** (the toolbox survey, 1h): `act` is asked for
+     * each key press, on the way down, while this workspace is on screen —
+     * never under a dialog, never for a key Settings is recording, never for
+     * an application key — and answers whether it used the press, which is
+     * then kept from the page. Answers how to stop; a workspace stops when it
+     * comes down. Keys only the focused writing area hears (a note's) stay
+     * the workspace's own to answer there.
+     */
+    readonly answer: (act: (event: KeyboardEvent) => boolean) => () => void;
   };
 
   /** **The window** — the writer switched to another application, or came back. */

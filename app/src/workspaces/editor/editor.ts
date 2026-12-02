@@ -99,7 +99,6 @@ import { openSearch, type SearchDialog } from "./search-dialog.ts";
 import {
   asksForRightClickMenu,
   element,
-  isCapturedKey,
   message,
   type ContextMenu,
   type MountedWorkspace,
@@ -587,26 +586,22 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
   };
   document.addEventListener("scroll", holdCentred, true);
 
-  // The window's keys: search, zoom, Hotkeys, wherever focus is. Capture, so
-  // the editor's own Enter handling never sees them.
-  const asksForSearch = (event: KeyboardEvent): void => {
-    // Another workspace is on screen, and the keys are its.
-    if (hidden) return;
-    // A key Settings is recording is the writer's new key, not a command.
-    if (isCapturedKey(event)) return;
+  // The window's keys: search, zoom, Add Comment, wherever focus is, heard on
+  // the way down, so the editor's own Enter handling never sees them. Heard through the registry (`toolbox.keys.answer`, the toolbox survey,
+  // 1h): only while the Editor is on screen, never under a dialog, never a key
+  // Settings is recording — the registry's checks, made once for every workspace.
+  stopListeningForSearch = toolbox.keys.answer((event) => {
     const asked = commandForKey(event, "window", commands);
     if (asked === undefined) {
+      // A key the writer took away does nothing, not what the webview would do with it.
       if (keyTakenAway(event, "window", commands)) event.preventDefault();
-      return;
+      return false;
     }
-    event.preventDefault();
-    event.stopPropagation();
     // Not a held key: a dialog this opens must not flicker while it is
     // down. A zoom steps on while its key is held.
     if (!event.repeat || asked.repeats === true) runCommand(asked, host);
-  };
-  window.addEventListener("keydown", asksForSearch, true);
-  stopListeningForSearch = () => window.removeEventListener("keydown", asksForSearch, true);
+    return true;
+  });
 
   // A locked draft on the paper is said by a pill just right of the workspace
   // bar (amended 2026-11-29), never by a bar across the window: its name, and

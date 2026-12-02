@@ -81,6 +81,8 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
   const id = manifest.id;
   const detailsChanged = shell.details.whenChanged;
   const projectId = (): string => shell.project.marker.projectId;
+  /** The window's keys this workspace hears (`keys.answer`): stopped when it comes down, whatever it forgot. */
+  const listening = new Set<() => void>();
 
   // --- Spellcheck: the application's dictionary, as plain text asks it. ---
   const engine = parts.spellEngine;
@@ -292,7 +294,17 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
       whenChanged: detailsChanged,
     },
     window: shell.window,
-    keys: shell.keys,
+    keys: {
+      showHotkeys: shell.keys.showHotkeys,
+      answer: (act) => {
+        const stop = shell.keys.answer(act);
+        listening.add(stop);
+        return () => {
+          listening.delete(stop);
+          stop();
+        };
+      },
+    },
   };
 
   return {
@@ -301,6 +313,8 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
       stopResting();
       for (const lists of [...shares]) unshare(lists);
       for (const ranges of [...fills]) unfill(ranges);
+      for (const stop of [...listening]) stop();
+      listening.clear();
     },
   };
 }

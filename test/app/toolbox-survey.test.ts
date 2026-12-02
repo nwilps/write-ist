@@ -7,11 +7,17 @@
  *
  * No files, no corpus: the pieces are read directly.
  */
+// @vitest-environment jsdom
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import { clipboardItems, MAX_SUGGESTIONS, spellcheckItem, spellingItems, undoItems } from "../../app/src/menus/shared-items.ts";
 import {
+  answerWindowKey,
   declareHotkeys,
   GLOBAL_KEYS,
+  listenForKeys,
   listedHotkeys,
   offerWorkspaces,
   ownerOf,
@@ -196,5 +202,70 @@ describe("the application's File rows (1g)", () => {
     expect(items.map((item) => hintNow(item))).toEqual(["[Ctrl + S]", undefined, undefined, undefined, "[Esc]"]);
     items.forEach((item) => item.act());
     for (const act of Object.values(acts)) expect(act).toHaveBeenCalledOnce();
+  });
+});
+
+describe("key answering, in the registry (1h)", () => {
+  const key = (init: KeyboardEventInit) => new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
+
+  it("asks only the workspace on screen, in the order its answers were given, and keeps a used press from the page", () => {
+    const heard: string[] = [];
+    const stops = [
+      listenForKeys("jot", (event) => (heard.push(`jot:${event.key}`), event.key === "j")),
+      listenForKeys("jot", (event) => (heard.push(`jot-2:${event.key}`), true)),
+      listenForKeys("pad", (event) => (heard.push(`pad:${event.key}`), true)),
+    ];
+    try {
+      const used = key({ key: "j" });
+      expect(answerWindowKey("jot", used, false)).toBe(true);
+      expect(used.defaultPrevented).toBe(true);
+      expect(heard).toEqual(["jot:j"]);
+      heard.length = 0;
+      expect(answerWindowKey("jot", key({ key: "q" }), false)).toBe(true);
+      expect(heard).toEqual(["jot:q", "jot-2:q"]);
+    } finally {
+      for (const stop of stops) stop();
+    }
+    heard.length = 0;
+    expect(answerWindowKey("jot", key({ key: "j" }), false)).toBe(false);
+    expect(heard).toEqual([]);
+  });
+
+  it("asks no one under a dialog, or with no workspace on screen", () => {
+    const answer = vi.fn(() => true);
+    const stop = listenForKeys("jot", answer);
+    try {
+      expect(answerWindowKey("jot", key({ key: "j" }), true)).toBe(false);
+      expect(answerWindowKey(undefined, key({ key: "j" }), false)).toBe(false);
+      expect(answer).not.toHaveBeenCalled();
+    } finally {
+      stop();
+    }
+  });
+
+  it("keeps a zoom key no one answered from the webview, so the window never zooms — under a dialog too (1a)", () => {
+    for (const dialogOpen of [false, true]) {
+      const zoom = key({ key: "=", ctrlKey: true });
+      expect(answerWindowKey("jot", zoom, dialogOpen)).toBe(false);
+      expect(zoom.defaultPrevented).toBe(true);
+    }
+    const typed = key({ key: "a" });
+    answerWindowKey("jot", typed, false);
+    expect(typed.defaultPrevented).toBe(false);
+  });
+
+  it("is the only way a workspace hears the window's keys: none listens to the window itself", () => {
+    const workspaces = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "app", "src", "workspaces");
+    const files: string[] = [];
+    const walk = (directory: string): void => {
+      for (const name of readdirSync(directory)) {
+        const path = join(directory, name);
+        if (statSync(path).isDirectory()) walk(path);
+        else if (name.endsWith(".ts")) files.push(path);
+      }
+    };
+    walk(workspaces);
+    const listening = files.filter((path) => /(window|document)\.addEventListener\(\s*"keydown"/.test(readFileSync(path, "utf8")));
+    expect(listening).toEqual([]);
   });
 });

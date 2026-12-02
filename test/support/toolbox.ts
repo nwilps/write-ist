@@ -7,15 +7,33 @@
  * flat calls and the Editor made a toolbox of them (`wholeToolbox`, retired with
  * them: ADR-0045, amended 2026-12-01).
  */
+import { isCapturedKey } from "../../app/src/screens/shortcuts.ts";
 import { buildToolbox, type ShellCalls } from "../../app/src/shell/toolbox.ts";
 import type { MountedWorkspace, Toolbox, WorkspaceManifest } from "../../app/src/shell/workspace.ts";
 
 /** What a test says of the shell: the project and the disk, and any call it watches. */
 export type TestShell = Pick<ShellCalls, "project" | "filesystem"> & {
-  readonly [K in Exclude<keyof ShellCalls, "project" | "filesystem" | "pills">]?: ShellCalls[K];
-} & { readonly pills?: Partial<ShellCalls["pills"]> };
+  readonly [K in Exclude<keyof ShellCalls, "project" | "filesystem" | "pills" | "keys">]?: ShellCalls[K];
+} & { readonly pills?: Partial<ShellCalls["pills"]>; readonly keys?: Partial<ShellCalls["keys"]> };
 
 const quiet = (): (() => void) => () => {};
+
+/**
+ * The window's keys for a workspace with no shell around it, answered as the
+ * shell answers them (`answerWindowKey`): on the way down, never for a key
+ * Settings is recording, never under a dialog.
+ */
+function answerAlone(act: (event: KeyboardEvent) => boolean): () => void {
+  const heard = (event: KeyboardEvent): void => {
+    if (isCapturedKey(event)) return;
+    if (document.querySelector("dialog[open]") !== null) return;
+    if (!act(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  window.addEventListener("keydown", heard, true);
+  return () => window.removeEventListener("keydown", heard, true);
+}
 
 /** Shell calls that do nothing, but for the ones a test hands in. */
 export function testShell(given: TestShell): ShellCalls {
@@ -36,7 +54,7 @@ export function testShell(given: TestShell): ShellCalls {
     },
     details: given.details ?? { edit: () => {}, whenAsked: quiet, whenChanged: quiet },
     openSettings: given.openSettings ?? (() => {}),
-    keys: given.keys ?? { showHotkeys: () => {} },
+    keys: { showHotkeys: () => {}, answer: (act) => answerAlone(act), ...given.keys },
     askDetails: given.askDetails ?? (() => {}),
     window: given.window ?? { whenSwitchedAway: quiet, whenSwitchedBack: quiet },
     leave: given.leave ?? { toProjects: () => {}, toHome: () => {} },

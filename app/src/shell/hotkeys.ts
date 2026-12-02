@@ -178,18 +178,50 @@ export const WINDOW_ZOOM: readonly Chord[] = [
   { key: "0", mod: true },
 ];
 
-/** Whether this workspace answers the press now with a key it declared, the writer's own included. */
-export function answersPress(scope: string, press: KeyPress): boolean {
-  return tables.some(({ id, table }) => id === scope && table.taken().some((key) => chordMatches(key.chord, press)));
+// --- Answering the window's keys (the toolbox survey, 1h) ---------------------------
+
+/** What a workspace hears the window's keys with: answers whether it used the press. */
+export type KeyAnswer = (event: KeyboardEvent) => boolean;
+
+/** Each workspace's answers, by its id: asked only while it is on screen. */
+const answers = new Map<string, Set<KeyAnswer>>();
+
+/**
+ * **A workspace hears the window's keys through the registry** (`toolbox.keys.answer`):
+ * from now on, until the call it answers is made. Asked only while the
+ * workspace is on screen, never under a dialog, never for a key Settings is
+ * recording, never for an application key — the checks every workspace used
+ * to make for itself are made once, here (`answerWindowKey`).
+ */
+export function listenForKeys(scope: string, answer: KeyAnswer): () => void {
+  const held = answers.get(scope) ?? new Set<KeyAnswer>();
+  answers.set(scope, held);
+  held.add(answer);
+  return () => void held.delete(answer);
 }
 
 /**
- * Whether a press is one of the webview's zoom keys that the workspace on
- * screen (`scope`) does not answer: the shell keeps it from the webview, so
- * the window never zooms.
+ * **The window's key, answered once** for the workspace on screen (`scope`),
+ * as the shell hears it, on the way down, before anything on the page:
+ * nothing while a dialog has the writer's attention; else the workspace's
+ * answers, in the order they were given. A press one of them used is kept from
+ * the page and the webview. A zoom key no one used is kept from the webview
+ * too, so the whole window never zooms (1a): only a workspace that answers
+ * one itself (the Editor's paper) zooms anything. Answers whether the press
+ * was used.
  */
-export function swallowsWindowZoom(scope: string | undefined, press: KeyPress): boolean {
-  return WINDOW_ZOOM.some((chord) => chordMatches(chord, press)) && (scope === undefined || !answersPress(scope, press));
+export function answerWindowKey(scope: string | undefined, event: KeyboardEvent, dialogOpen: boolean): boolean {
+  const zoom = WINDOW_ZOOM.some((chord) => chordMatches(chord, event));
+  if (!dialogOpen && scope !== undefined) {
+    for (const answer of answers.get(scope) ?? []) {
+      if (!answer(event)) continue;
+      event.preventDefault();
+      event.stopPropagation();
+      return true;
+    }
+  }
+  if (zoom) event.preventDefault();
+  return false;
 }
 
 // --- The keys the writer may rebind (Settings ▸ Hotkeys) ----------------------------
