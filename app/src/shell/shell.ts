@@ -32,10 +32,12 @@ import type { WorkspacePlaces } from "../../../src/project/workspace-places.ts";
 import type { PlainSpellEngine } from "../../../src/spelling/plain.ts";
 import type { WorkspaceSettingValues } from "../../../src/settings/workspace-settings.ts";
 import { element } from "../screens/element.ts";
-import { LEAVE, type Gesture } from "../screens/shortcuts.ts";
+import { isCapturedKey, LEAVE, type Gesture } from "../screens/shortcuts.ts";
 import { trouble as troublePanel } from "../screens/trouble.ts";
 import type { ProjectDetailsRoute } from "../screens/project-dialogs.ts";
-import { offerWorkspaces } from "./hotkeys.ts";
+import { icon, tokenMilliseconds } from "../screens/drawn.ts";
+import { answerWindowKey, GLOBAL_KEYS, HOTKEYS_KEY, listenForKeys, offerWorkspaces } from "./hotkeys.ts";
+import { toggleHotkeysDialog } from "../screens/hotkeys-dialog.ts";
 import { buildToolbox, type ProjectShared, type ShellCalls } from "./toolbox.ts";
 import type {
   DetailsRequest,
@@ -175,9 +177,7 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
   const spelling = element("span", { className: "pill pill--spellcheck", hidden: true });
   spelling.setAttribute("role", "status");
   spelling.setAttribute("aria-label", "Spellcheck is on");
-  const spellingIcon = createElement(SpellCheck as IconNode, { class: "pill__icon" });
-  spellingIcon.setAttribute("aria-hidden", "true");
-  spelling.append(spellingIcon);
+  spelling.append(icon(SpellCheck, "pill__icon"));
 
   // The project as it is now: a rename replaces it with the workspace still up.
   let project = screen.project;
@@ -301,6 +301,8 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
         }),
     },
     openSettings: screen.openSettings,
+    keys: { showHotkeys: () => void showHotkeys(record), answer: (act) => listenForKeys(record.manifest.id, act) },
+    askDetails: () => record.detailsAsked.forEach((act) => act()),
     window: { whenSwitchedAway: screen.whenSwitchedAway, whenSwitchedBack: screen.whenSwitchedBack },
     leave: { toProjects: screen.onClose, toHome: screen.onHome },
     ledger: screen.ledger,
@@ -406,12 +408,40 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
   // Alt and a tab's key, or Alt+Left and Alt+Right, choose a tab as a click
   // does. Heard first, so the webview never takes Alt+Left for Back; and not
   // while a dialog has the writer's attention.
+  /**
+   * View ▸ Hotkeys for the workspace on screen, over it, or closed if it is
+   * open (the toolbox survey, 1f). Answers whether anything happened.
+   */
+  const showHotkeys = (record: Hosted | undefined = active): boolean => {
+    if (record === undefined || record !== active) return false;
+    const { id, name } = record.manifest;
+    const back = (): void => record.mounted?.focus?.();
+    return toggleHotkeysDialog(record.host, {
+      workspace: { id, name },
+      openSettings: (closed) => screen.openSettings({ into: record.host, closed, opensAt: "Hotkeys" }),
+      closed: back,
+    });
+  };
   const askedForTab = (event: KeyboardEvent): void => {
-    if (document.querySelector("dialog[open]") !== null) return;
-    const to = workspaceAsked(bar.shown(), bar.selected(), event);
-    if (to === undefined) return;
-    event.preventDefault();
-    if (!event.repeat) bar.select(to);
+    // A key Settings is recording is the writer's new key, not a command.
+    if (isCapturedKey(event)) return;
+    // Ctrl+K, the application's own, wherever focus is: no workspace hears it.
+    if (GLOBAL_KEYS.matches(HOTKEYS_KEY, event)) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) showHotkeys();
+      return;
+    }
+    const dialogOpen = document.querySelector("dialog[open]") !== null;
+    const to = dialogOpen ? undefined : workspaceAsked(bar.shown(), bar.selected(), event);
+    if (to !== undefined) {
+      event.preventDefault();
+      if (!event.repeat) bar.select(to);
+      return;
+    }
+    // Then the workspace on screen's own keys, through the registry (the
+    // toolbox survey, 1h); a zoom key no one answers never zooms the window.
+    answerWindowKey(active?.manifest.id, event, dialogOpen);
   };
   window.addEventListener("keydown", askedForTab, true);
 
@@ -505,7 +535,7 @@ function savePill(): { readonly pill: HTMLElement; readonly set: (state: SaveSta
         showing = setTimeout(() => {
           showing = undefined;
           if (landed) draw("saved");
-        }, savingLook());
+        }, tokenMilliseconds("--duration-saving", 0));
       }
       return;
     }
@@ -522,18 +552,6 @@ function savePill(): { readonly pill: HTMLElement; readonly set: (state: SaveSta
   };
   set("saved");
   return { pill, set };
-}
-
-/**
- * How long the pill shows `saving`, in milliseconds, read from the token the
- * animation is built on so the two cannot drift apart. Without the stylesheet
- * there is no saving look to wait for.
- */
-function savingLook(): number {
-  const token = getComputedStyle(document.documentElement).getPropertyValue("--duration-saving").trim();
-  const value = Number.parseFloat(token);
-  if (Number.isNaN(value)) return 0;
-  return token.endsWith("ms") ? value : value * 1000;
 }
 
 /**
@@ -620,12 +638,10 @@ function workspaceBar(
     const was = visible[selected]?.id;
     visible = offered.filter((workspace) => workspace.alwaysOn === true || shown === undefined || shown.includes(workspace.id));
     tabs = visible.map((workspace, index) => {
-      const icon = createElement(workspace.icon as IconNode, { class: "workspace-bar__icon" });
-      icon.setAttribute("aria-hidden", "true");
       const tab = element(
         "button",
         { type: "button", className: "workspace-bar__tab", role: "tab", ariaSelected: "false" },
-        [icon, element("span", { textContent: workspace.name })],
+        [icon(workspace.icon, "workspace-bar__icon"), element("span", { textContent: workspace.name })],
       );
       // The click leaves the focus where it was, so the writer keeps their caret.
       tab.addEventListener("mousedown", (event) => event.preventDefault());

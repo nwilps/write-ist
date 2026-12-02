@@ -61,6 +61,8 @@ let places: WorkspacePlaces;
 let shell: MountedShell | undefined;
 /** How many times the shell was asked to go Home (Escape, as everywhere). */
 let homes = 0;
+/** What the shell was asked of Settings: where it opens, and at which section. */
+let settingsAsked: { into: HTMLElement; opensAt?: string | undefined }[] = [];
 
 beforeEach(async () => {
   temporary = temporaryDirectory();
@@ -72,6 +74,7 @@ beforeEach(async () => {
   places = openWorkspacePlaces(nodeFilesystem, join(temporary.path, "app-data"));
   views.all.length = 0;
   homes = 0;
+  settingsAsked = [];
 });
 afterEach(async () => {
   // The writer's own keys, as Settings hands them in: back to every key's own.
@@ -102,7 +105,7 @@ async function openProject() {
     spellEngine: fakeEngine(),
     chooseCopyLocation: async () => undefined,
     choosePdfLocation: async () => undefined,
-    openSettings: () => {},
+    openSettings: (request) => void settingsAsked.push({ into: request.into, opensAt: request.opensAt }),
     askToEditDetails: (route) =>
       askToEditProjectDetails(
         { filesystem: nodeFilesystem, projectsDirectory: async () => projects, reread: async () => {}, workspaces: CHOICES },
@@ -252,6 +255,30 @@ describe("Notes", () => {
     await vi.waitFor(() => expect(readFileSync(noteFile("Ferry"), "utf8")).toBe("one"));
     expect(readFileSync(noteFile("Ideas"), "utf8")).toBe("ideas");
     expect(selected(into)).toBe("Editor");
+  });
+
+  it("undoes on the writer's one Undo key, set for every workspace, and leaves the old Ctrl+Z doing nothing (the toolbox survey, 1e)", async () => {
+    writeNotes({ Ferry: "" });
+    const into = await openProject();
+    alt("2");
+    const view = await notesView(into);
+    vi.spyOn(view, "coordsAtPos").mockReturnValue({ left: 0, right: 0, top: 0, bottom: 0 });
+    view.dispatch(view.state.tr.insertText("one"));
+    view.dispatch(view.state.tr.setTime(Date.now() + 10_000).insertText(" two", 4));
+    useKeyBindings({ undo: [{ key: "u", alt: true }] });
+    const press = (init: KeyboardEventInit) => {
+      const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
+      view.dom.dispatchEvent(event);
+      return event;
+    };
+    // Ctrl+Z is not Undo now: swallowed, so the webview does not undo by itself either.
+    expect(press({ key: "z", ctrlKey: true }).defaultPrevented).toBe(true);
+    expect(view.state.doc.textContent).toBe("one two");
+    press({ key: "u", altKey: true });
+    expect(view.state.doc.textContent).toBe("one");
+    // Undo's key with Shift redoes, whatever the key is.
+    press({ key: "U", altKey: true, shiftKey: true });
+    expect(view.state.doc.textContent).toBe("one two");
   });
 
   it("brings an old notes.md into the folder as Notes, once, with its caret and scroll", async () => {
@@ -1353,6 +1380,19 @@ describe("Plan", () => {
       expect(shown().sort()).toEqual(["c-1: Card 1", "c-2: Card 2"]);
     });
 
+    it("undoes on the writer's one Undo key, the same as every workspace's (the toolbox survey, 1e)", async () => {
+      const into = await openPlan();
+      selectCard(into, "c-3");
+      panelOf(into, "c-3").querySelector<HTMLButtonElement>(".plan__delete")!.click();
+      expect(cardOf(into, "c-3")).toBeNull();
+      useKeyBindings({ undo: [{ key: "u", alt: true }] });
+      const board = into.querySelector<HTMLElement>(".plan__board")!;
+      board.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true, cancelable: true }));
+      expect(cardOf(into, "c-3")).toBeNull();
+      board.dispatchEvent(new KeyboardEvent("keydown", { key: "u", altKey: true, bubbles: true, cancelable: true }));
+      expect(cardOf(into, "c-3")).not.toBeNull();
+    });
+
     it("takes the panel of a card made on the grid away when Undo takes the card", async () => {
       const into = await openPlan();
       selectCard(into, "c-1");
@@ -1455,5 +1495,207 @@ describe("Plan", () => {
     await vi.waitFor(() => expect(cardOf(into, "card-1")).not.toBeNull());
     expect(cardOf(into, "card-1").textContent).toBe("The ferry at night");
     expect(readFileSync(join(opened.path, "plan.md"), "utf8")).toBe(PLAN);
+  });
+});
+
+describe("the keys the shell keeps for every workspace (the toolbox survey)", () => {
+  /** A key pressed on whatever holds the focus, as the writer would. */
+  const pressed = (key: string, init: KeyboardEventInit = {}): KeyboardEvent => {
+    const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init });
+    (document.activeElement ?? document.body).dispatchEvent(event);
+    return event;
+  };
+  const zoomKeys: readonly [string, KeyboardEventInit][] = [
+    ["=", { ctrlKey: true }],
+    ["+", { ctrlKey: true, shiftKey: true }],
+    ["Add", { ctrlKey: true }],
+    ["-", { ctrlKey: true }],
+    ["0", { ctrlKey: true }],
+  ];
+
+  it("never lets the webview zoom the whole window from Notes or Plan, a dialog open or not (1a)", async () => {
+    const into = await openProject();
+    for (const tab of ["2", "3"]) {
+      alt(tab);
+      for (const [key, init] of zoomKeys) expect(pressed(key, init).defaultPrevented, `Alt+${tab}: ${key}`).toBe(true);
+    }
+    const dialog = document.createElement("dialog");
+    into.append(dialog);
+    dialog.showModal();
+    for (const [key, init] of zoomKeys) expect(pressed(key, init).defaultPrevented, `under a dialog: ${key}`).toBe(true);
+    dialog.remove();
+  });
+
+  it("leaves the zoom keys to the Editor, which answers them with the paper's zoom, and to no one once the writer took one away (1a)", async () => {
+    const into = await openProject();
+    const { paperZoomLevel, ZOOM_DEFAULT } = await import("../../app/src/workspaces/editor/paper-zoom.ts");
+    expect(pressed("=", { ctrlKey: true }).defaultPrevented).toBe(true);
+    expect(paperZoomLevel()).toBe(ZOOM_DEFAULT + 1);
+    expect(pressed("0", { ctrlKey: true }).defaultPrevented).toBe(true);
+    expect(paperZoomLevel()).toBe(ZOOM_DEFAULT);
+    // The writer gave Zoom In another key: Ctrl+= is nobody's now, and the window still does not zoom.
+    useKeyBindings({ "zoom-in": [{ key: "F7" }] });
+    expect(pressed("=", { ctrlKey: true }).defaultPrevented).toBe(true);
+    expect(into.querySelector(".workspace-bar")).not.toBeNull();
+  });
+});
+
+describe("Ctrl+K, the application's own, in every workspace (the toolbox survey, 1f)", () => {
+  const ctrlK = (init: KeyboardEventInit = {}): KeyboardEvent => {
+    const event = new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true, cancelable: true, ...init });
+    (document.activeElement ?? document.body).dispatchEvent(event);
+    return event;
+  };
+  const glance = (into: HTMLElement) => into.querySelector<HTMLDialogElement>("dialog.shortcuts[open]");
+
+  it("opens the glance for whichever workspace is on screen, titled for it, from wherever focus is; the same key closes it", async () => {
+    writeNotes({ Ferry: "" });
+    const into = await openProject();
+    for (const [key, name] of [["1", "Editor"], ["2", "Notes"], ["3", "Plan"]] as const) {
+      alt(key);
+      if (name === "Notes") await notesView(into);
+      const event = ctrlK();
+      expect(event.defaultPrevented, name).toBe(true);
+      expect(glance(into)?.getAttribute("aria-label"), name).toBe(`Hotkeys: ${name}`);
+      const headings = [...glance(into)!.querySelectorAll(".shortcuts__group > .shortcuts__label")].map((label) => label.textContent);
+      expect(headings, name).toContain(name);
+      expect(headings, name).toContain("Everywhere");
+      ctrlK();
+      expect(glance(into), name).toBeNull();
+    }
+  });
+
+  it("is not toggled by a held key, and never opens over another dialog", async () => {
+    const into = await openProject();
+    ctrlK();
+    ctrlK({ repeat: true });
+    expect(glance(into)).not.toBeNull();
+    ctrlK();
+    const other = document.createElement("dialog");
+    into.append(other);
+    other.showModal();
+    ctrlK();
+    expect(glance(into)).toBeNull();
+    other.close();
+  });
+
+  it("follows the writer's own key for it, set once for every workspace", async () => {
+    const into = await openProject();
+    useKeyBindings({ "keyboard-shortcuts": [{ key: "h", alt: true }] });
+    ctrlK();
+    expect(glance(into)).toBeNull();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "h", altKey: true, bubbles: true, cancelable: true }));
+    expect(glance(into)).not.toBeNull();
+  });
+
+  it("opens Settings at Hotkeys from All Hotkeys in Settings, over the workspace", async () => {
+    const into = await openProject();
+    alt("3");
+    ctrlK();
+    const button = [...glance(into)!.querySelectorAll<HTMLButtonElement>(".dialog-action")].find((each) => each.textContent!.includes("Settings"))!;
+    button.click();
+    expect(glance(into)).toBeNull();
+    expect(settingsAsked).toHaveLength(1);
+    expect(settingsAsked[0]!.opensAt).toBe("Hotkeys");
+    expect(into.contains(settingsAsked[0]!.into)).toBe(true);
+  });
+});
+
+describe("the application's File menu in Notes and Plan (the toolbox survey, 1g)", () => {
+  const fileButton = (into: HTMLElement) => into.querySelector<HTMLButtonElement>(".workspace-bar__beside .file-menu");
+  const shownItems = (into: HTMLElement) =>
+    [...into.querySelectorAll<HTMLElement>(".workspace-bar__beside .drop-menu:not([hidden]) .drop-menu__item")].map((item) =>
+      item.textContent!.replace(/\[.*\]$/, ""),
+    );
+
+  it("sits just right of the workspace bar in Notes and Plan, never in the Editor, which has its own", async () => {
+    const into = await openProject();
+    expect(fileButton(into)).toBeNull();
+    for (const key of ["2", "3"]) {
+      alt(key);
+      await vi.waitFor(() => expect(fileButton(into)).not.toBeNull());
+      expect(fileButton(into)!.textContent).toBe("File[Alt + F]");
+    }
+    alt("1");
+    expect(fileButton(into)).toBeNull();
+  });
+
+  it("opens on Alt+F with the Editor's File rows — and only the menu on screen opens", async () => {
+    const into = await openProject();
+    alt("3");
+    await vi.waitFor(() => expect(fileButton(into)).not.toBeNull());
+    alt("f");
+    expect(shownItems(into)).toEqual(["Save Project", "Open Project", "Edit Project Details…", "Settings…", "Home"]);
+    // The Editor's File menu, behind Plan, stays shut.
+    expect(into.querySelectorAll(".drop-menu:not([hidden])")).toHaveLength(1);
+  });
+
+  it("opens Settings over the workspace from Settings…, with no trip Home", async () => {
+    const into = await openProject();
+    alt("2");
+    await vi.waitFor(() => expect(fileButton(into)).not.toBeNull());
+    fileButton(into)!.click();
+    [...into.querySelectorAll<HTMLButtonElement>(".drop-menu__item")].find((item) => item.textContent === "Settings…")!.click();
+    expect(settingsAsked).toHaveLength(1);
+    expect(settingsAsked[0]!.opensAt).toBeUndefined();
+    expect(homes).toBe(0);
+  });
+
+  it("opens Edit Project Details from Plan, as the name pill would", async () => {
+    const into = await openProject();
+    alt("3");
+    await vi.waitFor(() => expect(fileButton(into)).not.toBeNull());
+    await vi.waitFor(() => expect(into.querySelector(".plan__board")).not.toBeNull());
+    fileButton(into)!.click();
+    [...into.querySelectorAll<HTMLButtonElement>(".drop-menu__item")].find((item) => item.textContent === "Edit Project Details…")!.click();
+    await vi.waitFor(() => expect(document.querySelector("dialog[open]")).not.toBeNull());
+  });
+
+  it("goes Home from Home, as Escape does", async () => {
+    const into = await openProject();
+    alt("2");
+    await vi.waitFor(() => expect(fileButton(into)).not.toBeNull());
+    fileButton(into)!.click();
+    [...into.querySelectorAll<HTMLButtonElement>(".drop-menu__item")].find((item) => item.textContent!.startsWith("Home"))!.click();
+    expect(homes).toBe(1);
+  });
+
+  // Noah's hand test of #176: the menu opened, and the keys walked it, but the
+  // pointer went straight through it — the workspace bar lets clicks through to
+  // the paper (`pointer-events: none`), and the list, inside the bar, inherited
+  // that. With the app's own stylesheets, as `main.ts` loads them, every item
+  // must take the pointer, and a click — pointer down, up, click — must run it.
+  it("takes the pointer: every item can be pointed at, and a click on one runs it", async () => {
+    const style = join(import.meta.dirname, "..", "..", "app", "src", "style");
+    const main = readFileSync(join(import.meta.dirname, "..", "..", "app", "src", "main.ts"), "utf8");
+    const sheets = [...main.matchAll(/import "\.\/style\/([\w-]+\.css)";/g)].map((found) => found[1]!);
+    expect(sheets).toContain("menus.css");
+    const loaded = document.createElement("style");
+    loaded.textContent = sheets.map((sheet) => readFileSync(join(style, sheet), "utf8")).join("\n");
+    document.head.append(loaded);
+    try {
+      const into = await openProject();
+      for (const key of ["2", "3"]) {
+        alt(key);
+        await vi.waitFor(() => expect(fileButton(into)).not.toBeNull());
+        const button = fileButton(into)!;
+        expect(getComputedStyle(button).pointerEvents).not.toBe("none");
+        button.click();
+        const items = [...into.querySelectorAll<HTMLButtonElement>(".workspace-bar__beside .drop-menu:not([hidden]) .drop-menu__item")];
+        expect(items).toHaveLength(5);
+        const list = items[0]!.closest<HTMLElement>(".drop-menu")!;
+        for (const each of [list, ...items]) expect(getComputedStyle(each).pointerEvents, each.textContent!).not.toBe("none");
+      }
+      // A whole click, as the pointer makes it: the menu's outside-click watch must not close it first.
+      const home = [...into.querySelectorAll<HTMLButtonElement>(".drop-menu:not([hidden]) .drop-menu__item")].find((item) => item.textContent!.startsWith("Home"))!;
+      home.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true }));
+      home.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+      home.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, cancelable: true }));
+      home.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, cancelable: true }));
+      home.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+      expect(homes).toBe(1);
+    } finally {
+      loaded.remove();
+    }
   });
 });

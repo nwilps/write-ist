@@ -43,6 +43,10 @@
   font-size: var(--size-label);
   line-height: var(--leading-label);
   color: var(--colour-muted);
+  /* A menu always takes the pointer, whatever it hangs from: the workspace bar
+     lets clicks through to the paper, and a File menu inside it inherited
+     that, so the pointer went straight through its items (Noah's hand test, PR 176). */
+  pointer-events: auto;
 }
 
 .drop-menu[hidden] {
@@ -208,4 +212,45 @@
   max-height: 100%;
   overflow-y: auto;
   outline: none;
+}
+
+/*
+ * The application's File menu in a workspace that has no menu rows of its own
+ * (Notes, Plan; the toolbox survey, 1g): a button the workspace bar's shape,
+ * floating just right of it (`.workspace-bar__beside`), "File" and its key.
+ */
+.file-menu {
+  display: flex;
+  align-items: center;
+  gap: var(--space-tight);
+  height: var(--size-pill);
+  padding: 0 var(--space-roomy);
+  box-sizing: border-box;
+  background: var(--colour-raised);
+  border: var(--rule-thin) solid var(--colour-border-strong);
+  border-radius: var(--radius-float);
+  box-shadow: var(--shadow-float);
+  font: inherit;
+  font-size: var(--size-label);
+  line-height: var(--leading-label);
+  color: var(--colour-text);
+  white-space: nowrap;
+  pointer-events: auto;
+  cursor: default;
+}
+
+.file-menu:hover,
+.file-menu[aria-expanded="true"] {
+  background: var(--colour-overlay);
+}
+
+/* Its key, in the dim of the menus' own hints. */
+.file-menu__hint {
+  color: var(--colour-faint);
+}
+
+/* Its list hangs under it, from its left edge, the panels' gap below: not off to the side as a panel row's does. */
+.file-menu + .drop-menu {
+  left: 0;
+  top: calc(100% + var(--space-panel-gap));
 }

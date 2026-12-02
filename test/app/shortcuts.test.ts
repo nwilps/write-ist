@@ -9,7 +9,7 @@
  * shortcuts is the bug this seam exists to keep out.
  */
 import { describe, expect, it } from "vitest";
-import { chordHint, chordMatches, chosenBy, shortcutOf, type Gesture } from "../../app/src/screens/shortcuts.ts";
+import { asksForRightClickMenu, chordHint, chordMatches, chosenBy, shortcutOf, type Gesture } from "../../app/src/screens/shortcuts.ts";
 
 /** A key press as the window reports it, with nothing held down. */
 function press(key: string, held: Partial<Record<"alt" | "ctrl" | "meta" | "shift", true>> = {}) {
@@ -116,5 +116,23 @@ describe("a chord (the keys the Editor's command table answers)", () => {
     expect(chordHint({ key: "Enter", alt: true })).toBe("[Alt + Enter]");
     expect(chordHint({ key: "f", alt: true })).toBe("[Alt + F]");
     expect(chordHint({ key: "Escape" })).toBe("[Esc]");
+  });
+});
+
+describe("whether a press asks for the right-click menu (the toolbox survey, 1b)", () => {
+  const own = [{ key: "Enter", mod: true, alt: true }] as const;
+
+  it("is the Menu key and Shift+F10 in every workspace, as a native menu opens", () => {
+    expect(asksForRightClickMenu(press("ContextMenu"))).toBe(true);
+    expect(asksForRightClickMenu(press("F10", { shift: true }))).toBe(true);
+    expect(asksForRightClickMenu(press("F10"))).toBe(false);
+  });
+
+  it("is the workspace's own key as the writer has it now, and no other", () => {
+    expect(asksForRightClickMenu(press("Enter", { ctrl: true, alt: true }), own)).toBe(true);
+    expect(asksForRightClickMenu(press("Enter", { ctrl: true, alt: true }))).toBe(false);
+    // Rebound to F6: Ctrl+Alt+Enter no longer asks, F6 does.
+    expect(asksForRightClickMenu(press("Enter", { ctrl: true, alt: true }), [{ key: "F6" }])).toBe(false);
+    expect(asksForRightClickMenu(press("F6"), [{ key: "F6" }])).toBe(true);
   });
 });

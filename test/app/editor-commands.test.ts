@@ -9,6 +9,7 @@
  * writer sees has changed.
  */
 // @vitest-environment jsdom
+import { GLOBAL_KEYS } from "../../app/src/shell/hotkeys.ts";
 import { describe, expect, it, vi } from "vitest";
 import { TextSelection, type EditorState } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
@@ -63,10 +64,12 @@ describe("the command a key press asks for", () => {
     }
   });
 
-  it("is Hotkeys for Ctrl+K or Cmd+K, from anywhere in the window, and nothing else", () => {
+  it("is Hotkeys for Ctrl+K or Cmd+K — the application's global key, which the Editor does not answer itself — and nothing else", () => {
     for (const held of [{ ctrl: true }, { meta: true }] as const) {
-      expect(commandForKey(press("k", held), "window")?.id).toBe("keyboard-shortcuts");
-      expect(commandForKey(press("K", held), "window")?.id).toBe("keyboard-shortcuts");
+      // The application answers it wherever focus is (the toolbox survey, 1f); the Editor's table only offers it in View.
+      expect(GLOBAL_KEYS.matches("keyboard-shortcuts", press("k", held))).toBe(true);
+      expect(GLOBAL_KEYS.matches("keyboard-shortcuts", press("K", held))).toBe(true);
+      expect(commandForKey(press("k", held), "window")).toBeUndefined();
       expect(commandForKey(press("k", held), "editor")).toBeUndefined();
     }
     expect(COMMANDS.filter((command) => command.chord?.key.toLowerCase() === "k").map((command) => command.id)).toEqual([

@@ -361,11 +361,25 @@ export function keyBindingOf(value: unknown): KeyBinding | undefined {
 export const sameBinding = (one: KeyBinding, other: KeyBinding): boolean =>
   one.key.toLowerCase() === other.key.toLowerCase() && one.mod === other.mod && one.alt === other.alt;
 
+/**
+ * Keys kept under an id that has since moved (2026-12-02, the toolbox survey,
+ * 1e): Plan's own Undo and Redo became the application's one Undo and Redo,
+ * kept under the ids the Editor's always were. A writer's key for Plan's is
+ * theirs for the one, unless they had one for the Editor's: that one was the
+ * Undo of the paper, and wins.
+ */
+const MOVED_KEY_IDS: Readonly<Record<string, string>> = { "plan-undo": "undo", "plan-redo": "redo" };
+
 /** Every command's keys put right: each binding once, at most `MOST_BINDINGS`, and nothing that is not one. */
 function keyBindingsOf(value: unknown): Readonly<Record<string, readonly KeyBinding[]>> {
   if (!isRecord(value)) return {};
   const kept: [string, readonly KeyBinding[]][] = [];
-  for (const [id, listed] of Object.entries(value)) {
+  const entries = Object.entries(value).flatMap(([id, listed]): [string, unknown][] => {
+    const moved = MOVED_KEY_IDS[id];
+    if (moved === undefined) return [[id, listed]];
+    return moved in value ? [] : [[moved, listed]];
+  });
+  for (const [id, listed] of entries) {
     if (kept.length >= MOST_COMMANDS || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(id) || !Array.isArray(listed)) continue;
     const bindings: KeyBinding[] = [];
     for (const each of listed) {

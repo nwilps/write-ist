@@ -16,6 +16,9 @@ import { plainSpelling, type PlainSpellEngine, type WordAt } from "../../../src/
 import { settingValue, type WorkspaceSettingValues } from "../../../src/settings/workspace-settings.ts";
 import { openContextMenu } from "../menus/context-menu.ts";
 import { claimMenu, dropMenu, releaseMenu } from "../menus/drop-menu.ts";
+import { fileMenuItems } from "../menus/file-rows.ts";
+import { element } from "../screens/element.ts";
+import { chordHint } from "../screens/shortcuts.ts";
 import { showConfirm } from "../screens/confirm-dialog.ts";
 import type { Filesystem } from "../../../src/project/filesystem.ts";
 import type { WorkspacePlace, WorkspacePlaces } from "../../../src/project/workspace-places.ts";
@@ -30,7 +33,7 @@ export const PLACE_REST_MS = 5_000;
  * The toolbox is built from it and scopes it; a workspace never sees it. (Until
  * version 2 these were on the toolbox itself, as the earlier calls.)
  */
-export interface ShellCalls extends Pick<Toolbox, "project" | "report" | "leave" | "ledger" | "chooseCopyLocation" | "choosePdfLocation" | "pills" | "window"> {
+export interface ShellCalls extends Pick<Toolbox, "project" | "report" | "leave" | "ledger" | "chooseCopyLocation" | "choosePdfLocation" | "pills" | "window" | "keys"> {
   /** The whole disk, which `files` holds to the declared files. */
   readonly filesystem: Filesystem;
   /** Every workspace's places, which `memory` holds to this one's. */
@@ -39,6 +42,8 @@ export interface ShellCalls extends Pick<Toolbox, "project" | "report" | "leave"
   readonly details: Pick<Toolbox["details"], "edit" | "whenAsked" | "whenChanged">;
   /** The application's Settings dialog. */
   readonly openSettings: Toolbox["settings"]["open"];
+  /** Edit Project Details asked for, as the name pill asks: the workspace's own `details.whenAsked` hears it. */
+  readonly askDetails: () => void;
 }
 
 /** What the shell knows that the toolbox is built from. */
@@ -76,6 +81,8 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
   const id = manifest.id;
   const detailsChanged = shell.details.whenChanged;
   const projectId = (): string => shell.project.marker.projectId;
+  /** The window's keys this workspace hears (`keys.answer`): stopped when it comes down, whatever it forgot. */
+  const listening = new Set<() => void>();
 
   // --- Spellcheck: the application's dictionary, as plain text asks it. ---
   const engine = parts.spellEngine;
@@ -240,6 +247,23 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
     menus: {
       open: openContextMenu,
       drop: dropMenu,
+      fileMenu: (spec) => {
+        const trigger = element("button", { type: "button", className: "file-menu" }, [
+          element("span", { textContent: "File" }),
+          element("span", { className: "file-menu__hint", textContent: chordHint({ key: "f", alt: true }) }),
+        ]);
+        return dropMenu(trigger, {
+          label: "File",
+          access: "f",
+          items: fileMenuItems({
+            save: spec.save,
+            toProjects: shell.leave.toProjects,
+            editProjectDetails: shell.askDetails,
+            openSettings: () => shell.openSettings({ into: spec.into, closed: spec.closed }),
+            toHome: shell.leave.toHome,
+          }),
+        });
+      },
       claim: claimMenu,
       release: releaseMenu,
     },
@@ -270,6 +294,17 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
       whenChanged: detailsChanged,
     },
     window: shell.window,
+    keys: {
+      showHotkeys: shell.keys.showHotkeys,
+      answer: (act) => {
+        const stop = shell.keys.answer(act);
+        listening.add(stop);
+        return () => {
+          listening.delete(stop);
+          stop();
+        };
+      },
+    },
   };
 
   return {
@@ -278,6 +313,8 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
       stopResting();
       for (const lists of [...shares]) unshare(lists);
       for (const ranges of [...fills]) unfill(ranges);
+      for (const stop of [...listening]) stop();
+      listening.clear();
     },
   };
 }

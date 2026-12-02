@@ -53,24 +53,16 @@
  * window at all.
  */
 import {
-  ClipboardPaste,
-  Copy,
   Eye,
   FileOutput,
   FileText,
-  FolderOpen,
-  House,
   Keyboard,
   ListTree,
   Lock,
   MapPin,
   MessageSquareText,
-  Pencil,
   Redo2,
-  Save,
-  Scissors,
   Search,
-  Settings,
   SpellCheck,
   Target,
   Undo2,
@@ -84,13 +76,18 @@ import {
   chordHint,
   chordMatches,
   chordsOverlap,
+  fileRow,
+  GLOBAL_KEYS,
   isApplicationKey,
   NEXT_WORKSPACE,
   PREVIOUS_WORKSPACE,
+  SPELLCHECK_KEY,
+  TEXT_EDITING_KEYS,
   workspaceRows,
   type Chord,
   type KeyPress,
   type DeclaredHotkeys,
+  type FileRow,
   type ListedHotkey,
   type WorkspaceKeyTable,
 } from "../../toolbox/index.ts";
@@ -100,6 +97,8 @@ import { jumpToScene, type SceneHeading } from "./scene-jump.ts";
 
 /** The Editor's manifest id: whose keys these are (`editorWorkspace.id`). */
 const EDITOR = "editor";
+/** Its name, which Settings ▸ Hotkeys lists its own keys under (`editorWorkspace.name`). */
+const EDITOR_NAME = "Editor";
 
 /** What the window does for the Editor: the parts of a command that need a window. */
 export interface EditorActions {
@@ -239,11 +238,12 @@ export interface Command {
    */
   readonly context?: { readonly group: string; readonly contextual?: true };
   /**
-   * Its keys are a surface's (ADR-0046, amended 2026-12-01): declared at the
-   * surface's level of the registry, and the writer's keys for it read from
-   * there. Never set on one of the Editor's own.
+   * Its keys are declared at another level of the registry, and the writer's
+   * keys for it read from there: a surface's (ADR-0046, amended 2026-12-01),
+   * or the application's global keys (`GLOBAL_KEYS`: Undo and Redo, the
+   * toolbox survey, 1e). Never listed as a row of the Editor's own.
    */
-  readonly surfaceKeys?: DeclaredHotkeys;
+  readonly declaredKeys?: DeclaredHotkeys;
   /** For an item that is on or off. */
   readonly checked?: (host: CommandHost) => boolean;
   /**
@@ -284,7 +284,7 @@ function fromSurface(command: SurfaceCommand, keys: DeclaredHotkeys): Command {
   return {
     id: command.id,
     label: command.label,
-    ...(command.chord === undefined ? {} : { chord: command.chord, surfaceKeys: keys }),
+    ...(command.chord === undefined ? {} : { chord: command.chord, declaredKeys: keys }),
     ...(command.context === undefined ? {} : { context: command.context }),
     ...(available === undefined
       ? {}
@@ -306,24 +306,29 @@ function fromSurface(command: SurfaceCommand, keys: DeclaredHotkeys): Command {
 /** The Editor's own commands, for a surface: its kinds of named thing, and its title page if it has one. */
 const ownCommands = (surface: HostedSurface): readonly Command[] => [
   // File
-  { id: "save", label: "Save Project", icon: Save, chord: { key: "s", mod: true }, menu: { name: "File", group: "save" }, run: (host) => host.save() },
+  // Save Project, Open Project, Edit Project Details…, Settings… and Home are the
+  // application's File rows (`FILE_ROWS`, the toolbox survey, 1g), offered in
+  // every workspace's File menu; here they are rows of the Editor's own, between its own.
+  { ...fromFileRow("save"), run: (host) => host.save() },
   { id: "export-as", label: "Export As…", icon: FileOutput, menu: { name: "File", group: "save" }, run: (host) => host.exportAs() },
   // Drafts (ADR-0002): from the File menu only, with no pill on the desk (Noah).
   { id: "lock-draft", label: "Lock this Draft…", icon: Lock, menu: { name: "File", group: "drafts" }, run: (host) => host.lockDraft() },
   { id: "draft-tree", label: "Draft Tree…", icon: ListTree, menu: { name: "File", group: "drafts" }, run: (host) => host.draftTree() },
-  { id: "to-projects", label: "Open Project", icon: FolderOpen, menu: { name: "File", group: "project" }, run: (host) => host.toProjects() },
-  { id: "edit-project-details", label: "Edit Project Details…", icon: Pencil, menu: { name: "File", group: "project" }, run: (host) => host.editProjectDetails() },
+  { ...fromFileRow("to-projects"), run: (host) => host.toProjects() },
+  { ...fromFileRow("edit-project-details"), run: (host) => host.editProjectDetails() },
   // No key, by Noah's choice: Home's [s] and this item open it. (Ctrl+, is the
   // usual one, and here it is Previous Scene's.)
-  { id: "settings", label: "Settings…", icon: Settings, keyless: true, menu: { name: "File", group: "settings" }, run: (host) => host.openSettings() },
+  { ...fromFileRow("settings"), keyless: true, run: (host) => host.openSettings() },
   // Escape is the shell's: it answers it on every screen (`LEAVE`).
-  { id: "to-home", label: "Home", icon: House, chord: { key: "Escape" }, keys: "elsewhere", menu: { name: "File", group: "leave" }, run: (host) => host.toHome() },
+  { ...fromFileRow("to-home"), keys: "elsewhere", run: (host) => host.toHome() },
 
-  // Edit. Undo and Redo are the writer's to rebind, so the Editor answers them,
-  // before the screenplay surface's own keymap (`editing.ts`) would; they run
-  // the same commands. Ctrl+Shift+Z, Undo's key with Shift, redoes (`editor.ts`).
-  { id: "undo", label: "Undo", icon: Undo2, chord: { key: "z", mod: true }, menu: { name: "Edit", group: "undo" }, run: (host) => host.undo() },
-  { id: "redo", label: "Redo", icon: Redo2, chord: { key: "y", mod: true }, menu: { name: "Edit", group: "undo" }, run: (host) => host.redo() },
+  // Edit. Undo and Redo are the application's global keys (`GLOBAL_KEYS`, the
+  // toolbox survey, 1e): one key each, the writer's to rebind once, for every
+  // workspace. The Editor answers them from the paper's own history, before
+  // the screenplay surface's own keymap (`editing.ts`) would; they run the
+  // same commands. Ctrl+Shift+Z, Undo's key with Shift, redoes (`editor.ts`).
+  { id: "undo", label: "Undo", icon: Undo2, ...globalKey("undo"), menu: { name: "Edit", group: "undo" }, run: (host) => host.undo() },
+  { id: "redo", label: "Redo", icon: Redo2, ...globalKey("redo"), menu: { name: "Edit", group: "undo" }, run: (host) => host.redo() },
   // The title page is the surface's (an extra hook, ADR-0046); its two items are offered where it has one.
   ...(surface.hooks.titlePage === undefined
     ? []
@@ -345,11 +350,12 @@ const ownCommands = (surface: HostedSurface): readonly Command[] => [
   ...(surface.hooks.titlePage === undefined
     ? []
     : [{ id: "view-title-page", label: "View Title Page", icon: Eye, menu: { name: "View", group: "title-page" }, run: (host) => host.viewTitlePage() } satisfies Command]),
+  // The switch's name, icon and key are the toolbox's, as Notes' are (the toolbox survey, 1c).
   {
     id: "toggle-spellcheck",
-    label: "Spellcheck",
+    label: SPELLCHECK_KEY.label,
     icon: SpellCheck,
-    chord: { key: ";", mod: true },
+    chord: SPELLCHECK_KEY.chord,
     menu: { name: "View", group: "spelling" },
     checked: (host) => host.spellcheckOn(),
     run: (host) => host.toggleSpellcheck(),
@@ -361,8 +367,10 @@ const ownCommands = (surface: HostedSurface): readonly Command[] => [
   { id: "zoom-out", label: "Zoom Out", chord: { key: "-", alsoKeys: ["Subtract"], mod: true }, keys: "window", repeats: true, listedUnder: "View", run: (host) => host.zoomOut() },
   { id: "zoom", label: "Zoom", icon: ZoomIn, steps: { less: "zoom-out", more: "zoom-in", count: ZOOM_LEVELS, at: (host) => host.zoomLevel() }, menu: { name: "View", group: "zoom" }, run: () => {} },
   { id: "reset-zoom", label: "Reset Zoom", icon: Search, chord: { key: "0", mod: true }, keys: "window", menu: { name: "View", group: "zoom" }, run: (host) => host.resetZoom() },
-  // Heard wherever focus is, so it closes the dialog it opened as well.
-  { id: "keyboard-shortcuts", label: "Hotkeys", icon: Keyboard, chord: { key: "k", mod: true }, keys: "window", menu: { name: "View", group: "shortcuts" }, run: (host) => host.keyboardShortcuts() },
+  // One of the application's global keys (the toolbox survey, 1f): Ctrl+K is
+  // answered by the application wherever focus is, in every workspace, and
+  // opens the glance for whichever is on screen. Offered here in View.
+  { id: "keyboard-shortcuts", label: "Hotkeys", icon: Keyboard, ...globalKey("keyboard-shortcuts"), keys: "elsewhere", menu: { name: "View", group: "shortcuts" }, run: (host) => host.keyboardShortcuts() },
 
   // The workspace bar's tabs, Alt and each manifest's key, are listed here too,
   // just before these two — read from the registry, not written in this table
@@ -391,10 +399,11 @@ const ownCommands = (surface: HostedSurface): readonly Command[] => [
   // (`clipboard.ts`), typing keys of the fixed set (`TYPING_KEYS`): the table
   // knows them to draw the hint, and the items reach that same code through
   // the host (ADR-0034).
-  { id: "cut", label: "Cut", icon: Scissors, chord: { key: "x", mod: true }, keys: "elsewhere", context: { group: "clipboard" }, available: (host) => writable(host) && hasSelection(host), run: (host) => host.cut() },
-  { id: "copy", label: "Copy", icon: Copy, chord: { key: "c", mod: true }, keys: "elsewhere", context: { group: "clipboard" }, available: hasSelection, run: (host) => host.copy() },
-  { id: "paste", label: "Paste", icon: ClipboardPaste, chord: { key: "v", mod: true }, keys: "elsewhere", context: { group: "clipboard" }, available: writable, run: (host) => host.paste() },
-  { id: "select-all", label: "Select All", chord: { key: "a", mod: true }, keys: "elsewhere", context: { group: "clipboard" }, run: (host) => host.selectAll() },
+  // Their names, icons and keys are the toolbox's text-editing keys, as Notes' are (1d).
+  { ...textKey("cut"), keys: "elsewhere", context: { group: "clipboard" }, available: (host) => writable(host) && hasSelection(host), run: (host) => host.cut() },
+  { ...textKey("copy"), keys: "elsewhere", context: { group: "clipboard" }, available: hasSelection, run: (host) => host.copy() },
+  { ...textKey("paste"), keys: "elsewhere", context: { group: "clipboard" }, available: writable, run: (host) => host.paste() },
+  { ...textKey("select-all"), keys: "elsewhere", context: { group: "clipboard" }, run: (host) => host.selectAll() },
 
   // A comment over the selection, or the caret's line (ADR-0018). Ctrl+M,
   // heard wherever focus is, and not while a dialog is open (`editor.ts`).
@@ -416,6 +425,23 @@ const ownCommands = (surface: HostedSurface): readonly Command[] => [
   },
 
 ];
+
+/** One of the application's File rows, as a row of this table: its id, name, icon, key and group in File. */
+function fromFileRow(id: FileRow["id"]): Pick<Command, "id" | "label" | "icon" | "chord" | "menu"> {
+  const row = fileRow(id);
+  return { id: row.id, label: row.label, icon: row.icon, ...(row.chord === undefined ? {} : { chord: row.chord }), menu: { name: "File", group: row.group } };
+}
+
+/** One of the application's global keys, as a row of this table: its own key, and the writer's read from the registry. */
+function globalKey(id: string): Pick<Command, "chord" | "declaredKeys"> {
+  return { chord: GLOBAL_KEYS.listed().find((row) => row.id === id)!.defaults[0]!, declaredKeys: GLOBAL_KEYS };
+}
+
+/** One of the toolbox's text-editing keys, as a row of this table: its id, name, icon and key. */
+function textKey(id: (typeof TEXT_EDITING_KEYS)[number]["id"]): Pick<Command, "id" | "label" | "icon" | "chord"> {
+  const key = TEXT_EDITING_KEYS.find((each) => each.id === id)!;
+  return { id: key.id, label: key.label, ...("icon" in key ? { icon: key.icon } : {}), chord: key.chord };
+}
 
 /** The names' items' icons, a kind each, in the order the surface declares them: people, then places. */
 const NAME_ICONS: readonly IconNode[] = [Users, MapPin];
@@ -519,7 +545,7 @@ export function isRebindable(command: Command): boolean {
 
 /** Every key that asks for it now: the writer's, where they changed them, else its own. */
 export function chordsOf(command: Command): readonly Chord[] {
-  if (command.surfaceKeys !== undefined) return command.surfaceKeys.chordsOf(command.id);
+  if (command.declaredKeys !== undefined) return command.declaredKeys.chordsOf(command.id);
   return (isRebindable(command) ? writersKeys[command.id] : undefined) ?? defaultChords(command);
 }
 
@@ -564,10 +590,8 @@ export const TYPING_KEYS: readonly { readonly id: string; readonly label: string
   { id: "typing-bold", label: "Bold", chords: [{ key: "b", mod: true }] },
   { id: "typing-italic", label: "Italic", chords: [{ key: "i", mod: true }] },
   { id: "typing-underline", label: "Underline", chords: [{ key: "u", mod: true }] },
-  { id: "typing-cut", label: "Cut", chords: [{ key: "x", mod: true }] },
-  { id: "typing-copy", label: "Copy", chords: [{ key: "c", mod: true }] },
-  { id: "typing-paste", label: "Paste", chords: [{ key: "v", mod: true }] },
-  { id: "typing-select-all", label: "Select All", chords: [{ key: "a", mod: true }] },
+  // The toolbox's text-editing keys, under the ids they were always listed by.
+  ...TEXT_EDITING_KEYS.map((key) => ({ id: `typing-${key.id}`, label: key.label, chords: [key.chord] })),
   { id: "typing-menu-key", label: "Right-Click Menu (Menu key, Shift + F10)", chords: [{ key: "ContextMenu" }, { key: "F10" }] },
   { id: "typing-file-menu", label: "File menu", chords: [{ key: "f", alt: true }] },
   { id: "typing-edit-menu", label: "Edit menu", chords: [{ key: "e", alt: true }] },
@@ -598,14 +622,15 @@ export function shortcutCommands(): readonly ListedHotkey[] {
 function listedCommands(): readonly ListedHotkey[] {
   // Answered only while the Editor is on screen: another workspace may have the same key.
   // A surface's keys are its own table's (`hotkeysOf`), listed under its name.
-  const commands = COMMANDS.filter((command) => isRebindable(command) && command.surfaceKeys === undefined).map((command) => ({
+  const commands = COMMANDS.filter((command) => isRebindable(command) && command.declaredKeys === undefined).map((command) => ({
     id: command.id,
     label: command.label,
     defaults: defaultChords(command),
     fixed: false,
     scope: EDITOR,
+    heading: EDITOR_NAME,
   }));
-  const typing = TYPING_KEYS.map((key) => ({ id: key.id, label: key.label, defaults: key.chords, fixed: true, scope: EDITOR }));
+  const typing = TYPING_KEYS.map((key) => ({ id: key.id, label: key.label, defaults: key.chords, fixed: true, scope: EDITOR, heading: EDITOR_NAME }));
   return [...commands, ...typing];
 }
 
@@ -624,7 +649,7 @@ export const EDITOR_KEY_TABLE: WorkspaceKeyTable = {
 
 /** Every key the table and the writer have given its commands, and the typing keys. */
 export function takenKeys(): readonly { readonly label: string; readonly chord: Chord }[] {
-  const own = COMMANDS.filter((command) => command.surfaceKeys === undefined);
+  const own = COMMANDS.filter((command) => command.declaredKeys === undefined);
   return [...own.flatMap((command) => chordsOf(command).map((chord) => ({ label: command.label, chord }))), ...RESERVED_KEYS];
 }
 

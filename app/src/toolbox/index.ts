@@ -19,6 +19,7 @@
 export {
   TOOLBOX_VERSION,
   type DetailsRequest,
+  type FileMenuSpec,
   type GoalPill,
   type JumpRange,
   type MountedWorkspace,
@@ -38,7 +39,8 @@ export type { WorkspaceSetting } from "../../../src/settings/workspace-settings.
  * kept in `settings.json`. A workspace has no other way to have a key, and no
  * way to lock one; the workspace asks `matches` as it answers a key press.
  */
-export { declareHotkeys, type DeclaredHotkey, type DeclaredHotkeys } from "../shell/hotkeys.ts";
+export { declareHotkeys, type DeclaredHotkey, type DeclaredHotkeys, type DeclareOptions } from "../shell/hotkeys.ts";
+export type { KeyGlance } from "../shell/workspace.ts";
 /**
  * **Declare a surface's keys** (ADR-0046, amended 2026-12-01), at the
  * surface's own level of the registry: listed in Settings ▸ Hotkeys under the
@@ -76,11 +78,51 @@ export { dropMenu } from "../menus/drop-menu.ts";
  * (`declareHotkeys`), and every one it declares is the writer's to rebind.
  */
 export { isApplicationKey, SAVE_KEY, workspaceRows, type HotkeyRow } from "../shell/hotkeys.ts";
+/**
+ * The application's global keys (the toolbox survey, 1e): Undo and Redo, one
+ * key each for every workspace, set once by the writer. A workspace answers
+ * them from its own history, asking `undoOrRedo`; the hints are `GLOBAL_KEYS.hint`.
+ */
+export { GLOBAL_KEYS, undoOrRedo } from "../shell/hotkeys.ts";
+/**
+ * The application's File rows (the toolbox survey, 1g): Save Project, Open
+ * Project, Edit Project Details…, Settings… and Home. Most workspaces are
+ * handed a File menu of them (`toolbox.menus.fileMenu`); the Editor writes
+ * them as rows of its own table.
+ */
+export { FILE_ROWS, fileRow, type FileRow } from "../menus/file-rows.ts";
 export { NEXT_WORKSPACE, PREVIOUS_WORKSPACE } from "../shell/workspace-keys.ts";
 /** A list with no scrollbar, its chevrons saying there is more above or below, as Open Project's and the Scenes panel's. */
 export { scrollWindow } from "../screens/scroll-window.ts";
 /** Keys: whether a press is a chord, how a chord is written beside a menu item, whether a field has the keys. */
 export { chordHint, chordMatches, chordsOverlap, isCapturedKey, type Chord, type KeyPress } from "../screens/shortcuts.ts";
+/**
+ * Whether a press asks for the right-click menu at the caret: the Menu key,
+ * Shift+F10, or the workspace's own Right-Click Menu key, the writer's included.
+ */
+export { asksForRightClickMenu } from "../screens/shortcuts.ts";
+/**
+ * A Lucide icon drawn for a sighted reader only (`aria-hidden`), and a timing
+ * token read in milliseconds, as every screen draws and waits (the toolbox
+ * survey, 1a).
+ */
+export { icon, tokenMilliseconds } from "../screens/drawn.ts";
+/**
+ * Menu items every workspace with a writing area offers alike (the toolbox
+ * survey, 1c and 1d): the spelling group on a misspelt word and the
+ * Spellcheck switch, with its key; the text-editing keys, and the clipboard's
+ * four items.
+ */
+export {
+  clipboardItems,
+  MAX_SUGGESTIONS,
+  spellcheckItem,
+  spellingItems,
+  undoItems,
+  type ClipboardActions,
+  type MisspeltWord,
+} from "../menus/shared-items.ts";
+export { SPELLCHECK_KEY, TEXT_EDITING_KEYS } from "../shell/hotkeys.ts";
 /** An error's own words, for the end of a sentence about the writer's file; and trouble said in a dialog, under its fields. */
 export { message, trouble } from "../screens/trouble.ts";
 

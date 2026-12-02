@@ -13,7 +13,8 @@ import type { Toolbox, WorkspaceManifest } from "../../app/src/shell/workspace.t
 import { WORKSPACES } from "../../app/src/workspaces/registry.ts";
 import { offerWorkspaces } from "../../app/src/shell/hotkeys.ts";
 import { COMMANDS, commandById, hintOf, withWorkspaceTabs } from "../../app/src/workspaces/editor/commands.ts";
-import { shortcutGroups } from "../../app/src/workspaces/editor/keyboard-shortcuts-dialog.ts";
+import { glanceAt } from "../../app/src/shell/hotkeys.ts";
+import { chordHint } from "../../app/src/screens/shortcuts.ts";
 
 const style = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "app", "src", "style");
 const editor = readFileSync(join(style, "editor.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
@@ -367,9 +368,10 @@ describe("the tab keys in the command table and the Hotkeys list", () => {
     for (const letter of ["f", "e", "v", "enter"]) expect(tabKeys.has(letter)).toBe(false);
   });
 
-  it("are listed under View", () => {
-    const view = shortcutGroups().find((group) => group.name === "View")!;
-    expect(view.rows.slice(-(WORKSPACES.length + 2))).toEqual([
+  it("are listed under Everywhere in View ▸ Hotkeys, after Home and Save (the toolbox survey, 1f)", () => {
+    const everywhere = glanceAt("editor").find((section) => section.heading === "Everywhere")!;
+    const rows = everywhere.rows.map((row) => ({ label: row.label, hints: row.chords.map(chordHint) }));
+    expect(rows.slice(2, WORKSPACES.length + 4)).toEqual([
       ...WORKSPACES.map((workspace) => ({ label: workspace.name, hints: [`[Alt + ${workspace.key}]`] })),
       { label: "Previous Workspace", hints: ["[Alt + Left]"] },
       { label: "Next Workspace", hints: ["[Alt + Right]"] },

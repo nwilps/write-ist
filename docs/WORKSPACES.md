@@ -55,7 +55,10 @@ application.
   workspace bar.
 - Declare **keyboard shortcuts**, which then appear in Settings ▸ Hotkeys under its name — from
   Home too — where the writer may rebind every one of them.
-- Open Write-ist's **own menus** and **confirm dialogs**, in its own words.
+- Open Write-ist's **own menus** and **confirm dialogs**, in its own words, and place the
+  application's **File menu** (Save Project, Open Project, Edit Project Details…, Settings…, Home).
+- Answer the writer's **one Undo and Redo** from its own history, and be listed in **View ▸ Hotkeys**
+  (Ctrl+K) whenever it is on screen.
 - Declare **settings switches**, which the application draws for it in Settings, Edit Project
   Details and New Project Defaults.
 - Read and edit the **project's details** (name, type, target page count).
@@ -443,44 +446,70 @@ Declare your keys in your manifest with `declareHotkeys`, and answer them yourse
 
 ```ts
 const KEYS = declareHotkeys({ id: "plan", name: "Plan" }, [
-  { id: "undo", label: "Undo", chord: { key: "z", mod: true } },
   { id: "rename", label: "Rename Card", chord: { key: "F2" } },
   { id: "delete", label: "Delete Card", chord: { key: "Delete", alsoKeys: ["Backspace"] } },
 ]);
 // in the manifest:  hotkeys: KEYS,
 
-// where you answer a key press:
-if (KEYS.matches("rename", event)) { event.preventDefault(); rename(); }
-// Save is the application's key, not yours to declare: answer it with the safe save.
-if (chordMatches(SAVE_KEY, event)) { event.preventDefault(); void file.save(); }
+// keys heard wherever focus is: through the registry, only while you are on screen,
+// never under a dialog (the toolbox survey, 1h). Answer whether you used the press.
+const stop = toolbox.keys.answer((event) => {
+  if (KEYS.matches("rename", event)) { rename(); return true; }
+  // Save is the application's key, not yours to declare: answer it with the safe save.
+  if (chordMatches(SAVE_KEY, event)) { void file.save(); return true; }
+  // Undo and Redo are the application's one key each; the steps are your own history.
+  const history = undoOrRedo(event);
+  if (history === "undo") { undo(); return true; }
+  if (history === "redo") { redo(); return true; }
+  return history === "taken-away";   // the writer moved Undo: Ctrl+Z does nothing here
+});
 // beside a menu item, the key it has now (the writer's own, if they changed it):
 { label: "Rename", hint: () => KEYS.hint("rename"), act: rename }
 ```
 
-`mod` is Ctrl (Cmd on a Mac). Each key is listed in Settings ▸ Hotkeys as `Rename Card (Plan)`,
-**from Home too**, before any project is open. The writer may give any of them other keys, or none;
+Keys only your focused writing area hears (a text box's own keys) you may answer on that element,
+as Notes answers in its editing view and the template on its text box. Never listen to the window
+yourself: `toolbox.keys.answer` is the one way, and a test holds every workspace to it.
+
+`mod` is Ctrl (Cmd on a Mac). Each key is listed in Settings ▸ Hotkeys under your workspace's name
+(**Plan**, then `Rename Card`), **from Home too**, before any project is open. The writer may give any of them other keys, or none;
 theirs are kept in `settings.json` under `<your id>-<key id>` (`plan-rename`), and `matches`,
 `chordsOf` and `hint` answer with them from then on. An id is lower case letters, digits and `-`.
-Declaring an application key (Escape, Ctrl+S, Alt+Left, Alt+Right) throws when the table is made:
-it is not yours. This is how Notes and Plan declare theirs; the Editor's command table is a
+Declaring an application key (Escape, Ctrl+S, Alt+Left, Alt+Right) or a global key (Ctrl+K,
+Ctrl+Z, Ctrl+Y) throws when the table is made: it is not yours.
+
+**A writing area?** Say so — `declareHotkeys(workspace, keys, { textEditing: true })` — and the
+text-editing keys (Cut, Copy, Paste, Select All, `TEXT_EDITING_KEYS`) are listed under you in
+Settings, greyed and locked, and none of your commands may be given one. Notes does. For its
+right-click menu, `clipboardItems`, `spellingItems`, `spellcheckItem` (Ctrl+;, `SPELLCHECK_KEY`)
+and `undoItems` build the same items the Editor's has; what each does stays yours. This is how Notes and Plan declare theirs; the Editor's command table is a
 `WorkspaceKeyTable` written out by hand, because its keys also make its menus.
 
 A key you need only for a while — while a panel is open, say — is still declared: answer it only
 while you need it. There is no way to add a key at runtime (`toolbox.hotkeys.add` was retired in
 version 2).
 
+**The global keys: the application's, one key each for every workspace, the writer's to rebind
+once** (ADR-0045, amended 2026-12-02): **Hotkeys** (Ctrl+K), **Undo** (Ctrl+Z) and **Redo**
+(Ctrl+Y; Undo's key with Shift redoes too). Listed under **Everywhere** in Settings ▸ Hotkeys. The
+application answers Ctrl+K itself, wherever focus is; you answer Undo and Redo from your own history,
+asking `undoOrRedo`. No workspace or surface may declare or shadow one: a writer's key for your
+command that a global key has is quietly left out.
+
 **The fixed set: the only keys no writer may change.** They are the application's, never a
 workspace's:
 
 - **the application's own keys**, the same on every screen: Escape (Home), Ctrl+S (Save), the
   tabs' Alt keys, Alt+Left and Alt+Right;
+- **the text-editing keys** of every workspace that says it has a writing area (Notes);
 - **the Editor's typing keys** (`TYPING_KEYS`): Enter and Ctrl+Enter, Tab and Shift+Tab, Backspace
   and Delete (and with Ctrl), Bold, Italic, Underline, Cut, Copy, Paste, Select All, the Menu key
   and Shift+F10, and the menus' Alt+F, Alt+E and Alt+V. An Editor command whose key is one of
   these (Save Project, Home, the clipboard) is fixed by that, never by a flag.
 
-**Nothing is hidden.** Settings ▸ Hotkeys lists **every** key: the application's first, then each
-workspace's declared keys, then the Editor's typing keys. A fixed key's row is greyed — its name
+**Nothing is hidden.** Settings ▸ Hotkeys lists **every** key, each under a heading: **Everywhere**
+(the application's own keys, locked, and the global keys), then each workspace's (its declared keys,
+then its locked ones), then each surface's. A fixed key's row is greyed — its name
 and chips muted — with a small Lucide `Lock` where the + would be, and nothing in it can be pressed
 or edited. Every value is a design token (ADR-0030, ADR-0035).
 
@@ -488,9 +517,10 @@ or edited. Every value is a design token (ADR-0030, ADR-0035).
 
 - **The application owns the one list of keys.** The fixed set, checking for clashes, rebinding,
   keeping the writer's keys in `settings.json`, and the list in Settings ▸ Hotkeys are all the
-  application's, in `app/src/shell/hotkeys.ts`. Two things are not yet wholly its own: a declared
-  key is answered by its workspace, asking `matches`; and View ▸ Hotkeys (Ctrl+K), the Editor's
-  glance at its keys, shows the Editor's keys, not Notes' or Plan's.
+  application's, in `app/src/shell/hotkeys.ts`, and so is hearing the window's keys
+  (`toolbox.keys.answer`) and **View ▸ Hotkeys** (Ctrl+K): a glance, read from the registry, at the
+  keys of the workspace on screen, its surfaces' and Everywhere's, titled for it ("Hotkeys: Plan"),
+  with "All Hotkeys in Settings" at its foot. `toolbox.keys.showHotkeys()` opens or closes it.
 - **Everyone else only declares.** The application, the Editor and each workspace say what their
   commands are called, their own keys, and whose they are; none of them keeps a list of its own.
 - **A surface's keys are a level of their own** (ADR-0046, amended 2026-12-01). The surface the
@@ -507,8 +537,8 @@ or edited. Every value is a design token (ADR-0030, ADR-0035).
   the same key — the Editor's Spellcheck and Notes' are both Ctrl+; — because only one of them is
   ever on screen. A key clashes only with an application key or another key of the same workspace.
 - **Clashes are said quietly.** Settings ▸ Hotkeys refuses a clashing key and says whose it is in a
-  line under the command (`Ctrl + ; is already used by Spellcheck (Notes).`). Never a toast, never
-  a dialog.
+  line under the command (`Ctrl + K is already used by Hotkeys.`; a key under another heading is
+  named with it, `Spellcheck (Editor)`). Never a toast, never a dialog.
 - **A small core is the application's alone:** the safe save and its moments (`toolbox.files`),
   the application's keys above, and Settings itself (never listed, never given a key by a
   workspace). No workspace or surface overrides them.
@@ -537,6 +567,18 @@ Edit and View rows do:
 const file = toolbox.menus.drop(button, { label: "File", access: "f", items });
 file.dispose();                                    // when you come down
 ```
+
+**The application's File menu** (ADR-0045, amended 2026-12-02): Save Project, Open Project, Edit
+Project Details…, Settings… and Home, the rows the Editor's File menu has, on a "File [Alt + F]"
+button. Say how you save, and place it — Notes and Plan put it just right of the workspace bar:
+
+```ts
+const file = toolbox.menus.fileMenu({ save, into, closed: () => focus() });
+toolbox.pills.setBesideBar(file.anchor);
+file.dispose();                                    // when you come down
+```
+
+A drop menu answers its Alt key only while its button is on screen.
 
 A picker of your own (Plan's colour palette) calls `toolbox.menus.claim(it)` when it opens and
 `toolbox.menus.release(it)` when it closes, so only one menu is ever open.
@@ -610,6 +652,7 @@ settings: [
 const wrap = await toolbox.settings.read("wrap");           // kept, or its default
 const stop = toolbox.settings.whenChanged(() => redraw());
 toolbox.settings.open({ into, closed: () => focus() });     // open the whole Settings dialog
+toolbox.settings.open({ into, closed, opensAt: "Hotkeys" });  // …at Settings ▸ Hotkeys
 ```
 
 `place: "app"` is kept in `settings.json`; `place: "project"` is kept in the project's
@@ -675,7 +718,7 @@ fails if a workspace names any of them.
 
 ### `TOOLBOX_VERSION` — the toolbox is a promise
 
-The toolbox has a version: `TOOLBOX_VERSION`, also `toolbox.version`. **It is 2.** The rule
+The toolbox has a version: `TOOLBOX_VERSION`, also `toolbox.version`. **It is 3.** The rule
 (ADR-0045):
 
 1. **Adding is free.** A new call, a new group, a new optional field, a new kind of setting: no
@@ -690,7 +733,10 @@ The toolbox has a version: `TOOLBOX_VERSION`, also `toolbox.version`. **It is 2.
 The four `memory` calls added on 2026-11-30 (`openedAt`, `moved`, `keep`, `stop`), and the Editor's
 additions of 2026-12-01, were additions, so the version stayed 1. Version 2 (2026-12-01) removed
 the earlier calls and `hotkeys.add` with them: every key a workspace has is declared, and every
-declared key is the writer's to rebind; Ctrl+S joined the application's keys.
+declared key is the writer's to rebind; Ctrl+S joined the application's keys. Version 3
+(2026-12-02) made Ctrl+K, Ctrl+Z and Ctrl+Y the application's global keys, which no table may
+declare; its other changes (`toolbox.keys`, `menus.fileMenu`, `textEditing`, the shared menu
+items) were additions.
 
 ---
 

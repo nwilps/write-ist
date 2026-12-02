@@ -21,7 +21,7 @@ import {
   type KeyPress,
 } from "../../app/src/screens/shortcuts.ts";
 import { commandById, shortcutCommands, useKeyBindings } from "../../app/src/workspaces/editor/commands.ts";
-import { shortcutGroups } from "../../app/src/workspaces/editor/keyboard-shortcuts-dialog.ts";
+import { glanceAt } from "../../app/src/shell/hotkeys.ts";
 import { keyBindingOf } from "../../src/settings/settings.ts";
 import { importProject } from "../../src/project/import.ts";
 import type { Project } from "../../src/project/bundle.ts";
@@ -368,16 +368,18 @@ describe("Ctrl+Alt+Enter", () => {
     expect(keyBindingOf({ key: "q", mod: true, alt: true })).toBeUndefined();
   });
 
-  it("is listed in Settings ▸ Hotkeys as a key the writer can change, and in Ctrl+K under Writing", () => {
+  it("is listed in Settings ▸ Hotkeys as a key the writer can change, and in Ctrl+K under the Editor's name", () => {
     expect(shortcutCommands().find((command) => command.id === "context-menu")).toEqual({
       id: "context-menu",
       label: "Right-Click Menu",
       defaults: [{ key: "Enter", mod: true, alt: true }],
       fixed: false,
       scope: "editor",
+      heading: "Editor",
     });
-    const writing = shortcutGroups().find((group) => group.name === "Writing")!;
-    expect(writing.rows).toContainEqual({ label: "Right-Click Menu", hints: ["[Ctrl + Alt + Enter]"] });
+    // View ▸ Hotkeys lists it under the Editor's own keys (the toolbox survey, 1f).
+    const editor = glanceAt("editor").find((section) => section.heading === "Editor")!;
+    expect(editor.rows).toContainEqual({ label: "Right-Click Menu", chords: [{ key: "Enter", mod: true, alt: true }] });
   });
 
   it("opens the paper's right-click menu at the caret, first item lit, as the Menu key does", async () => {

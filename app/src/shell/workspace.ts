@@ -60,6 +60,18 @@ export type DetailsRequest = Omit<ProjectDetailsRoute, "renamed" | "detailsChang
 export interface SettingsRequest {
   readonly into: HTMLElement;
   readonly closed: () => void;
+  /** The section shown first: Hotkeys, from View ▸ Hotkeys' "All Hotkeys in Settings". Default General. Added 2026-12-02. */
+  readonly opensAt?: "Hotkeys";
+}
+
+/** What a workspace says of its File menu (`toolbox.menus.fileMenu`). */
+export interface FileMenuSpec {
+  /** Save Project: save the workspace's work now. */
+  readonly save: () => void;
+  /** Where Settings and Edit Project Details go over: the workspace's element. */
+  readonly into: HTMLElement;
+  /** Settings closed: take the keys back. */
+  readonly closed: () => void;
 }
 
 /** Where a workspace's work stands against the disk. */
@@ -72,8 +84,11 @@ export type SaveState = "saved" | "unsaved" | "saving";
  * (2026-12-01) retired the calls the context had before the toolbox, and
  * `hotkeys.add` with them: every key a workspace has is declared in its
  * manifest (`WorkspaceManifest.hotkeys`), and is the writer's to rebind.
+ * Version 3 (2026-12-02) made Ctrl+K, Ctrl+Z and Ctrl+Y the application's
+ * global keys (Hotkeys, Undo, Redo): `declareHotkeys` and
+ * `declareSurfaceHotkeys` refuse them, as they refuse Escape and Ctrl+S.
  */
-export const TOOLBOX_VERSION = 2;
+export const TOOLBOX_VERSION = 3;
 
 /**
  * The names file, opened for the kinds a workspace declares
@@ -166,6 +181,18 @@ export interface WorkspaceKeyTable {
   readonly taken: () => readonly TakenKey[];
   /** The writer's own keys, by id, as Settings keeps them: answer these from now on. */
   readonly use: (bindings: Readonly<Record<string, readonly Chord[]>>) => void;
+  /**
+   * Something View ▸ Hotkeys draws after this table's rows, if anything: the
+   * screenplay's Tab order, drawn as a loop. Added 2026-12-02 (the toolbox
+   * survey, 1f).
+   */
+  readonly glance?: KeyGlance;
+}
+
+/** A drawing View ▸ Hotkeys shows after a table's rows, and how many rows tall it is, to balance the columns. */
+export interface KeyGlance {
+  readonly draw: () => HTMLElement;
+  readonly rows: number;
 }
 
 /** A goal for the Goal pill: what it says, and the hooks the stylesheet colours it by. */
@@ -350,6 +377,15 @@ export interface Toolbox {
      * Answers it, to dispose of. Added 2026-12-01 (ADR-0046).
      */
     readonly drop: (trigger: HTMLButtonElement, spec: MenuSpec) => DropMenu;
+    /**
+     * **The application's File menu** (the toolbox survey, 1g): Save Project,
+     * Open Project, Edit Project Details…, Settings… and Home, the rows the
+     * Editor's File menu has, on a "File" button that Alt+F opens. The
+     * workspace places its `anchor` (beside the workspace bar, say, with
+     * `pills.setBesideBar`) and says how it saves; the rest is the
+     * application's. Added 2026-12-02.
+     */
+    readonly fileMenu: (spec: FileMenuSpec) => DropMenu;
     /** A menu-like thing of the workspace's own (a picker) is open: any other closes. */
     readonly claim: (menu: { readonly close: (returnFocus?: boolean) => void }) => void;
     /** …and is closed again. */
@@ -393,6 +429,29 @@ export interface Toolbox {
     readonly whenAsked: (act: () => void) => () => void;
     /** The details were saved, from any workspace. Answers how to stop listening. */
     readonly whenChanged: (act: (details: ProjectDetails) => void) => () => void;
+  };
+
+  /**
+   * **Keys** — the application's one registry of keys, as a workspace uses it
+   * beyond declaring its own (the toolbox survey, 1f). Added 2026-12-02.
+   */
+  readonly keys: {
+    /**
+     * Open View ▸ Hotkeys over this workspace — its keys, its surfaces', and
+     * the keys that are everyone's — or close it if it is open: what Ctrl+K,
+     * the application's, does wherever focus is.
+     */
+    readonly showHotkeys: () => void;
+    /**
+     * **Hear the window's keys** (the toolbox survey, 1h): `act` is asked for
+     * each key press, on the way down, while this workspace is on screen —
+     * never under a dialog, never for a key Settings is recording, never for
+     * an application key — and answers whether it used the press, which is
+     * then kept from the rest of the window. Answers how to stop; a workspace stops when it
+     * comes down. Keys only the focused writing area hears (a note's) stay
+     * the workspace's own to answer there.
+     */
+    readonly answer: (act: (event: KeyboardEvent) => boolean) => () => void;
   };
 
   /** **The window** — the writer switched to another application, or came back. */

@@ -54,20 +54,22 @@
  * (`toolbox.memory`), the project's details, the pills and its menus. It
  * imports nothing else of the application's.
  */
-import { createElement, GripHorizontal, ListChecks, Palette, Pencil, Plus, Shapes, Trash2, type IconNode } from "lucide";
+import { GripHorizontal, ListChecks, Palette, Pencil, Plus, Shapes, Trash2, type IconNode } from "lucide";
 import { cardAt, outlineStep, squareOnGrid, type Square } from "../../../../src/plan/grid-outline.ts";
 import { closeCard, moveCard, openCard, placeUnder } from "../../../../src/plan/open-cards.ts";
 import { CARD_COLOURS, fits, type CardColour, type PlacedCard, type PlanLayout } from "../../../../src/plan/plan.ts";
 import { PLAN_FILE, planSession, readPlan, type PlanSession } from "../../../../src/plan/plan-session.ts";
 import { STRUCTURE_SHEETS, layoutBeats } from "../../../../src/plan/structure.ts";
 import {
+  asksForRightClickMenu,
   chordMatches,
   declareHotkeys,
   element,
-  isCapturedKey,
+  icon,
   message,
   SAVE_KEY,
-  type Chord,
+  tokenMilliseconds,
+  undoOrRedo,
   type ContextMenu,
   type MenuEntry,
   type MountedWorkspace,
@@ -107,28 +109,20 @@ const PALETTE_COLUMNS = 3;
 /**
  * The keys Plan answers itself and declares (ADR-0045, amended 2026-12-01):
  * listed in Settings ▸ Hotkeys under its name, from Home too, and every one
- * is the writer's to rebind there, Undo and Redo included. Save is not Plan's
- * to declare: Ctrl+S is the application's (`SAVE_KEY`), the same in every
- * workspace, and Plan answers it with the safe save. Plan asks
+ * is the writer's to rebind there. Undo and Redo are not Plan's to declare:
+ * they are the application's global keys (`GLOBAL_KEYS`), one key each for
+ * every workspace, and Plan answers them from its own history (the toolbox
+ * survey, 1e). Nor is Save: Ctrl+S is the application's (`SAVE_KEY`), the
+ * same in every workspace, and Plan answers it with the safe save. Plan asks
  * `PLAN_KEYS.matches` as it answers a press.
  */
 const PLAN_KEYS = declareHotkeys({ id: "plan", name: "Plan" }, [
-  { id: "undo", label: "Undo", chord: { key: "z", mod: true } },
-  { id: "redo", label: "Redo", chord: { key: "y", mod: true } },
   { id: "context-menu", label: "Right-Click Menu", chord: { key: "Enter", mod: true, alt: true } },
   // Enter opens the card under the outline, or makes one on an empty square; F2 renames, as a note's tab does.
   { id: "open", label: "Open Card", chord: { key: "Enter" } },
   { id: "rename", label: "Rename Card", chord: { key: "F2" } },
   { id: "delete", label: "Delete Card", chord: { key: "Delete", alsoKeys: ["Backspace"] } },
 ]);
-
-
-/** The webview's own zoom keys, which would zoom the whole window: answered with nothing. */
-const WINDOW_ZOOM: readonly Chord[] = [
-  { key: "=", alsoKeys: ["+", "Add"], mod: true },
-  { key: "-", alsoKeys: ["Subtract"], mod: true },
-  { key: "0", mod: true },
-];
 
 export const planWorkspace: WorkspaceManifest = {
   id: "plan",
@@ -151,7 +145,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
   board.append(surface);
   const reading = element("p", { className: "plan__reading", textContent: "Reading your plan…" });
   const structureButton = element("button", { className: "plan__control", type: "button" }, [
-    icon(Shapes),
+    planIcon(Shapes),
     element("span", { textContent: "Structure" }),
   ]);
   const controls = element("div", { className: "plan__controls" }, [structureButton]);
@@ -737,14 +731,12 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     { passive: false },
   );
 
-  // --- Keys. Heard on the way down, while Plan is on screen. ---
+  // --- Keys. Heard on the way down through the registry (`toolbox.keys.answer`,
+  // the toolbox survey, 1h): only while Plan is on screen, never under a
+  // dialog, never a key Settings is recording. A press Plan used is kept from
+  // the rest of the window. ---
   const keys = (event: KeyboardEvent): void => {
-    if (hidden || session === undefined || isCapturedKey(event)) return;
-    if (document.querySelector("dialog[open]") !== null) return;
-    if (WINDOW_ZOOM.some((chord) => chordMatches(chord, event))) {
-      event.preventDefault();
-      return;
-    }
+    if (session === undefined) return;
     if (chordMatches(SAVE_KEY, event)) {
       event.preventDefault();
       void session.save();
@@ -759,8 +751,10 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
       event.preventDefault();
       if (act()) changed();
     };
-    if (PLAN_KEYS.matches("undo", event)) return step(() => (event.shiftKey ? writing.redo() : writing.undo()));
-    if (PLAN_KEYS.matches("redo", event)) return step(writing.redo);
+    // Undo and Redo are the application's, the writer's one key each; the steps are the grid's own.
+    const history = undoOrRedo(event);
+    if (history === "taken-away") return void event.preventDefault();
+    if (history !== undefined) return step(history === "undo" ? writing.undo : writing.redo);
     // The grid's own keys are the grid's: not an open card's buttons, which have Enter and the arrows of their own.
     if (!(target === null || target === document.body || board.contains(target))) return;
     const layout = writing.layout();
@@ -775,7 +769,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     if (outline === undefined) return;
     const at = outline;
     const placed = cardAt(layout, at);
-    if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey) || PLAN_KEYS.matches("context-menu", event)) {
+    if (asksForRightClickMenu(event, PLAN_KEYS.chordsOf("context-menu"))) {
       event.preventDefault();
       const box = (surface.querySelector<HTMLElement>(placed === undefined ? ".plan__outline" : `.plan__card[data-id="${placed.card.id}"]`))?.getBoundingClientRect();
       const items: MenuEntry[] =
@@ -822,7 +816,20 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
       if (writing.resize(id, Math.max(1, placed.cells + dx))) changed();
     }
   };
-  window.addEventListener("keydown", keys, true);
+  const stopKeys = toolbox.keys.answer((event) => {
+    keys(event);
+    return event.defaultPrevented;
+  });
+
+  // The application's File menu (the toolbox survey, 1g), just right of the
+  // workspace bar: Save Project, Open Project, Edit Project Details…,
+  // Settings… and Home, as the Editor's File menu has them.
+  const fileMenu = toolbox.menus.fileMenu({
+    save: () => void session?.save(),
+    into,
+    closed: () => board.focus({ preventScroll: true }),
+  });
+  toolbox.pills.setBesideBar(fileMenu.anchor);
 
   // File ▸ Edit Project Details is the name pill's, here as in the Editor.
   const stopListeningForDetails = toolbox.details.whenAsked(() => {
@@ -901,11 +908,13 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
   const takeDown = (): void => {
     gone = true;
     toolbox.memory.stop();
-    window.removeEventListener("keydown", keys, true);
+    stopKeys();
     desk.removeEventListener("contextmenu", quietMenu);
     for (const panel of panels.values()) panel.closePalette();
     stopListeningForDetails();
     stopListeningForTarget();
+    fileMenu.dispose();
+    toolbox.pills.setBesideBar(undefined);
     menu?.close(false);
   };
 
@@ -914,6 +923,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     hide: () => {
       hidden = true;
       menu?.close(false);
+      fileMenu.close(false);
       for (const panel of panels.values()) panel.closePalette();
       // A title being typed is kept, as a click away would keep it.
       (surface.querySelector(".plan__title-edit") as HTMLInputElement | null)?.blur();
@@ -983,7 +993,7 @@ type CardPanel = ReturnType<typeof cardPanel>;
  * move in it, Enter or a click chooses, Escape or a press outside closes it.
  */
 function cardPanel(toolbox: Toolbox, id: string, actions: PanelActions) {
-  const grip = element("div", { className: "plan__panel-grip" }, [icon(GripHorizontal)]);
+  const grip = element("div", { className: "plan__panel-grip" }, [planIcon(GripHorizontal)]);
   grip.setAttribute("aria-hidden", "true");
   grip.addEventListener("pointerdown", (event) => actions.drag(id, event));
   const title = element("input", { className: "plan__panel-title", type: "text", autocomplete: "off", placeholder: "Untitled" });
@@ -997,7 +1007,7 @@ function cardPanel(toolbox: Toolbox, id: string, actions: PanelActions) {
     return swatch;
   });
   const paletteButton = element("button", { className: "plan__icon-button plan__palette-button", type: "button", ariaLabel: "Colour" }, [
-    icon(Palette),
+    planIcon(Palette),
   ]);
   paletteButton.setAttribute("aria-haspopup", "menu");
   paletteButton.setAttribute("aria-expanded", "false");
@@ -1007,7 +1017,7 @@ function cardPanel(toolbox: Toolbox, id: string, actions: PanelActions) {
   const longer = element("button", { className: "plan__step", type: "button", textContent: "+" });
   longer.setAttribute("aria-label", "Longer");
   const where = element("span", { className: "plan__where" });
-  const remove = element("button", { className: "plan__icon-button plan__delete", type: "button", ariaLabel: "Delete Card" }, [icon(Trash2)]);
+  const remove = element("button", { className: "plan__icon-button plan__delete", type: "button", ariaLabel: "Delete Card" }, [planIcon(Trash2)]);
   const description = element("textarea", { className: "plan__description", placeholder: "What happens here?", rows: 3 });
   description.setAttribute("aria-label", "Card description");
   description.spellcheck = false;
@@ -1163,25 +1173,14 @@ function cardPanel(toolbox: Toolbox, id: string, actions: PanelActions) {
   };
 }
 
-function icon(node: IconNode): SVGElement {
-  const drawn = createElement(node, { class: "plan__icon" });
-  drawn.setAttribute("aria-hidden", "true");
-  return drawn;
-}
+/** A Lucide icon on one of Plan's buttons. */
+const planIcon = (node: IconNode): SVGElement => icon(node, "plan__icon");
 
 /** Whole numbers from `from` to `to`, `by` apart. */
 function range(from: number, to: number, by: number): number[] {
   const out: number[] = [];
   for (let at = from; at <= to; at += by) out.push(at);
   return out;
-}
-
-/** A duration token's value in milliseconds, or `fallback` where there is no stylesheet. */
-function tokenMilliseconds(name: string, fallback: number): number {
-  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  const amount = Number.parseFloat(value);
-  if (!Number.isFinite(amount) || amount < 0 || value === "") return fallback;
-  return value.endsWith("ms") ? amount : value.endsWith("s") ? amount * 1000 : fallback;
 }
 
 /** A pixel token's value as a number, or `fallback` where there is no stylesheet. */

@@ -30,6 +30,7 @@ import { openProject } from "../../src/project/open.ts";
 import { readFixtureBytes } from "../support/files.ts";
 import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
 import { fakeEngine } from "../support/spell-engine.ts";
+import { toggleHotkeysDialog } from "../../app/src/screens/hotkeys-dialog.ts";
 import { mountOnToolbox } from "../support/toolbox.ts";
 
 // The Rust dictionary is not here; the fake stands in for it.
@@ -210,6 +211,8 @@ describe("in the Editor", () => {
       project: project.project,
       filesystem: nodeFilesystem,
       pills: { setStatus: (text: string) => void statuses.push(text) },
+      // As the shell hands it over: View ▸ Hotkeys over the workspace's own element (the toolbox survey, 1f).
+      keys: { showHotkeys: () => void toggleHotkeysDialog(into, { workspace: { id: "editor", name: "Editor" }, openSettings: () => {}, closed: () => {} }) },
     });
     const mounted: MountedWorkspace = {
       ...workspace,
@@ -472,7 +475,9 @@ describe("in the Editor", () => {
     const page = into.querySelector<HTMLElement>(".desk > .page")!;
     expect(page).not.toBeNull();
     for (const panel of into.querySelectorAll(".desk__column")) expect(page.contains(panel)).toBe(false);
-    press("k", { ctrlKey: true });
+    // View ▸ Hotkeys, from the Editor's own menu.
+    press("v", { altKey: true });
+    [...into.querySelectorAll<HTMLButtonElement>(".drop-menu__item")].find((item) => item.textContent!.startsWith("Hotkeys"))!.click();
     const dialog = into.querySelector("dialog[open]")!;
     expect(dialog).not.toBeNull();
     expect(page.contains(dialog)).toBe(false);

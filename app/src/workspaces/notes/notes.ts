@@ -46,19 +46,11 @@
  * menus and the delete confirm. It imports nothing else of the application's.
  */
 import {
-  BookPlus,
-  ClipboardPaste,
-  Copy,
-  createElement,
   FileText,
   Folder,
   Plus,
-  Redo2,
-  Scissors,
-  SpellCheck,
   StickyNote,
   Trash2,
-  Undo2,
   X,
   type IconNode,
 } from "lucide";
@@ -79,13 +71,19 @@ import {
 import { MOST_OPEN_NOTES, tabsToReopen } from "../../../../src/notes/tabs.ts";
 import { sliceOf, textOfSlice } from "../../../../src/notes/text.ts";
 import {
-  chordHint,
+  asksForRightClickMenu,
   chordMatches,
+  clipboardItems,
   declareHotkeys,
   element,
+  icon,
   message,
   SAVE_KEY,
-  type Chord,
+  spellcheckItem,
+  SPELLCHECK_KEY,
+  spellingItems,
+  undoItems,
+  undoOrRedo,
   type ContextMenu,
   type FileSaveState,
   type MenuEntry,
@@ -109,30 +107,16 @@ const NOTES = "notes";
  * answers it with the safe save. Notes asks `NOTES_KEYS.matches` as it
  * answers a press.
  */
-const NOTES_KEYS = declareHotkeys({ id: NOTES, name: "Notes" }, [
-  { id: "spellcheck", label: "Spellcheck", chord: { key: ";", mod: true } },
-  { id: "context-menu", label: "Right-Click Menu", chord: { key: "Enter", mod: true, alt: true } },
-]);
-
-/** The standard keys the editing view answers for itself, for the hints beside the right-click menu's items. */
-const KEYS = {
-  cut: { key: "x", mod: true },
-  copy: { key: "c", mod: true },
-  paste: { key: "v", mod: true },
-  selectAll: { key: "a", mod: true },
-  undo: { key: "z", mod: true },
-  redo: { key: "y", mod: true },
-} as const satisfies Record<string, Chord>;
-
-/**
- * The webview's own zoom keys. The Editor answers them with its paper's zoom;
- * here they do nothing, rather than zooming the whole window.
- */
-const WINDOW_ZOOM: readonly Chord[] = [
-  { key: "=", alsoKeys: ["+", "Add"], mod: true },
-  { key: "-", alsoKeys: ["Subtract"], mod: true },
-  { key: "0", mod: true },
-];
+const NOTES_KEYS = declareHotkeys(
+  { id: NOTES, name: "Notes" },
+  [
+    // The Spellcheck switch's key is the toolbox's, Ctrl+;, as the Editor's is.
+    SPELLCHECK_KEY,
+    { id: "context-menu", label: "Right-Click Menu", chord: { key: "Enter", mod: true, alt: true } },
+  ],
+  // A writing area: the text-editing keys (Cut, Copy, Paste, Select All) are listed under Notes, locked.
+  { textEditing: true },
+);
 
 /** The Notes manifest. Everything it needs of the application arrives in its toolbox. */
 export const notesWorkspace: WorkspaceManifest = {
@@ -164,10 +148,10 @@ interface OpenNote {
 function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
   // --- The window: the bar of pills, and under it the notepad, which is also what scrolls. ---
   const folderPill = element("button", { type: "button", className: "notes-bar__pill notes-bar__folder", ariaLabel: "All Notes" });
-  folderPill.append(icon(Folder));
+  folderPill.append(barIcon(Folder));
   folderPill.setAttribute("aria-haspopup", "menu");
   const newPill = element("button", { type: "button", className: "notes-bar__pill notes-bar__new", ariaLabel: "New Note" });
-  newPill.append(icon(Plus));
+  newPill.append(barIcon(Plus));
   const strip = element("div", { className: "notes-tabs", role: "tablist", ariaLabel: "Open notes" });
   const bar = element("div", { className: "notes-bar" }, [folderPill, strip, newPill]);
   const pad = element("div", { className: "notes" });
@@ -273,7 +257,7 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     view.dispatch(view.state.tr.setSelection(new AllSelection(view.state.doc)));
     view.focus();
   };
-  const undoOrRedo = (which: "undo" | "redo"): void => {
+  const stepHistory = (which: "undo" | "redo"): void => {
     const writing = active?.session;
     if (writing === undefined) return;
     writing[which]();
@@ -295,53 +279,41 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     const groups: MenuItem[][] = [];
     const writing = active?.session;
     const wrong = writing?.spelling.at(at);
+    // The spelling group, the clipboard's items and the Spellcheck switch are the toolbox's, the same as the Editor's.
     if (writing !== undefined && wrong !== undefined) {
-      const suggestions = await writing.spelling.suggestions(wrong.word).then(
-        (found) => found.slice(0, 5),
-        () => [] as string[],
-      );
-      groups.push([
-        ...(suggestions.length === 0
-          ? [{ label: "No Suggestions", unavailable: true, act: () => {} }]
-          : suggestions.map((text) => ({
-              label: text,
-              act: () => {
-                writing.spelling.replace(wrong, text);
-                if (active?.session === writing) view?.updateState(writing.state);
-                view?.focus();
-              },
-            }))),
-        {
-          label: "Add to Dictionary",
-          icon: BookPlus,
-          act: () =>
+      groups.push(
+        await spellingItems({
+          suggestions: () => writing.spelling.suggestions(wrong.word),
+          replace: (text) => {
+            writing.spelling.replace(wrong, text);
+            if (active?.session === writing) view?.updateState(writing.state);
+            view?.focus();
+          },
+          addToDictionary: () =>
             void writing.spelling.addToDictionary(wrong.word).then(
               () => view?.focus(),
               (error: unknown) => toolbox.report(`Write-ist could not add that word to your dictionary. ${message(error)}`),
             ),
-        },
-      ]);
+        }),
+      );
     }
-    const selected = view !== undefined && !view.state.selection.empty;
-    groups.push([
-      { label: "Cut", icon: Scissors, hint: chordHint(KEYS.cut), ...(selected ? {} : { unavailable: true }), act: () => viaWebview("cut") },
-      { label: "Copy", icon: Copy, hint: chordHint(KEYS.copy), ...(selected ? {} : { unavailable: true }), act: () => viaWebview("copy") },
-      { label: "Paste", icon: ClipboardPaste, hint: chordHint(KEYS.paste), act: paste },
-      { label: "Select All", hint: chordHint(KEYS.selectAll), act: selectAll },
-    ]);
-    groups.push([
-      { label: "Undo", icon: Undo2, hint: chordHint(KEYS.undo), act: () => undoOrRedo("undo") },
-      { label: "Redo", icon: Redo2, hint: chordHint(KEYS.redo), act: () => undoOrRedo("redo") },
-    ]);
+    groups.push(
+      clipboardItems({
+        cut: () => viaWebview("cut"),
+        copy: () => viaWebview("copy"),
+        paste,
+        selectAll,
+        selected: view !== undefined && !view.state.selection.empty,
+      }),
+    );
+    groups.push(undoItems({ undo: () => stepHistory("undo"), redo: () => stepHistory("redo") }));
     if (writing?.spelling.available() === true) {
       groups.push([
-        {
-          label: "Spellcheck",
-          icon: SpellCheck,
-          hint: () => NOTES_KEYS.hint("spellcheck"),
+        spellcheckItem({
+          hint: () => NOTES_KEYS.hint(SPELLCHECK_KEY.id),
           checked: () => active?.session.spelling.isOn() === true,
           act: toggleSpelling,
-        },
+        }),
       ]);
     }
     return groups.flatMap((items, index) => (index === 0 ? items : [{ divider: true as const }, ...items]));
@@ -371,12 +343,11 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
   const quietMenu = (event: MouseEvent): void => event.preventDefault();
   bar.addEventListener("contextmenu", quietMenu);
 
-  // Heard on the way down, wherever focus is, while Notes is on screen.
-  const windowKeys = (event: KeyboardEvent): void => {
-    if (hidden || document.querySelector("dialog[open]") !== null) return;
-    if (WINDOW_ZOOM.some((chord) => chordMatches(chord, event))) event.preventDefault();
-  };
-  window.addEventListener("keydown", windowKeys, true);
+  // The application's File menu (the toolbox survey, 1g), just right of the
+  // workspace bar: Save Project, Open Project, Edit Project Details…,
+  // Settings… and Home, as the Editor's File menu has them.
+  const fileMenu = toolbox.menus.fileMenu({ save, into, closed: () => focus() });
+  toolbox.pills.setBesideBar(fileMenu.anchor);
 
   // File ▸ Edit Project Details is the name pill's, here as in the Editor.
   const stopListeningForDetails = toolbox.details.whenAsked(() => {
@@ -401,16 +372,13 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
       },
       plugins: [
         keymap({
-          "Mod-z": () => (undoOrRedo("undo"), true),
-          "Mod-y": () => (undoOrRedo("redo"), true),
-          "Shift-Mod-z": () => (undoOrRedo("redo"), true),
           // A notepad's Tab types a tab.
           Tab: (state, dispatch) => (dispatch?.(state.tr.insertText("\t")), true),
         }),
         keymap(baseKeymap),
       ],
       handleKeyDown: (_editing, event) => {
-        if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey) || NOTES_KEYS.matches("context-menu", event)) {
+        if (asksForRightClickMenu(event, NOTES_KEYS.chordsOf("context-menu"))) {
           event.preventDefault();
           openContextAtCaret();
           return true;
@@ -418,6 +386,13 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
         if (chordMatches(SAVE_KEY, event)) {
           event.preventDefault();
           save();
+          return true;
+        }
+        // Undo and Redo are the application's, one key each everywhere; the steps are this note's own.
+        const history = undoOrRedo(event);
+        if (history !== undefined) {
+          event.preventDefault();
+          if (history !== "taken-away") stepHistory(history);
           return true;
         }
         if (NOTES_KEYS.matches("spellcheck", event)) {
@@ -490,7 +465,7 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     const label = element("span", { className: "notes-tab__name", textContent: name });
     const close = element("button", { type: "button", className: "notes-tab__close", ariaLabel: `Close ${name}` });
     close.tabIndex = -1;
-    close.append(icon(X));
+    close.append(barIcon(X));
     const tab = element("div", { className: "notes-tab", role: "tab" }, [label, close]);
     tab.setAttribute("aria-selected", "false");
     return { tab, label, close };
@@ -902,8 +877,9 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     pad.removeEventListener("contextmenu", onContextMenu);
     pad.removeEventListener("scroll", scrolled);
     bar.removeEventListener("contextmenu", quietMenu);
-    window.removeEventListener("keydown", windowKeys, true);
     stopListeningForDetails();
+    fileMenu.dispose();
+    toolbox.pills.setBesideBar(undefined);
     contextMenu?.close(false);
     folderList?.close(false);
     view?.destroy();
@@ -917,6 +893,7 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
       hidden = true;
       contextMenu?.close(false);
       folderList?.close(false);
+      fileMenu.close(false);
       // A name being typed is kept, as a click away would keep it.
       (bar.querySelector(".notes-tab__rename") as HTMLInputElement | null)?.blur();
       for (const note of open) void note.session.save();
@@ -941,8 +918,5 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
   };
 }
 
-function icon(node: IconNode): SVGElement {
-  const drawn = createElement(node, { class: "notes-bar__icon" });
-  drawn.setAttribute("aria-hidden", "true");
-  return drawn;
-}
+/** A Lucide icon on one of the bar's pills. */
+const barIcon = (node: IconNode): SVGElement => icon(node, "notes-bar__icon");

@@ -12,31 +12,19 @@
  * marked `contextual` (Dual Dialogue) is left out entirely where none of it
  * could do anything, so action text is not offered it greyed.
  */
-import { BookPlus } from "lucide";
-import type { MenuEntry, MenuItem } from "../../toolbox/index.ts";
+import { spellingItems, type MenuEntry, type MenuItem } from "../../toolbox/index.ts";
 import { commandsOf, hintOf, isAvailable, runCommand, type CommandHost } from "./commands.ts";
 
-/** How many of the dictionary's suggestions the menu offers. */
-export const MAX_SUGGESTIONS = 5;
+/** How many of the dictionary's suggestions the menu offers: the toolbox's, as Notes offers. */
+export { MAX_SUGGESTIONS } from "../../toolbox/index.ts";
 
 /** The items for a right-click at document position `at`. */
 export async function contextMenuItems(host: CommandHost, at: number): Promise<MenuEntry[]> {
   const groups: MenuEntry[][] = [];
 
+  // The spelling group is the toolbox's, the same in Notes (the toolbox survey, 1c).
   const wrong = host.misspellingAt(at);
-  if (wrong !== undefined) {
-    const suggestions = await wrong.suggestions().then(
-      (found) => found.slice(0, MAX_SUGGESTIONS),
-      // The dictionary could not answer; the menu still opens, with the rest.
-      () => [] as string[],
-    );
-    const items: MenuItem[] =
-      suggestions.length === 0
-        ? [{ label: "No Suggestions", unavailable: true, act: () => {} }]
-        : suggestions.map((text) => ({ label: text, act: () => wrong.replace(text) }));
-    items.push({ label: "Add to Dictionary", icon: BookPlus, act: wrong.addToDictionary });
-    groups.push(items);
-  }
+  if (wrong !== undefined) groups.push(await spellingItems(wrong));
 
   const byGroup = new Map<string, { items: MenuItem[]; contextual: boolean; reachable: boolean }>();
   for (const command of commandsOf(host)) {

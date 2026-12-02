@@ -48,9 +48,11 @@ const FILE = "scratch.md";
  * name (from Home too), and **every one is the writer's to rebind** there —
  * there is no way to lock one. Every key you have is declared like this. The
  * application's own keys (Escape, Ctrl+S, the tabs' Alt keys, Alt+Left and
- * Alt+Right) are never yours to declare: answer Save with `SAVE_KEY`. Any
- * other key is yours while your workspace is on screen, even one another
- * workspace also uses.
+ * Alt+Right) and its global keys (Ctrl+K for Hotkeys, Ctrl+Z and Ctrl+Y for
+ * Undo and Redo) are never yours to declare: answer Save with `SAVE_KEY`, and
+ * Undo and Redo from your own history by asking `undoOrRedo`. Any other key
+ * is yours while your workspace is on screen, even one another workspace
+ * also uses. A key heard wherever focus is goes through `toolbox.keys.answer`.
  */
 const KEYS = declareHotkeys({ id: "template", name: "Template" }, [
   { id: "empty", label: "Empty Scratch", chord: { key: "e", mod: true } },

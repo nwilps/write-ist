@@ -3,7 +3,7 @@
  * with a wider margin than the other dialogs, since it is read rather than
  * filled in. This is what New Project has no need of: two columns of rows, each
  * a name and its key, split by the right-click menu's divider stood on end, and
- * the Tab order drawn as a loop under Writing. One page, nothing scrolled, in the
+ * the Tab order drawn as a loop after the screenplay's keys. One page, nothing scrolled, in the
  * app's own window.
  */
 
@@ -184,9 +184,32 @@
   rotate: -135deg;
 }
 
-/* Close alone, at the bottom right. */
+/* "All Hotkeys in Settings" at the bottom left, Close at the bottom right. */
 .shortcuts .new-project-dialog__actions {
-  justify-content: flex-end;
+  justify-content: space-between;
+}
+
+/* The title, "Hotkeys: Plan": the dialogs' field label, a little larger, with no heading's own margin. */
+.shortcuts__title {
+  margin: 0;
+  font-size: var(--size-label);
+  font-weight: inherit;
+}
+
+/*
+ * One column, where there is only one heading to show (Home): the dialog at
+ * least as wide as that column, and no divider. At least, not exactly: its two
+ * buttons side by side are wider than one column, and a dialog held to the
+ * column's width had them stretch every row past its right edge, which cut the
+ * keys off (Noah's hand test, PR 176). So it is as wide as what is in it, the column its floor.
+ */
+.new-project-dialog.shortcuts--single {
+  width: max-content;
+  min-width: calc(var(--measure-shortcuts-column) + var(--space-shortcuts-edge) * 2 + var(--rule-thin) * 2);
+}
+
+.shortcuts__columns--single {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 /* A command with more than one key (Search) shows each, side by side. */
