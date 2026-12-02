@@ -23,6 +23,7 @@ import {
   branchFrom,
   DRAFTS_INDEX,
   draftFileAt,
+  isDraftsIndexAt,
   localDay,
   lockDraft,
   lockedDraftFile,
@@ -143,5 +144,21 @@ describe("which files are the project's drafts (drafts.ts)", () => {
     // Outside the project, even under the same name.
     expect(draftFileAt(project, join(temporary.path, MANUSCRIPT_FILE))).toBeUndefined();
     expect(draftFileAt(project, join(`${project.path} 2`, MANUSCRIPT_FILE))).toBeUndefined();
+  });
+
+  it("are found in a Windows path however the save dialog spells it: either separator, any case", () => {
+    // Spelled, not made: this runs on Linux too, where no such folder exists.
+    const windows: Project = { ...project, path: "C:\\Users\\Noah\\Documents\\write-ist\\Paper Boats" };
+    expect(draftFileAt(windows, "C:\\Users\\Noah\\Documents\\write-ist\\Paper Boats\\drafts\\1.1.fountain")).toEqual({ kind: "locked", name: "1.1" });
+    expect(draftFileAt(windows, "c:/users/noah/documents/write-ist/paper boats/Manuscript 1A.fountain")).toEqual({ kind: "open", line: "1a" });
+    expect(draftFileAt(windows, "C:\\Users\\Noah\\Documents\\write-ist\\Paper Boats\\MANUSCRIPT.FOUNTAIN")).toEqual({ kind: "open", line: "" });
+    expect(isDraftsIndexAt(windows, "C:\\Users\\Noah\\Documents\\write-ist\\Paper Boats\\Drafts.md")).toBe(true);
+    expect(draftFileAt(windows, "C:\\Users\\Noah\\Documents\\write-ist\\Paper Boats 2\\manuscript.fountain")).toBeUndefined();
+  });
+
+  it("are compared with case on Linux, where Manuscript.fountain is another file", () => {
+    const linux: Project = { ...project, path: "/home/noah/Documents/write-ist/Paper Boats" };
+    expect(draftFileAt(linux, "/home/noah/Documents/write-ist/Paper Boats/drafts/1.fountain")).toEqual({ kind: "locked", name: "1" });
+    expect(draftFileAt(linux, "/home/noah/Documents/write-ist/Paper Boats/Manuscript.fountain")).toBeUndefined();
   });
 });
