@@ -25,6 +25,7 @@
  * clashes only with an application key or another key of the same workspace,
  * and Settings refuses a clash **quietly**, in a line under the command.
  */
+import { TEXT_EDITING_KEYS } from "../menus/shared-items.ts";
 import { chordHint, chordMatches, chordsOverlap, type Chord, type KeyPress } from "../screens/shortcuts.ts";
 import type { ListedHotkey, TakenKey, WorkspaceKeyTable } from "./workspace.ts";
 import { NEXT_WORKSPACE, PREVIOUS_WORKSPACE, workspaceChord } from "./workspace-keys.ts";
@@ -199,6 +200,7 @@ function declaredTable(
   idOf: (key: DeclaredHotkey) => string,
   row: (key: DeclaredHotkey) => Pick<ListedHotkey, "label" | "scope" | "heading">,
   whose: string,
+  locked: readonly ListedHotkey[] = [],
 ): DeclaredHotkeys {
   let writers: Readonly<Record<string, readonly Chord[]>> = {};
   const defaults = (key: DeclaredHotkey): readonly Chord[] => [key.chord, ...(key.alsoChords ?? [])];
@@ -209,8 +211,8 @@ function declaredTable(
     return found;
   };
   return {
-    listed: () => keys.map((key) => ({ id: idOf(key), defaults: defaults(key), fixed: false, ...row(key) })),
-    reserved: [],
+    listed: () => [...keys.map((key) => ({ id: idOf(key), defaults: defaults(key), fixed: false, ...row(key) })), ...locked],
+    reserved: locked.flatMap(({ label, defaults: chords, scope }) => chords.map((chord) => ({ label, chord, ...(scope === undefined ? {} : { scope }) }))),
     taken: () =>
       keys.flatMap((key) => {
         const { label, scope } = row(key);
@@ -287,8 +289,40 @@ export interface DeclaredHotkeys extends WorkspaceKeyTable {
  * keeping, the conflicts and the list are the registry's. Save is answered
  * with `SAVE_KEY`, the application's.
  */
-export function declareHotkeys(workspace: { readonly id: string; readonly name: string }, keys: readonly DeclaredHotkey[]): DeclaredHotkeys {
+export function declareHotkeys(
+  workspace: { readonly id: string; readonly name: string },
+  keys: readonly DeclaredHotkey[],
+  options: DeclareOptions = {},
+): DeclaredHotkeys {
   const idOf = (key: DeclaredHotkey): string => `${workspace.id}-${key.id}`;
   refuseApplicationKeys(workspace.name, keys, idOf);
-  return declaredTable(keys, idOf, (key) => ({ label: `${key.label} (${workspace.name})`, scope: workspace.id }), workspace.name);
+  const locked = options.textEditing === true ? textEditingRows(workspace) : [];
+  for (const key of keys) {
+    const taken = locked.find((row) => [key.chord, ...(key.alsoChords ?? [])].some((chord) => row.defaults.some((held) => chordsOverlap(held, chord))));
+    if (taken !== undefined) throw new Error(`${chordHint(taken.defaults[0]!)} is ${taken.label}, a text-editing key, so ${workspace.name} cannot declare it.`);
+  }
+  return declaredTable(keys, idOf, (key) => ({ label: `${key.label} (${workspace.name})`, scope: workspace.id }), workspace.name, locked);
+}
+
+/** What a workspace may say of itself as it declares its keys. */
+export interface DeclareOptions {
+  /**
+   * It has a writing area, where the text-editing keys (`TEXT_EDITING_KEYS`:
+   * Cut, Copy, Paste, Select All) are the webview's own: they are listed in
+   * Settings ▸ Hotkeys under the workspace, greyed and locked, as the Editor's
+   * typing keys are, and none of its commands may be given one (the toolbox
+   * survey, 1d). Added 2026-12-02.
+   */
+  readonly textEditing?: boolean;
+}
+
+/** The text-editing keys as a workspace's locked rows: under ids of its own, which no writer's keys are kept under. */
+function textEditingRows(workspace: { readonly id: string; readonly name: string }): readonly ListedHotkey[] {
+  return TEXT_EDITING_KEYS.map((key) => ({
+    id: `${workspace.id}-typing-${key.id}`,
+    label: `${key.label} (${workspace.name})`,
+    defaults: [key.chord],
+    fixed: true,
+    scope: workspace.id,
+  }));
 }

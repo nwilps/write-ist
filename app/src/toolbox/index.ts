@@ -38,7 +38,7 @@ export type { WorkspaceSetting } from "../../../src/settings/workspace-settings.
  * kept in `settings.json`. A workspace has no other way to have a key, and no
  * way to lock one; the workspace asks `matches` as it answers a key press.
  */
-export { declareHotkeys, type DeclaredHotkey, type DeclaredHotkeys } from "../shell/hotkeys.ts";
+export { declareHotkeys, type DeclaredHotkey, type DeclaredHotkeys, type DeclareOptions } from "../shell/hotkeys.ts";
 /**
  * **Declare a surface's keys** (ADR-0046, amended 2026-12-01), at the
  * surface's own level of the registry: listed in Settings ▸ Hotkeys under the
@@ -92,6 +92,22 @@ export { asksForRightClickMenu } from "../screens/shortcuts.ts";
  * survey, 1a).
  */
 export { icon, tokenMilliseconds } from "../screens/drawn.ts";
+/**
+ * Menu items every workspace with a writing area offers alike (the toolbox
+ * survey, 1c and 1d): the spelling group on a misspelt word and the
+ * Spellcheck switch, with its key; the text-editing keys, and the clipboard's
+ * four items.
+ */
+export {
+  clipboardItems,
+  MAX_SUGGESTIONS,
+  spellcheckItem,
+  SPELLCHECK_KEY,
+  spellingItems,
+  TEXT_EDITING_KEYS,
+  type ClipboardActions,
+  type MisspeltWord,
+} from "../menus/shared-items.ts";
 /** An error's own words, for the end of a sentence about the writer's file; and trouble said in a dialog, under its fields. */
 export { message, trouble } from "../screens/trouble.ts";
 

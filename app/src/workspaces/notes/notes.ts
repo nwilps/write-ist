@@ -46,15 +46,10 @@
  * menus and the delete confirm. It imports nothing else of the application's.
  */
 import {
-  BookPlus,
-  ClipboardPaste,
-  Copy,
   FileText,
   Folder,
   Plus,
   Redo2,
-  Scissors,
-  SpellCheck,
   StickyNote,
   Trash2,
   Undo2,
@@ -81,12 +76,15 @@ import {
   asksForRightClickMenu,
   chordHint,
   chordMatches,
+  clipboardItems,
   declareHotkeys,
   element,
   icon,
   message,
   SAVE_KEY,
-  type Chord,
+  spellcheckItem,
+  SPELLCHECK_KEY,
+  spellingItems,
   type ContextMenu,
   type FileSaveState,
   type MenuEntry,
@@ -110,20 +108,16 @@ const NOTES = "notes";
  * answers it with the safe save. Notes asks `NOTES_KEYS.matches` as it
  * answers a press.
  */
-const NOTES_KEYS = declareHotkeys({ id: NOTES, name: "Notes" }, [
-  { id: "spellcheck", label: "Spellcheck", chord: { key: ";", mod: true } },
-  { id: "context-menu", label: "Right-Click Menu", chord: { key: "Enter", mod: true, alt: true } },
-]);
-
-/** The standard keys the editing view answers for itself, for the hints beside the right-click menu's items. */
-const KEYS = {
-  cut: { key: "x", mod: true },
-  copy: { key: "c", mod: true },
-  paste: { key: "v", mod: true },
-  selectAll: { key: "a", mod: true },
-  undo: { key: "z", mod: true },
-  redo: { key: "y", mod: true },
-} as const satisfies Record<string, Chord>;
+const NOTES_KEYS = declareHotkeys(
+  { id: NOTES, name: "Notes" },
+  [
+    // The Spellcheck switch's key is the toolbox's, Ctrl+;, as the Editor's is.
+    SPELLCHECK_KEY,
+    { id: "context-menu", label: "Right-Click Menu", chord: { key: "Enter", mod: true, alt: true } },
+  ],
+  // A writing area: the text-editing keys (Cut, Copy, Paste, Select All) are listed under Notes, locked.
+  { textEditing: true },
+);
 
 /** The Notes manifest. Everything it needs of the application arrives in its toolbox. */
 export const notesWorkspace: WorkspaceManifest = {
@@ -286,53 +280,44 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     const groups: MenuItem[][] = [];
     const writing = active?.session;
     const wrong = writing?.spelling.at(at);
+    // The spelling group, the clipboard's items and the Spellcheck switch are the toolbox's, the same as the Editor's.
     if (writing !== undefined && wrong !== undefined) {
-      const suggestions = await writing.spelling.suggestions(wrong.word).then(
-        (found) => found.slice(0, 5),
-        () => [] as string[],
-      );
-      groups.push([
-        ...(suggestions.length === 0
-          ? [{ label: "No Suggestions", unavailable: true, act: () => {} }]
-          : suggestions.map((text) => ({
-              label: text,
-              act: () => {
-                writing.spelling.replace(wrong, text);
-                if (active?.session === writing) view?.updateState(writing.state);
-                view?.focus();
-              },
-            }))),
-        {
-          label: "Add to Dictionary",
-          icon: BookPlus,
-          act: () =>
+      groups.push(
+        await spellingItems({
+          suggestions: () => writing.spelling.suggestions(wrong.word),
+          replace: (text) => {
+            writing.spelling.replace(wrong, text);
+            if (active?.session === writing) view?.updateState(writing.state);
+            view?.focus();
+          },
+          addToDictionary: () =>
             void writing.spelling.addToDictionary(wrong.word).then(
               () => view?.focus(),
               (error: unknown) => toolbox.report(`Write-ist could not add that word to your dictionary. ${message(error)}`),
             ),
-        },
-      ]);
+        }),
+      );
     }
-    const selected = view !== undefined && !view.state.selection.empty;
+    groups.push(
+      clipboardItems({
+        cut: () => viaWebview("cut"),
+        copy: () => viaWebview("copy"),
+        paste,
+        selectAll,
+        selected: view !== undefined && !view.state.selection.empty,
+      }),
+    );
     groups.push([
-      { label: "Cut", icon: Scissors, hint: chordHint(KEYS.cut), ...(selected ? {} : { unavailable: true }), act: () => viaWebview("cut") },
-      { label: "Copy", icon: Copy, hint: chordHint(KEYS.copy), ...(selected ? {} : { unavailable: true }), act: () => viaWebview("copy") },
-      { label: "Paste", icon: ClipboardPaste, hint: chordHint(KEYS.paste), act: paste },
-      { label: "Select All", hint: chordHint(KEYS.selectAll), act: selectAll },
-    ]);
-    groups.push([
-      { label: "Undo", icon: Undo2, hint: chordHint(KEYS.undo), act: () => undoOrRedo("undo") },
-      { label: "Redo", icon: Redo2, hint: chordHint(KEYS.redo), act: () => undoOrRedo("redo") },
+      { label: "Undo", icon: Undo2, hint: chordHint({ key: "z", mod: true }), act: () => undoOrRedo("undo") },
+      { label: "Redo", icon: Redo2, hint: chordHint({ key: "y", mod: true }), act: () => undoOrRedo("redo") },
     ]);
     if (writing?.spelling.available() === true) {
       groups.push([
-        {
-          label: "Spellcheck",
-          icon: SpellCheck,
-          hint: () => NOTES_KEYS.hint("spellcheck"),
+        spellcheckItem({
+          hint: () => NOTES_KEYS.hint(SPELLCHECK_KEY.id),
           checked: () => active?.session.spelling.isOn() === true,
           act: toggleSpelling,
-        },
+        }),
       ]);
     }
     return groups.flatMap((items, index) => (index === 0 ? items : [{ divider: true as const }, ...items]));

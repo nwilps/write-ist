@@ -141,6 +141,11 @@ describe("Notes' and Plan's keys, declared the same way (ADR-0045, amended 2026-
     expect(rowsOf("notes")).toEqual([
       { id: "notes-spellcheck", label: "Spellcheck (Notes)", defaults: [{ key: ";", mod: true }], fixed: false, scope: "notes" },
       { id: "notes-context-menu", label: "Right-Click Menu (Notes)", defaults: [{ key: "Enter", mod: true, alt: true }], fixed: false, scope: "notes" },
+      // Notes has a writing area: the text-editing keys are listed under it, locked (the toolbox survey, 1d).
+      { id: "notes-typing-cut", label: "Cut (Notes)", defaults: [{ key: "x", mod: true }], fixed: true, scope: "notes" },
+      { id: "notes-typing-copy", label: "Copy (Notes)", defaults: [{ key: "c", mod: true }], fixed: true, scope: "notes" },
+      { id: "notes-typing-paste", label: "Paste (Notes)", defaults: [{ key: "v", mod: true }], fixed: true, scope: "notes" },
+      { id: "notes-typing-select-all", label: "Select All (Notes)", defaults: [{ key: "a", mod: true }], fixed: true, scope: "notes" },
     ]);
     expect(rowsOf("plan").map((row) => [row.id, row.fixed])).toEqual([
       ["plan-undo", false],

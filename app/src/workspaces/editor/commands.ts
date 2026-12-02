@@ -53,8 +53,6 @@
  * window at all.
  */
 import {
-  ClipboardPaste,
-  Copy,
   Eye,
   FileOutput,
   FileText,
@@ -68,7 +66,6 @@ import {
   Pencil,
   Redo2,
   Save,
-  Scissors,
   Search,
   Settings,
   SpellCheck,
@@ -87,6 +84,8 @@ import {
   isApplicationKey,
   NEXT_WORKSPACE,
   PREVIOUS_WORKSPACE,
+  SPELLCHECK_KEY,
+  TEXT_EDITING_KEYS,
   workspaceRows,
   type Chord,
   type KeyPress,
@@ -345,11 +344,12 @@ const ownCommands = (surface: HostedSurface): readonly Command[] => [
   ...(surface.hooks.titlePage === undefined
     ? []
     : [{ id: "view-title-page", label: "View Title Page", icon: Eye, menu: { name: "View", group: "title-page" }, run: (host) => host.viewTitlePage() } satisfies Command]),
+  // The switch's name, icon and key are the toolbox's, as Notes' are (the toolbox survey, 1c).
   {
     id: "toggle-spellcheck",
-    label: "Spellcheck",
+    label: SPELLCHECK_KEY.label,
     icon: SpellCheck,
-    chord: { key: ";", mod: true },
+    chord: SPELLCHECK_KEY.chord,
     menu: { name: "View", group: "spelling" },
     checked: (host) => host.spellcheckOn(),
     run: (host) => host.toggleSpellcheck(),
@@ -391,10 +391,11 @@ const ownCommands = (surface: HostedSurface): readonly Command[] => [
   // (`clipboard.ts`), typing keys of the fixed set (`TYPING_KEYS`): the table
   // knows them to draw the hint, and the items reach that same code through
   // the host (ADR-0034).
-  { id: "cut", label: "Cut", icon: Scissors, chord: { key: "x", mod: true }, keys: "elsewhere", context: { group: "clipboard" }, available: (host) => writable(host) && hasSelection(host), run: (host) => host.cut() },
-  { id: "copy", label: "Copy", icon: Copy, chord: { key: "c", mod: true }, keys: "elsewhere", context: { group: "clipboard" }, available: hasSelection, run: (host) => host.copy() },
-  { id: "paste", label: "Paste", icon: ClipboardPaste, chord: { key: "v", mod: true }, keys: "elsewhere", context: { group: "clipboard" }, available: writable, run: (host) => host.paste() },
-  { id: "select-all", label: "Select All", chord: { key: "a", mod: true }, keys: "elsewhere", context: { group: "clipboard" }, run: (host) => host.selectAll() },
+  // Their names, icons and keys are the toolbox's text-editing keys, as Notes' are (1d).
+  { ...textKey("cut"), keys: "elsewhere", context: { group: "clipboard" }, available: (host) => writable(host) && hasSelection(host), run: (host) => host.cut() },
+  { ...textKey("copy"), keys: "elsewhere", context: { group: "clipboard" }, available: hasSelection, run: (host) => host.copy() },
+  { ...textKey("paste"), keys: "elsewhere", context: { group: "clipboard" }, available: writable, run: (host) => host.paste() },
+  { ...textKey("select-all"), keys: "elsewhere", context: { group: "clipboard" }, run: (host) => host.selectAll() },
 
   // A comment over the selection, or the caret's line (ADR-0018). Ctrl+M,
   // heard wherever focus is, and not while a dialog is open (`editor.ts`).
@@ -416,6 +417,12 @@ const ownCommands = (surface: HostedSurface): readonly Command[] => [
   },
 
 ];
+
+/** One of the toolbox's text-editing keys, as a row of this table: its id, name, icon and key. */
+function textKey(id: (typeof TEXT_EDITING_KEYS)[number]["id"]): Pick<Command, "id" | "label" | "icon" | "chord"> {
+  const key = TEXT_EDITING_KEYS.find((each) => each.id === id)!;
+  return { id: key.id, label: key.label, ...("icon" in key ? { icon: key.icon } : {}), chord: key.chord };
+}
 
 /** The names' items' icons, a kind each, in the order the surface declares them: people, then places. */
 const NAME_ICONS: readonly IconNode[] = [Users, MapPin];
@@ -564,10 +571,8 @@ export const TYPING_KEYS: readonly { readonly id: string; readonly label: string
   { id: "typing-bold", label: "Bold", chords: [{ key: "b", mod: true }] },
   { id: "typing-italic", label: "Italic", chords: [{ key: "i", mod: true }] },
   { id: "typing-underline", label: "Underline", chords: [{ key: "u", mod: true }] },
-  { id: "typing-cut", label: "Cut", chords: [{ key: "x", mod: true }] },
-  { id: "typing-copy", label: "Copy", chords: [{ key: "c", mod: true }] },
-  { id: "typing-paste", label: "Paste", chords: [{ key: "v", mod: true }] },
-  { id: "typing-select-all", label: "Select All", chords: [{ key: "a", mod: true }] },
+  // The toolbox's text-editing keys, under the ids they were always listed by.
+  ...TEXT_EDITING_KEYS.map((key) => ({ id: `typing-${key.id}`, label: key.label, chords: [key.chord] })),
   { id: "typing-menu-key", label: "Right-Click Menu (Menu key, Shift + F10)", chords: [{ key: "ContextMenu" }, { key: "F10" }] },
   { id: "typing-file-menu", label: "File menu", chords: [{ key: "f", alt: true }] },
   { id: "typing-edit-menu", label: "Edit menu", chords: [{ key: "e", alt: true }] },
