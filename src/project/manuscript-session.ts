@@ -65,8 +65,29 @@ import {
   type ListsByHand,
 } from "./names-file.ts";
 import { openProject, type OpenedProject } from "./open.ts";
+import type { formattingOf } from "./details.ts";
+import type { NamedThings } from "../names/named-things.ts";
+import type { PaperLayout, Surface, SurfaceSpellcheck } from "../surface.ts";
 import { autosaved } from "./safe-save.ts";
 import { editingSession } from "./save.ts";
+
+/**
+ * What a surface the session hosts passes between its parts (`SurfaceTypes`):
+ * a manuscript the project layer reads and writes (`openProject`, the save
+ * routine, the ledger), and formatting and lists by hand as `details.md` and
+ * the names file keep them.
+ */
+export interface HostedTypes {
+  readonly manuscript: OpenedProject["document"];
+  readonly formatting: ReturnType<typeof formattingOf>;
+  readonly layout: PaperLayout;
+  readonly names: NamedThings<string>;
+  readonly byHand: ListsByHand;
+  readonly spellcheck: SurfaceSpellcheck;
+}
+
+/** A surface the Editor and its session host (ADR-0046). */
+export type HostedSurface = Surface<HostedTypes>;
 
 /** Where the work stands against the disk, for the save pill. */
 export type SavedState = "saved" | "unsaved" | "saving";

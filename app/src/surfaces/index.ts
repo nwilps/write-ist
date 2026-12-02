@@ -1,0 +1,31 @@
+/**
+ * **The surfaces the Editor hosts** (ADR-0046): a short list, kept beside the
+ * workspace registry and never in the shell, which still must not know one
+ * (ADR-0005, `test/app/shell-knows-nothing.test.ts`).
+ *
+ * A surface is not a workspace. There is one Editor, and it hosts whichever
+ * surface the project's format names, through the surface contract
+ * (`src/surface.ts`). Surfaces are expensive and few (ADR-0005): adding one
+ * is a folder of its own here, filling in the contract, and one line below.
+ * Every format a project can have today is the screenplay's, so the Editor
+ * always picks it.
+ */
+import type { HostedSurface } from "../../../src/project/manuscript-session.ts";
+import { screenplay } from "./screenplay/screenplay.ts";
+
+export type { HostedSurface } from "../../../src/project/manuscript-session.ts";
+
+/** The surfaces, the first the one a format no surface names falls back to. */
+export const SURFACES: readonly HostedSurface[] = [screenplay];
+
+/** The surface a project's format runs on (`project.md`'s `Format`). */
+export function surfaceFor(format: string): HostedSurface {
+  return SURFACES.find((surface) => surface.formats.includes(format)) ?? SURFACES[0]!;
+}
+
+/**
+ * The surface a piece of the Editor is drawn for when it is not told which:
+ * the first. With one surface that is every project's; a piece the Editor
+ * mounts is always told.
+ */
+export const FIRST_SURFACE: HostedSurface = SURFACES[0]!;

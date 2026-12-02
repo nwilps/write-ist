@@ -82,12 +82,16 @@ const HELD = [
   join(root, "test", "support", "sketch-workspace.ts"),
 ];
 const TOOLBOX = join(APP, "toolbox", "index.ts");
+/** The short list of surfaces the Editor hosts (ADR-0046, PR 3): the Editor's folder may read it, and nothing else may. */
+const SURFACE_LIST = join(APP, "surfaces", "index.ts");
+const EDITOR_FOLDER = join(APP, "workspaces", "editor");
 
 /** What a file imports of the application past the toolbox's public module, its own folder aside. */
 const reachesPast = (file: string, code?: string): string[] => {
   const own = dirname(file);
+  const hosts = own === EDITOR_FOLDER;
   return importsOf(file, code)
-    .filter((target) => target.startsWith(APP) && target !== TOOLBOX && !target.startsWith(own))
+    .filter((target) => target.startsWith(APP) && target !== TOOLBOX && !(hosts && target === SURFACE_LIST) && !target.startsWith(own))
     .map((target) => relative(root, target));
 };
 /** The earlier calls, retired in version 2 (ADR-0045, amended 2026-12-01), which reached the whole disk or every workspace. */
@@ -117,6 +121,10 @@ describe("the toolbox is the only door (ADR-0045)", () => {
       'import { tauriSpellEngine } from "../../spell-tauri.ts";\nimport { dropMenu } from "../../menus/drop-menu.ts";\nimport { element } from "../../toolbox/index.ts";\nexport const x = (toolbox: { filesystem: unknown }) => [toolbox.filesystem, tauriSpellEngine, dropMenu, element];\n';
     expect(reachesPast(planted, code)).toEqual(["app/src/spell-tauri.ts", "app/src/menus/drop-menu.ts"]);
     expect(code).toMatch(EARLIER);
+    // The list of surfaces is the Editor's to read (ADR-0046, PR 3), and no other workspace's.
+    const list = 'import { surfaceFor } from "../../surfaces/index.ts";\nexport const x = surfaceFor;\n';
+    expect(reachesPast(join(APP, "workspaces", "editor", "planted.ts"), list)).toEqual([]);
+    expect(reachesPast(join(APP, "workspaces", "notes", "planted.ts"), list)).toEqual(["app/src/surfaces/index.ts"]);
   });
 
   it("is what the Editor, Notes, Plan, the template and Sketch import of the application, and nothing else", () => {

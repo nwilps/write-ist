@@ -117,6 +117,7 @@ import {
   type WorkspaceManifest,
   type WorkspacePlace,
 } from "../../toolbox/index.ts";
+import { surfaceFor } from "../../surfaces/index.ts";
 /** How often the Goal pill looks at the clock, to notice the day has turned over. */
 const GOAL_REFRESH_MS = 60_000;
 
@@ -138,6 +139,9 @@ export const editorWorkspace: WorkspaceManifest = {
 };
 
 function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
+  // The surface this project runs on, from its format (ADR-0046): the Editor
+  // reads its format's details from it, and from nowhere else.
+  const surface = surfaceFor(toolbox.project.marker.format);
   // Everything the Editor uses is a grouped call on its toolbox (ADR-0045, ADR-0046).
   // The disk, scoped to the files the manifest declares: the manuscript
   // session, the drafts and the goals are handed this, so the save routine

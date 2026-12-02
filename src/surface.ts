@@ -254,9 +254,9 @@ export interface Surface<Types extends SurfaceTypes = SurfaceTypes> {
 
   // --- Reading and writing --------------------------------------------------
   /** Bytes to a manuscript, as a file is read (the round trip, ADR-0019). */
-  readonly read: (bytes: Uint8Array) => Types["manuscript"];
+  read(bytes: Uint8Array): Types["manuscript"];
   /** A manuscript to bytes, as the save routine writes it: the file's every byte. */
-  readonly write: (manuscript: Types["manuscript"]) => Uint8Array;
+  write(manuscript: Types["manuscript"]): Uint8Array;
 
   // --- Elements and keys ----------------------------------------------------
   readonly editing: {
