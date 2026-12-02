@@ -7,8 +7,8 @@
  * Editor called before the contract was written, so nothing a writer sees
  * changes.
  */
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { SURFACE_VERSION } from "../../src/surface.ts";
@@ -165,5 +165,53 @@ describe("screenplay fills every part", () => {
     expect(screenplay.jumpTo.startsRange("action")).toBe(false);
     expect(screenplay.comments.syntax).toBe(SCREENPLAY_COMMENTS);
     expect(screenplay.exports.formats).toBe(EXPORT_FORMATS);
+  });
+});
+
+/**
+ * **The new door shuts** (ADR-0046, PR 3, step 6): the Editor's folder and
+ * the manuscript session import nothing of `src/screenplay` — not a function,
+ * not a type. They reach the screenplay only through the surface they are
+ * handed. Comments are taken out first: a rule may be quoted while explained.
+ */
+describe("the Editor and the manuscript session reach no surface's code", () => {
+  const SCREENPLAY = join(root, "src", "screenplay");
+  const codeOf = (path: string, code: string = readFileSync(path, "utf8")): string =>
+    code.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  /** What a file imports of `src/screenplay`, as paths from the repository's root. */
+  const reachesScreenplay = (path: string, code?: string): string[] =>
+    [...codeOf(path, code).matchAll(/(?:from|import)\s*\(?\s*"(\.[^"]+)"/g)]
+      .map((match) => resolve(dirname(path), match[1]!))
+      .filter((target) => target === SCREENPLAY || target.startsWith(`${SCREENPLAY}/`))
+      .map((target) => relative(root, target));
+  const filesIn = (directory: string): string[] =>
+    readdirSync(directory).flatMap((name) => {
+      const path = join(directory, name);
+      return statSync(path).isDirectory() ? filesIn(path) : /\.ts$/.test(name) ? [path] : [];
+    });
+  const HELD = [...filesIn(join(root, "app", "src", "workspaces", "editor")), join(root, "src", "project", "manuscript-session.ts")];
+
+  it("objects to a file that imports the screenplay, a type included — the check can fail", () => {
+    const planted = join(root, "app", "src", "workspaces", "editor", "planted.ts");
+    const code =
+      '// import { parse } from "../../../../src/screenplay/parse.ts";\n' +
+      'import type { ElementType } from "../../../../src/screenplay/document.ts";\n' +
+      'import { layout } from "../../../../src/screenplay/layout.ts";\n' +
+      'const later = () => import("../../../../src/screenplay/names.ts");\n' +
+      'import type { Surface } from "../../../../src/surface.ts";\n';
+    expect(reachesScreenplay(planted, code)).toEqual(["src/screenplay/document.ts", "src/screenplay/layout.ts", "src/screenplay/names.ts"]);
+    const session = join(root, "src", "project", "planted.ts");
+    expect(reachesScreenplay(session, 'import { wordsIn } from "../screenplay/counts.ts";\n')).toEqual(["src/screenplay/counts.ts"]);
+  });
+
+  it("holds the whole of the Editor's folder, and the session", () => {
+    expect(HELD.length).toBeGreaterThan(20);
+    for (const file of HELD) expect(reachesScreenplay(file), relative(root, file)).toEqual([]);
+  });
+
+  it("leaves the surface's window code outside the Editor's folder", () => {
+    for (const name of ["title-page-dialog.ts", "title-page-preview.ts"]) {
+      expect(HELD.some((file) => file.endsWith(name)), name).toBe(false);
+    }
   });
 });
