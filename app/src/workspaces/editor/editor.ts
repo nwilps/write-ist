@@ -776,7 +776,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
         readOnly: locked,
         namesFile,
         // While a key is held the paper is laid out once a frame, not once a
-        // press (`held-keys`, 2026-12-02); then drawn again.
+        // press (`keys`, 2026-12-02); then drawn again.
         settleLater: {
           now: () => keys.repeating,
           soon: (settle) =>
@@ -896,8 +896,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     if (opensScrolled !== undefined && scroller !== undefined) {
       stopGlide(scroller);
       scroller.scrollTop = opensScrolled * scale;
-    }
-    else if (resumed !== undefined) centreCaretLine(editing, { smooth: false });
+    } else if (resumed !== undefined) centreCaretLine(editing, { smooth: false });
     else scrollCaretIntoView(editing);
     // Where it opened, caret and scroll, so a draft only looked at is given no place of its own.
     toolbox.memory.openedAt(placeOnPaper(), file);
@@ -1054,7 +1053,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
   };
 }
 
-/** Run `act` before the next frame is drawn: at once in a window with no frames (a test's). */
+/** Run `act` before the next frame is drawn; soon, in a window that draws none (a test's). */
 function nextFrame(act: () => void): void {
   if (typeof window.requestAnimationFrame === "function") window.requestAnimationFrame(act);
   else setTimeout(act, 0);
