@@ -11,7 +11,7 @@
  * which runs the two commands it names.
  */
 import type { MenuEntry } from "../../toolbox/index.ts";
-import { COMMANDS, commandById, hintOf, isRebindable, runCommand, type CommandHost, type MenuName } from "./commands.ts";
+import { commandById, commandsOf, hintOf, isRebindable, runCommand, type CommandHost, type MenuName } from "./commands.ts";
 
 export type { EditorActions } from "./commands.ts";
 
@@ -23,7 +23,7 @@ export function editorMenus(host: CommandHost): Readonly<Record<string, readonly
   for (const name of MENU_NAMES) {
     const entries: MenuEntry[] = [];
     let group: string | undefined;
-    for (const command of COMMANDS) {
+    for (const command of commandsOf(host)) {
       if (command.menu?.name !== name) continue;
       // A rule falls between two groups, never at an edge.
       if (group !== undefined && group !== command.menu.group) entries.push({ divider: true });
@@ -31,7 +31,7 @@ export function editorMenus(host: CommandHost): Readonly<Record<string, readonly
       const { checked, steps } = command;
       if (steps !== undefined) {
         const step = (id: string): { label: string; act: () => void } => {
-          const stepping = commandById(id)!;
+          const stepping = commandById(id, commandsOf(host))!;
           return { label: stepping.label, act: () => runCommand(stepping, host) };
         };
         entries.push({

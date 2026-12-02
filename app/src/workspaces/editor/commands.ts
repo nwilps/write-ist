@@ -31,11 +31,21 @@
  * **The context menu.** ADR-0034 has Write-ist drawing its own right-click
  * menus, and says a menu item "must reach the same code as the keyboard
  * shortcut, not a second path". A command that acts at a place in the
- * manuscript (the dual-dialogue three) takes that place — `run(host, at)` — and
+ * manuscript (the surface's dual-dialogue three) takes that place — `run(host, at)` — and
  * says whether it would do anything there — `isAvailable(command, host, at)` —
  * so a menu can grey it out. A command is offered on the paper's right-click
  * menu by giving it a `context` (`context-menu-items.ts` reads them): adding
  * an item to that menu is one line in this table.
+ *
+ * **The surface's commands** (ADR-0046): Ctrl+1…7, dual dialogue and Remove
+ * Page Break are the surface's own (`Surface.commands`), and the Editor runs
+ * them as rows of this table — their keys answered, their items offered, the
+ * same as its own. Their keys are the surface's, declared at the surface's
+ * level of the registry (`hotkeysOf`, amended 2026-12-01) and listed in
+ * Settings ▸ Hotkeys under its name, so they are never rows of the Editor's
+ * own key table. The table is made for the surface the Editor hosts
+ * (`tableFor`); `COMMANDS` is it for the first surface, as Settings and the
+ * Hotkeys lists read it from Home.
  *
  * The table is data and one lookup; the work stays where it was. The commands
  * that need the window (dialogs, saving, leaving) are reached through the
@@ -69,18 +79,7 @@ import {
   type IconNode,
 } from "lucide";
 import type { EditorView } from "prosemirror-view";
-import {
-  canMakeDualDialogue,
-  canMakeNormalDialogue,
-  canSwapSpeakers,
-  makeDualDialogue,
-  makeNormalDialogue,
-  swapSpeakers,
-} from "../../../../src/screenplay/dual-dialogue.ts";
-import { NUMBERED_TYPES, removePageBreak, setElementType } from "../../../../src/screenplay/element-keys.ts";
-import { canRemovePageBreak } from "../../../../src/screenplay/page-break-editing.ts";
-import { commentRange } from "../../../../src/screenplay/comment-editing.ts";
-import type { NameKind } from "../../../../src/screenplay/names.ts";
+import type { SurfaceCommand } from "../../../../src/surface.ts";
 import {
   chordHint,
   chordMatches,
@@ -91,9 +90,11 @@ import {
   workspaceRows,
   type Chord,
   type KeyPress,
+  type DeclaredHotkeys,
   type ListedHotkey,
   type WorkspaceKeyTable,
 } from "../../toolbox/index.ts";
+import { FIRST_SURFACE, hotkeysOf, SURFACES, type HostedSurface } from "../../surfaces/index.ts";
 import { ZOOM_LEVELS } from "./paper-zoom.ts";
 import { jumpToScene, type SceneHeading } from "./scene-jump.ts";
 
@@ -122,8 +123,8 @@ export interface EditorActions {
   readonly viewTitlePage: () => void;
   /** Open the Goals dialog (ADR-0040): the same one the word count and the Goal pill open. */
   readonly editGoals: () => void;
-  /** Edit ▸ Character List or Location List: the names autocomplete offers, to add to or remove from. */
-  readonly editNameList: (kind: NameKind) => void;
+  /** Edit ▸ Character List or Location List — a list of one of the surface's kinds: the names autocomplete offers, to add to or remove from. */
+  readonly editNameList: (kind: string) => void;
   readonly toggleSpellcheck: () => void;
   /** Whether the spelling pass is on, for the tick beside the item. */
   readonly spellcheckOn: () => boolean;
@@ -174,6 +175,8 @@ export interface CommandHost extends EditorActions {
   readonly view: () => EditorView | undefined;
   /** The *Jump to* list, as the toolbox holds it; without it, the scenes are read off the paper. */
   readonly jumpTo?: () => readonly SceneHeading[];
+  /** The surface the Editor hosts (ADR-0046). Without one, the first. */
+  readonly surface?: HostedSurface;
 }
 
 /**
@@ -235,6 +238,12 @@ export interface Command {
    * offered in action text; inside a drawn group, an unavailable item is greyed.
    */
   readonly context?: { readonly group: string; readonly contextual?: true };
+  /**
+   * Its keys are a surface's (ADR-0046, amended 2026-12-01): declared at the
+   * surface's level of the registry, and the writer's keys for it read from
+   * there. Never set on one of the Editor's own.
+   */
+  readonly surfaceKeys?: DeclaredHotkeys;
   /** For an item that is on or off. */
   readonly checked?: (host: CommandHost) => boolean;
   /**
@@ -252,17 +261,6 @@ const hasSelection = (host: CommandHost): boolean => host.view()?.state.selectio
 /** Whether the paper may be changed: not while a locked draft is being read. */
 const writable = (host: CommandHost): boolean => host.readOnly?.() !== true;
 
-/** The labels of the element types, which the table's rows and the panel both draw. */
-const ELEMENT_LABELS: Readonly<Record<string, string>> = {
-  "scene-heading": "Scene Heading",
-  action: "Action",
-  character: "Character",
-  dialogue: "Dialogue",
-  parenthetical: "Parenthetical",
-  transition: "Transition",
-  centered: "Centered Text",
-};
-
 /** Previous or Next Scene, once the manuscript has been read. */
 function toScene(host: CommandHost, direction: -1 | 1): void {
   const view = host.view();
@@ -272,32 +270,41 @@ function toScene(host: CommandHost, direction: -1 | 1): void {
 /** The caret, where a command that acts at a place is not told where. */
 const caretOf = (view: EditorView): number => view.state.selection.head;
 
-/** A command that acts at a place: nothing happens until the manuscript is read. */
-function atPlace(
-  id: string,
-  label: string,
-  context: Command["context"],
-  can: (state: EditorView["state"], at: number) => boolean,
-  make: (at: number) => (state: EditorView["state"], dispatch: EditorView["dispatch"]) => boolean,
-): Command {
+/** The surface the host is the Editor of: the first, when it says none. */
+const surfaceOf = (host: CommandHost): HostedSurface => host.surface ?? FIRST_SURFACE;
+
+/**
+ * **One of the surface's commands, as the Editor runs it**: its key answered
+ * while the paper has the keys, read from the surface's own key table; on the
+ * right-click menu where it says; greyed where it would do nothing, and never
+ * offered over a locked draft. Nothing happens until the manuscript is read.
+ */
+function fromSurface(command: SurfaceCommand, keys: DeclaredHotkeys): Command {
+  const { available } = command;
   return {
-    id,
-    label,
-    context,
-    available: (host, at) => {
-      const view = host.view();
-      return view !== undefined && writable(host) && can(view.state, at);
-    },
+    id: command.id,
+    label: command.label,
+    ...(command.chord === undefined ? {} : { chord: command.chord, surfaceKeys: keys }),
+    ...(command.context === undefined ? {} : { context: command.context }),
+    ...(available === undefined
+      ? {}
+      : {
+          available: (host: CommandHost, at: number) => {
+            const view = host.view();
+            return view !== undefined && writable(host) && available(view.state, at);
+          },
+        }),
     run: (host, at) => {
       const view = host.view();
       if (view === undefined) return;
-      make(at)(view.state, view.dispatch);
+      command.run(at)(view.state, view.dispatch);
       view.focus();
     },
   };
 }
 
-export const COMMANDS: readonly Command[] = [
+/** The Editor's own commands, for a surface: its kinds of named thing, and its title page if it has one. */
+const ownCommands = (surface: HostedSurface): readonly Command[] => [
   // File
   { id: "save", label: "Save Project", icon: Save, chord: { key: "s", mod: true }, menu: { name: "File", group: "save" }, run: (host) => host.save() },
   { id: "export-as", label: "Export As…", icon: FileOutput, menu: { name: "File", group: "save" }, run: (host) => host.exportAs() },
@@ -317,13 +324,27 @@ export const COMMANDS: readonly Command[] = [
   // the same commands. Ctrl+Shift+Z, Undo's key with Shift, redoes (`editor.ts`).
   { id: "undo", label: "Undo", icon: Undo2, chord: { key: "z", mod: true }, menu: { name: "Edit", group: "undo" }, run: (host) => host.undo() },
   { id: "redo", label: "Redo", icon: Redo2, chord: { key: "y", mod: true }, menu: { name: "Edit", group: "undo" }, run: (host) => host.redo() },
-  { id: "edit-title-page", label: "Edit Title Page…", icon: FileText, menu: { name: "Edit", group: "title-page" }, run: (host) => host.editTitlePage() },
+  // The title page is the surface's (an extra hook, ADR-0046); its two items are offered where it has one.
+  ...(surface.hooks.titlePage === undefined
+    ? []
+    : [{ id: "edit-title-page", label: "Edit Title Page…", icon: FileText, menu: { name: "Edit", group: "title-page" }, run: (host) => host.editTitlePage() } satisfies Command]),
   { id: "edit-goals", label: "Edit Goals…", icon: Target, menu: { name: "Edit", group: "goals" }, run: (host) => host.editGoals() },
-  { id: "character-list", label: "Character List", icon: Users, menu: { name: "Edit", group: "names" }, run: (host) => host.editNameList("character") },
-  { id: "location-list", label: "Location List", icon: MapPin, menu: { name: "Edit", group: "names" }, run: (host) => host.editNameList("location") },
+  // A list for each kind of named thing the surface tracks (ADR-0046): its
+  // title is the surface's — Character List, Location List.
+  ...surface.names.kinds.map(
+    (kind, at): Command => ({
+      id: `${kind.id}-list`,
+      label: kind.title,
+      icon: NAME_ICONS[at] ?? Users,
+      menu: { name: "Edit", group: "names" },
+      run: (host) => host.editNameList(kind.id),
+    }),
+  ),
 
   // View
-  { id: "view-title-page", label: "View Title Page", icon: Eye, menu: { name: "View", group: "title-page" }, run: (host) => host.viewTitlePage() },
+  ...(surface.hooks.titlePage === undefined
+    ? []
+    : [{ id: "view-title-page", label: "View Title Page", icon: Eye, menu: { name: "View", group: "title-page" }, run: (host) => host.viewTitlePage() } satisfies Command]),
   {
     id: "toggle-spellcheck",
     label: "Spellcheck",
@@ -359,23 +380,6 @@ export const COMMANDS: readonly Command[] = [
   { id: "previous-scene", label: "Previous Scene", chord: { key: "<", alsoKeys: [","], mod: true }, run: (host) => toScene(host, -1) },
   { id: "next-scene", label: "Next Scene", chord: { key: ">", alsoKeys: ["."], mod: true }, run: (host) => toScene(host, 1) },
 
-  // Ctrl+1…7. The Editor answers them, before the screenplay surface's own
-  // keymap (built from the same `NUMBERED_TYPES`) would, so the writer's keys
-  // for them are the ones that work.
-  ...NUMBERED_TYPES.map(
-    (type, at): Command => ({
-      id: `element-${type}`,
-      label: ELEMENT_LABELS[type]!,
-      chord: { key: String(at + 1), mod: true },
-      run: (host) => {
-        const view = host.view();
-        if (view === undefined) return;
-        setElementType(type)(view.state, view.dispatch);
-        view.focus();
-      },
-    }),
-  ),
-
   // The right-click menu, at the caret, from the keyboard (Noah). The Menu key
   // and Shift+F10 open it too, as a native menu opens (ADR-0034); those two are
   // typing keys of the fixed set (`TYPING_KEYS`) and the Editor answers them
@@ -406,19 +410,45 @@ export const COMMANDS: readonly Command[] = [
     context: { group: "comment" },
     available: (host, at) => {
       const view = host.view();
-      return view !== undefined && writable(host) && commentRange(view.state, at) !== undefined;
+      return view !== undefined && writable(host) && surfaceOf(host).comments.range(view.state, at) !== undefined;
     },
     run: (host) => host.addComment(),
   },
 
-  // Dual dialogue (ADR-0037), offered on the paper's right-click menu (ADR-0034).
-  atPlace("make-dual-dialogue", "Make Dual Dialogue", { group: "dual-dialogue", contextual: true }, canMakeDualDialogue, makeDualDialogue),
-  atPlace("make-normal-dialogue", "Make Normal Dialogue", { group: "dual-dialogue", contextual: true }, canMakeNormalDialogue, makeNormalDialogue),
-  atPlace("swap-speakers", "Swap Speakers", { group: "dual-dialogue", contextual: true }, canSwapSpeakers, swapSpeakers),
-
-  // A forced page break, offered where the caret or the click is on its `===`.
-  atPlace("remove-page-break", "Remove Page Break", { group: "page-break", contextual: true }, canRemovePageBreak, removePageBreak),
 ];
+
+/** The names' items' icons, a kind each, in the order the surface declares them: people, then places. */
+const NAME_ICONS: readonly IconNode[] = [Users, MapPin];
+
+const tables = new WeakMap<HostedSurface, readonly Command[]>();
+
+/**
+ * **The command table, for the surface the Editor hosts**: the Editor's own,
+ * with the surface's commands added. Those with a key sit among the writing
+ * keys, before the right-click menu's, as Ctrl+1…7 always have; those offered
+ * only on the right-click menu come after the Editor's own items there. The
+ * same table every time it is asked for one surface.
+ */
+export function tableFor(surface: HostedSurface): readonly Command[] {
+  let table = tables.get(surface);
+  if (table === undefined) {
+    const own = ownCommands(surface);
+    const keys = hotkeysOf(surface);
+    const added = surface.commands.map((command) => fromSurface(command, keys));
+    const keyed = added.filter((command) => command.chord !== undefined);
+    const offered = added.filter((command) => command.chord === undefined);
+    const at = own.findIndex((command) => command.id === "context-menu");
+    table = [...own.slice(0, at), ...keyed, ...own.slice(at), ...offered];
+    tables.set(surface, table);
+  }
+  return table;
+}
+
+/** The table for the first surface: what Settings and the Hotkeys lists read from Home. */
+export const COMMANDS: readonly Command[] = tableFor(FIRST_SURFACE);
+
+/** The table a host runs: its surface's. */
+export const commandsOf = (host: CommandHost): readonly Command[] => tableFor(surfaceOf(host));
 
 /**
  * The table as the Hotkeys lists read it: with a row for each workspace tab's
@@ -426,16 +456,16 @@ export const COMMANDS: readonly Command[] = [
  * (`hotkeys.ts`, ADR-0045) — just before Previous Workspace. Listed only: the
  * shell answers those keys, and there is nothing for the Editor to run.
  */
-export function withWorkspaceTabs(): readonly Command[] {
+export function withWorkspaceTabs(table: readonly Command[] = COMMANDS): readonly Command[] {
   const tabs = workspaceRows().map(
     (row): Command => ({ id: row.id, label: row.label, chord: row.chord, keys: "elsewhere", listedUnder: "View", run: () => {} }),
   );
-  const at = COMMANDS.findIndex((command) => command.id === "previous-workspace");
-  return [...COMMANDS.slice(0, at), ...tabs, ...COMMANDS.slice(at)];
+  const at = table.findIndex((command) => command.id === "previous-workspace");
+  return [...table.slice(0, at), ...tabs, ...table.slice(at)];
 }
 
-export function commandById(id: string): Command | undefined {
-  return COMMANDS.find((command) => command.id === id);
+export function commandById(id: string, table: readonly Command[] = COMMANDS): Command | undefined {
+  return table.find((command) => command.id === id);
 }
 
 // --- Keys: the table's, and the writer's -----------------------------------------
@@ -451,6 +481,9 @@ const keysChanged = new Set<() => void>();
  */
 export function useKeyBindings(bindings: Readonly<Record<string, readonly Chord[]>>): void {
   writersKeys = bindings;
+  // The surfaces' keys are theirs (`hotkeysOf`); the registry hands them the
+  // same bindings, and so does this, before anything draws a hint again.
+  for (const surface of SURFACES) hotkeysOf(surface).use(bindings);
   for (const told of keysChanged) told();
 }
 
@@ -486,12 +519,13 @@ export function isRebindable(command: Command): boolean {
 
 /** Every key that asks for it now: the writer's, where they changed them, else its own. */
 export function chordsOf(command: Command): readonly Chord[] {
+  if (command.surfaceKeys !== undefined) return command.surfaceKeys.chordsOf(command.id);
   return (isRebindable(command) ? writersKeys[command.id] : undefined) ?? defaultChords(command);
 }
 
 /** The command a key press asks for in this place, if it asks for one. */
-export function commandForKey(press: KeyPress, place: KeyPlace): Command | undefined {
-  return COMMANDS.find(
+export function commandForKey(press: KeyPress, place: KeyPlace, table: readonly Command[] = COMMANDS): Command | undefined {
+  return table.find(
     (command) => (command.keys ?? "editor") === place && chordsOf(command).some((chord) => chordMatches(chord, press)),
   );
 }
@@ -502,10 +536,10 @@ export function commandForKey(press: KeyPress, place: KeyPlace): Command | undef
  * underneath (the surface's Ctrl+1…7) does not answer it either: a key the
  * writer took away does nothing.
  */
-export function keyTakenAway(press: KeyPress, place: KeyPlace): boolean {
+export function keyTakenAway(press: KeyPress, place: KeyPlace, table: readonly Command[] = COMMANDS): boolean {
   return (
-    commandForKey(press, place) === undefined &&
-    COMMANDS.some(
+    commandForKey(press, place, table) === undefined &&
+    table.some(
       (command) =>
         isRebindable(command) &&
         (command.keys ?? "editor") === place &&
@@ -551,17 +585,20 @@ function isTypingKey(chord: Chord): boolean {
 
 /**
  * Every row of the Editor's in Settings ▸ Hotkeys: its commands, each the
- * writer's to rebind, then its typing keys, locked. A command whose key is an
- * application key or a typing key is listed by that row, not twice.
+ * writer's to rebind, then its typing keys, locked; then the keys of the
+ * surfaces it hosts, each under the surface's name (ADR-0046, amended
+ * 2026-12-01). A command whose key is an application key or a typing key is
+ * listed by that row, not twice.
  */
 export function shortcutCommands(): readonly ListedHotkey[] {
-  return listedCommands();
+  return [...listedCommands(), ...SURFACES.flatMap((surface) => hotkeysOf(surface).listed())];
 }
 
-/** The Editor's rows in Settings ▸ Hotkeys, under the ids the writer's keys are kept by. */
+/** The Editor's own rows in Settings ▸ Hotkeys, under the ids the writer's keys are kept by. */
 function listedCommands(): readonly ListedHotkey[] {
   // Answered only while the Editor is on screen: another workspace may have the same key.
-  const commands = COMMANDS.filter(isRebindable).map((command) => ({
+  // A surface's keys are its own table's (`hotkeysOf`), listed under its name.
+  const commands = COMMANDS.filter((command) => isRebindable(command) && command.surfaceKeys === undefined).map((command) => ({
     id: command.id,
     label: command.label,
     defaults: defaultChords(command),
@@ -587,7 +624,8 @@ export const EDITOR_KEY_TABLE: WorkspaceKeyTable = {
 
 /** Every key the table and the writer have given its commands, and the typing keys. */
 export function takenKeys(): readonly { readonly label: string; readonly chord: Chord }[] {
-  return [...COMMANDS.flatMap((command) => chordsOf(command).map((chord) => ({ label: command.label, chord }))), ...RESERVED_KEYS];
+  const own = COMMANDS.filter((command) => command.surfaceKeys === undefined);
+  return [...own.flatMap((command) => chordsOf(command).map((chord) => ({ label: command.label, chord }))), ...RESERVED_KEYS];
 }
 
 /** The hint beside a command — `[Ctrl + S]` — or nothing if it has no key. */

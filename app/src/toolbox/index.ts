@@ -39,6 +39,13 @@ export type { WorkspaceSetting } from "../../../src/settings/workspace-settings.
  * way to lock one; the workspace asks `matches` as it answers a key press.
  */
 export { declareHotkeys, type DeclaredHotkey, type DeclaredHotkeys } from "../shell/hotkeys.ts";
+/**
+ * **Declare a surface's keys** (ADR-0046, amended 2026-12-01), at the
+ * surface's own level of the registry: listed in Settings ▸ Hotkeys under the
+ * surface's name, every one the writer's to rebind, answered by the workspace
+ * hosting it. The Editor's surfaces' keys are made with it.
+ */
+export { declareSurfaceHotkeys } from "../shell/hotkeys.ts";
 
 // What the calls take and answer.
 export type { FileWork, FolderEntry, OpenFile, WorkspaceFiles } from "../../../src/project/workspace-files.ts";

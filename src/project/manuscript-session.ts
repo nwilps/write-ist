@@ -264,13 +264,13 @@ export interface ManuscriptSession {
    * every one the script uses or the writer added, without any they removed.
    * What autocomplete offers.
    */
-  readonly nameList: (kind: NameKind) => readonly string[];
+  readonly nameList: (kind: string) => readonly string[];
   /**
    * The writer adds a name to a list: on it, and offered by autocomplete, at
    * once, and written to the names file. Answers whether it was added — never
    * when the names file could not be read.
    */
-  readonly addName: (kind: NameKind, name: string) => boolean;
+  readonly addName: (kind: string, name: string) => boolean;
   /**
    * The writer removes a name from a list: deleted from it, so autocomplete
    * stops offering it, and written to the names file. It comes back as soon as
@@ -278,7 +278,7 @@ export interface ManuscriptSession {
    * (`NameLists.typed`) — never from the uses already in the script. The
    * manuscript is not touched, and nothing is said.
    */
-  readonly removeName: (kind: NameKind, name: string) => boolean;
+  readonly removeName: (kind: string, name: string) => boolean;
   /**
    * Add to Dictionary on a flagged word: the writer's dictionary and nothing
    * else. The character and location lists are not touched — a cue's name
@@ -555,13 +555,13 @@ export function manuscriptSession(ports: SessionPorts, read: ManuscriptRead): Ma
       }),
     );
   };
-  const addName = (kind: NameKind, name: string): boolean => {
-    if (read.namesByHand === undefined || !names.add(kind, name)) return false;
+  const addName = (kind: string, name: string): boolean => {
+    if (read.namesByHand === undefined || !names.add(kind as NameKind, name)) return false;
     writeNames();
     return true;
   };
-  const removeName = (kind: NameKind, name: string): boolean => {
-    if (read.namesByHand === undefined || !names.remove(kind, name)) return false;
+  const removeName = (kind: string, name: string): boolean => {
+    if (read.namesByHand === undefined || !names.remove(kind as NameKind, name)) return false;
     writeNames();
     return true;
   };
@@ -647,7 +647,7 @@ export function manuscriptSession(ports: SessionPorts, read: ManuscriptRead): Ma
     leave,
     moveProject: (move) => inFolderTurn(() => session.relocate(move)),
     settled: () => Promise.all([writingNames, spelling]).then(() => {}),
-    nameList: (kind) => names.list(kind),
+    nameList: (kind) => names.list(kind as NameKind),
     addName: (kind, name) => !readOnly && addName(kind, name),
     removeName: (kind, name) => !readOnly && removeName(kind, name),
     addToDictionary: async (view, issue) => {

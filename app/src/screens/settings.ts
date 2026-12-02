@@ -85,6 +85,11 @@ export interface ShortcutCommand {
   readonly fixed: boolean;
   /** The workspace that answers it, so its keys clash only with that one's and the application's. None: everywhere. */
   readonly scope?: string | undefined;
+  /**
+   * The heading it is listed under: a surface's name, for a key the surface
+   * declares (ADR-0046, amended 2026-12-01). None: the list's own rows.
+   */
+  readonly heading?: string | undefined;
 }
 
 /** What Hotkeys edits: the commands, and the keys no command may take. */
@@ -717,8 +722,29 @@ export function openSettingsDialog(into: HTMLElement, options: SettingsDialogOpt
       rows: () => (controls.length === 0 ? [] : [controls]),
     };
   }
+  /**
+   * The cells in the table's order, one list. The keys a surface declares are
+   * listed together under its name (ADR-0046, amended 2026-12-01): a short
+   * heading, and their cells in a list of their own inside the one list.
+   */
+  const keyItems: HTMLLIElement[] = [];
+  commands.forEach((command, at) => {
+    const { heading } = command;
+    if (heading === undefined) {
+      keyItems.push(keyCells[at]!.cell);
+      return;
+    }
+    if (commands[at - 1]?.heading === heading) return;
+    const under = commands.flatMap((each, index) => (index >= at && each.heading === heading ? [keyCells[index]!.cell] : []));
+    keyItems.push(
+      element("li", { className: "settings__section" }, [
+        subheading(heading),
+        element("ul", { className: "settings__list", ariaLabel: `${heading} keys` }, under),
+      ]),
+    );
+  });
   const keyboardShortcuts: Section = {
-    body: [element("ul", { className: "settings__list", ariaLabel: "Commands and their keys" }, keyCells.map((key) => key.cell))],
+    body: [element("ul", { className: "settings__list", ariaLabel: "Commands and their keys" }, keyItems)],
     rows: () => keyCells.flatMap((key) => key.rows()),
   };
 

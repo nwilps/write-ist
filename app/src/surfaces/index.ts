@@ -11,6 +11,7 @@
  * always picks it.
  */
 import type { HostedSurface } from "../../../src/project/manuscript-session.ts";
+import { declareSurfaceHotkeys, type DeclaredHotkeys } from "../toolbox/index.ts";
 import { screenplay } from "./screenplay/screenplay.ts";
 
 export type { HostedSurface } from "../../../src/project/manuscript-session.ts";
@@ -29,3 +30,28 @@ export function surfaceFor(format: string): HostedSurface {
  * mounts is always told.
  */
 export const FIRST_SURFACE: HostedSurface = SURFACES[0]!;
+
+/** The workspace that hosts every surface: the Editor (`editorWorkspace.id`). */
+const HOST = { id: "editor" };
+
+const declared = new WeakMap<HostedSurface, DeclaredHotkeys>();
+
+/**
+ * **A surface's own keys** (ADR-0046, amended 2026-12-01), declared at the
+ * surface's level of the application's one registry of keys: each of its
+ * commands that has a key, under the surface's name in Settings ▸ Hotkeys,
+ * every one the writer's to rebind. The same table every time it is asked,
+ * so the writer's keys handed to it are the ones the Editor reads.
+ */
+export function hotkeysOf(surface: HostedSurface): DeclaredHotkeys {
+  let table = declared.get(surface);
+  if (table === undefined) {
+    table = declareSurfaceHotkeys(
+      surface,
+      HOST,
+      surface.commands.flatMap((command) => (command.chord === undefined ? [] : [{ id: command.id, label: command.label, chord: command.chord }])),
+    );
+    declared.set(surface, table);
+  }
+  return table;
+}

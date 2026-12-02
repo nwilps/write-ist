@@ -14,6 +14,7 @@ import type { Node } from "prosemirror-model";
 import { TextSelection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { centreCaretLine } from "./caret-centre.ts";
+import { FIRST_SURFACE } from "../../surfaces/index.ts";
 
 /** A scene heading in the document: where its text starts and ends, and what it says. */
 export interface SceneHeading {
@@ -22,11 +23,15 @@ export interface SceneHeading {
   readonly text: string;
 }
 
-/** The scene headings, in order, read off the top level of the model: the flat sequence, not the DOM. */
-export function sceneHeadings(doc: Node): readonly SceneHeading[] {
+/**
+ * The scene headings, in order, read off the top level of the model: the flat
+ * sequence, not the DOM. Which elements start a range — a scene heading — is
+ * the surface's to say (`Surface.jumpTo`, ADR-0046).
+ */
+export function sceneHeadings(doc: Node, startsRange: (type: string) => boolean = FIRST_SURFACE.jumpTo.startsRange): readonly SceneHeading[] {
   const headings: SceneHeading[] = [];
   doc.forEach((node, offset) => {
-    if (node.type.name === "element" && node.attrs["type"] === "scene-heading") {
+    if (node.type.name === "element" && startsRange(node.attrs["type"] as string)) {
       headings.push({ start: offset + 1, end: offset + 1 + node.content.size, text: node.textContent });
     }
   });

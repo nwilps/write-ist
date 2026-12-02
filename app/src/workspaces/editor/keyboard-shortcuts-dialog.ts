@@ -11,7 +11,7 @@
  *
  * Under Writing, with no heading of its own, the Tab order: a row each for Tab
  * and Shift+Tab, then the loop they step a line's element type round, read from
- * the screenplay surface's own `TAB_CYCLE`. It is its own section and its own
+ * the surface's own Tab order (`Surface.elements.tabOrder`). It is its own section and its own
  * helper, so it can be taken out whole.
  *
  * The Editor's keys only: Notes' and Plan's are listed in Settings ▸ Hotkeys,
@@ -21,12 +21,14 @@
  * them: a modal `<dialog>` with no heading, Escape closes it natively, and it
  * opens with nothing focused, as Goals does. Its own key closes it again.
  */
-import { TAB_CYCLE } from "../../../../src/screenplay/element-keys.ts";
-import { chordsOf, commandById, hintsOf, withWorkspaceTabs, type Command } from "./commands.ts";
+import { chordsOf, commandById, hintsOf, tableFor, withWorkspaceTabs, type Command } from "./commands.ts";
+import { FIRST_SURFACE, type HostedSurface } from "../../surfaces/index.ts";
 import { chordMatches, dialogAction, dialogKeys, element } from "../../toolbox/index.ts";
 
 export interface KeyboardShortcutsDialogOptions {
   readonly closed: () => void;
+  /** The surface the Editor hosts, whose keys and Tab order are listed. Default: the first. */
+  readonly surface?: HostedSurface;
 }
 
 /** The small labels the rows are grouped under, in the order they are drawn. */
@@ -59,9 +61,9 @@ function groupOf(command: Command): ShortcutGroupName {
 }
 
 /** Every command with a key, grouped, in table order within each group. */
-export function shortcutGroups(): readonly ShortcutGroup[] {
+export function shortcutGroups(surface: HostedSurface = FIRST_SURFACE): readonly ShortcutGroup[] {
   const names: readonly ShortcutGroupName[] = ["File", "Edit", "View", "Writing"];
-  const commands = withWorkspaceTabs();
+  const commands = withWorkspaceTabs(tableFor(surface));
   return names.map((name) => ({
     name,
     rows: commands.flatMap((command) => {
@@ -71,9 +73,9 @@ export function shortcutGroups(): readonly ShortcutGroup[] {
   }));
 }
 
-/** The element types Tab steps through, by the names the command table gives them. */
-export function tabCircuit(): readonly string[] {
-  return TAB_CYCLE.map((type) => commandById(`element-${type}`)?.label ?? type);
+/** The element types Tab steps through, by the names the surface gives them. */
+export function tabCircuit(surface: HostedSurface = FIRST_SURFACE): readonly string[] {
+  return surface.elements.tabOrder.map((type) => surface.elements.numbered.find((each) => each.id === type)?.label ?? type);
 }
 
 /** A key, drawn as the menus draw theirs beside a command: plain, dim text, for reading, not for pressing. */
@@ -110,9 +112,10 @@ const arrow = (className: string, head: string): HTMLElement =>
  * the last and back into the first. A section of its own, so dropping it is
  * deleting this and its call.
  */
-function drawTabOrder(): HTMLElement {
-  const last = TAB_CYCLE.length - 1;
-  const steps = tabCircuit().map((label, at) =>
+function drawTabOrder(surface: HostedSurface): HTMLElement {
+  const circuit = tabCircuit(surface);
+  const last = circuit.length - 1;
+  const steps = circuit.map((label, at) =>
     element("li", { className: "shortcuts-loop__step" }, [
       element("span", { className: "shortcuts-loop__name", textContent: label }),
       // Every name but the last steps on to the next.
@@ -140,7 +143,8 @@ function drawTabOrder(): HTMLElement {
 }
 
 export function openKeyboardShortcutsDialog(into: HTMLElement, options: KeyboardShortcutsDialogOptions): HTMLDialogElement {
-  const groups = shortcutGroups();
+  const surface = options.surface ?? FIRST_SURFACE;
+  const groups = shortcutGroups(surface);
   const group = (name: ShortcutGroupName): ShortcutGroup => groups.find((one) => one.name === name)!;
   const column = (children: readonly HTMLElement[]): HTMLElement => element("div", { className: "shortcuts__column" }, children);
 
@@ -153,7 +157,7 @@ export function openKeyboardShortcutsDialog(into: HTMLElement, options: Keyboard
       element("div", { className: "shortcuts__columns" }, [
         column((["File", "Edit", "View"] as const).map((name) => drawGroup(group(name)))),
         element("div", { className: "shortcuts__divider", role: "separator", ariaOrientation: "vertical" }),
-        column([drawGroup(group("Writing"), [drawTabOrder()])]),
+        column([drawGroup(group("Writing"), [drawTabOrder(surface)])]),
       ]),
       element("div", { className: "new-project-dialog__actions" }, [close]),
     ]),

@@ -59,7 +59,6 @@ import { chosenPlaceDisk } from "../../../../src/project/workspace-files.ts";
 import { SCREENPLAY_NAME_KINDS } from "../../../../src/project/names-file.ts";
 import { DRAFTS_FOLDER, DRAFTS_INDEX, lockNames, openDraftFile, readDrafts } from "../../../../src/project/drafts.ts";
 import { draftDesk, fileOnPaper, type OnPaper } from "../../../../src/project/draft-desk.ts";
-import { exportScreenplay } from "../../../../src/screenplay/import.ts";
 import { clearComments } from "../../../../src/screenplay/comment-editing.ts";
 import { openLockDialog } from "./lock-dialog.ts";
 import { openDraftTree } from "./draft-tree-dialog.ts";
@@ -74,7 +73,7 @@ import { printedPageCount } from "../../../../src/screenplay/pdf-pages.ts";
 import { hiddenTitlePage, setTitlePage, titlePageOf } from "../../../../src/screenplay/title-page-editing.ts";
 import { pasteInto } from "../../../../src/screenplay/clipboard.ts";
 import { caretPlaceFrom, caretPlaceOf, selectionAtPlace, type CaretPlace } from "../../../../src/screenplay/caret-place.ts";
-import { commandById, commandForKey, EDITOR_KEY_TABLE, keyTakenAway, runCommand, type CommandHost } from "./commands.ts";
+import { commandById, commandForKey, EDITOR_KEY_TABLE, keyTakenAway, runCommand, tableFor, type CommandHost } from "./commands.ts";
 import { contextMenuItems } from "./context-menu-items.ts";
 import { editorMenus } from "./menus.ts";
 import { sidePanels } from "./panels.ts";
@@ -86,7 +85,6 @@ import { formattingOf } from "../../../../src/project/details.ts";
 import type { ProjectDetails } from "../../../../src/project/details.ts";
 import { formattingAttributes } from "./paper-formatting.ts";
 import { openNameListDialog } from "./name-list-dialog.ts";
-import type { NameKind } from "../../../../src/screenplay/names.ts";
 import { DEFAULT_FORMATTING, type Formatting } from "../../../../src/screenplay/formatting.ts";
 import { drawSheetBreak } from "./sheet-break.ts";
 import { caretFromMargins } from "./margin-click.ts";
@@ -117,7 +115,7 @@ import {
   type WorkspaceManifest,
   type WorkspacePlace,
 } from "../../toolbox/index.ts";
-import { surfaceFor } from "../../surfaces/index.ts";
+import { hotkeysOf, SURFACES, surfaceFor } from "../../surfaces/index.ts";
 /** How often the Goal pill looks at the clock, to notice the day has turned over. */
 const GOAL_REFRESH_MS = 60_000;
 
@@ -135,6 +133,9 @@ export const editorWorkspace: WorkspaceManifest = {
   files: [MANUSCRIPT_FILE, openDraftFile("*"), `${DRAFTS_FOLDER}/`, DRAFTS_INDEX, GOALS_FILE],
   // The command table: listed in Settings ▸ Hotkeys and rebindable there, answered by the Editor.
   hotkeys: EDITOR_KEY_TABLE,
+  // The keys of the surfaces it hosts, each at the surface's own level of the
+  // registry, listed under its name (ADR-0046, amended 2026-12-01).
+  surfaceHotkeys: SURFACES.map(hotkeysOf),
   mount,
 };
 
@@ -142,6 +143,8 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
   // The surface this project runs on, from its format (ADR-0046): the Editor
   // reads its format's details from it, and from nowhere else.
   const surface = surfaceFor(toolbox.project.marker.format);
+  // The command table for it: the Editor's own, and the surface's commands.
+  const commands = tableFor(surface);
   // Everything the Editor uses is a grouped call on its toolbox (ADR-0045, ADR-0046).
   // The disk, scoped to the files the manifest declares: the manuscript
   // session, the drafts and the goals are handed this, so the save routine
@@ -201,7 +204,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
         await writing.save();
         return !writing.unsaved();
       },
-      bytes: () => exportScreenplay(session!.manuscript()),
+      bytes: () => surface.write(session!.manuscript()),
       clearComments: () => {
         const writing = session;
         const editing = view;
@@ -430,15 +433,18 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
   // *Jump to* is the toolbox's list (ADR-0046): the Editor fills it from the
   // scene headings, read when asked, and the Scenes panel and Previous/Next
   // Scene read it from there.
-  const stopFillingJumpTo = toolbox.jumpTo.fill(() => (session === undefined ? [] : sceneHeadings(session.state.doc)));
+  const stopFillingJumpTo = toolbox.jumpTo.fill(() =>
+    session === undefined ? [] : sceneHeadings(session.state.doc, surface.jumpTo.startsRange),
+  );
   // Edit ▸ Character List and Location List: the names autocomplete offers.
   // Adding and removing say nothing; the list redrawn is the answer.
-  const editNameList = (kind: NameKind): void => {
-    if (session === undefined || view === undefined || into.querySelector("dialog[open]") !== null) return;
+  const editNameList = (kind: string): void => {
+    const named = surface.names.kinds.find((each) => each.id === kind);
+    if (named === undefined || session === undefined || view === undefined || into.querySelector("dialog[open]") !== null) return;
     const writing = session;
     openNameListDialog(into, {
-      title: kind === "character" ? "Character List" : "Location List",
-      noun: kind,
+      title: named.title,
+      noun: named.noun,
       names: () => toolbox.names.lists()?.list(kind) ?? [],
       add: (name) => writing.addName(kind, name),
       remove: (name) => writing.removeName(kind, name),
@@ -455,6 +461,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     }
     if (searching !== undefined || into.querySelector("dialog[open]") !== null) return;
     shortcuts = openKeyboardShortcutsDialog(into, {
+      surface,
       closed: () => {
         shortcuts = undefined;
         view?.focus();
@@ -561,11 +568,12 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     },
     view: () => view,
     jumpTo: toolbox.jumpTo.list,
+    surface,
   };
 
   // The paper with a column of panels either side (the desk design, §2.2),
   // and the comments' cards in those columns, under the panels.
-  const panels = sidePanels(startSearch, editorMenus(host), host.addComment, toolbox.menus.drop, toolbox.jumpTo.list);
+  const panels = sidePanels(startSearch, editorMenus(host), host.addComment, toolbox.menus.drop, toolbox.jumpTo.list, surface);
   const commentLayer = commentCards({ page, columns: { left: panels.left, right: panels.right } });
   cards = commentLayer;
   // After every change of state: the panels, and the spellcheck pill, which
@@ -597,9 +605,9 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     if (hidden) return;
     // A key Settings is recording is the writer's new key, not a command.
     if (isCapturedKey(event)) return;
-    const asked = commandForKey(event, "window");
+    const asked = commandForKey(event, "window", commands);
     if (asked === undefined) {
-      if (keyTakenAway(event, "window")) event.preventDefault();
+      if (keyTakenAway(event, "window", commands)) event.preventDefault();
       return;
     }
     event.preventDefault();
@@ -745,11 +753,11 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
           openContextAtCaret();
           return true;
         }
-        const found = commandForKey(event, "editor");
+        const found = commandForKey(event, "editor", commands);
         // A key the writer took away does nothing, not what the surface did with it.
-        if (found === undefined) return keyTakenAway(event, "editor");
+        if (found === undefined) return keyTakenAway(event, "editor", commands);
         // Undo's key with Shift redoes, as the surface's own keymap had it.
-        const asked = found.id === "undo" && event.shiftKey ? (commandById("redo") ?? found) : found;
+        const asked = found.id === "undo" && event.shiftKey ? (commandById("redo", commands) ?? found) : found;
         runCommand(asked, host);
         return true;
       },

@@ -165,6 +165,24 @@
   list-style: none;
 }
 
+/*
+ * A surface's keys in Hotkeys (ADR-0046, amended 2026-12-01): its name as a
+ * small heading, and its cells under it, lined up with the rest.
+ */
+.settings__section {
+  display: grid;
+  gap: var(--space-cell-gap);
+  margin-block-start: var(--space-tight);
+}
+
+.settings__section > .settings__subheading {
+  padding-inline: var(--space-cell-x);
+}
+
+.settings__section > .settings__list {
+  padding: 0;
+}
+
 .settings__cell {
   display: flex;
   align-items: center;
