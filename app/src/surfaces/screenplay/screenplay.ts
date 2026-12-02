@@ -11,7 +11,7 @@
 import { screenplaySurface, type ScreenplayTypes } from "../../../../src/screenplay/surface.ts";
 import { setTitlePage, titlePageOf } from "../../../../src/screenplay/title-page-editing.ts";
 import type { Surface } from "../../../../src/surface.ts";
-import { openTitlePageDialog } from "../../workspaces/editor/title-page-dialog.ts";
+import { openTitlePageDialog } from "./title-page-dialog.ts";
 
 export const screenplay: Surface<ScreenplayTypes> = {
   ...screenplaySurface,

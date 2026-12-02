@@ -139,6 +139,16 @@ describe("the toolbox is the only door (ADR-0045)", () => {
     }
   });
 
+  it("holds a surface's window code to it too: the screenplay's title page dialogs (ADR-0046, PR 3)", () => {
+    const window = filesIn(join(APP, "surfaces", "screenplay"));
+    expect(window.map((file) => relative(root, file))).toEqual(
+      expect.arrayContaining(["app/src/surfaces/screenplay/title-page-dialog.ts", "app/src/surfaces/screenplay/title-page-preview.ts"]),
+    );
+    for (const file of window) expect(reachesPast(file), relative(root, file)).toEqual([]);
+    // And it is not in the Editor's folder any more.
+    expect(HELD.some((file) => file.endsWith("title-page-dialog.ts"))).toBe(false);
+  });
+
   it("is used by its grouped calls, never the earlier ones that reach the whole disk or every workspace", () => {
     for (const file of HELD) expect(codeOf(file), relative(root, file)).not.toMatch(EARLIER);
   });

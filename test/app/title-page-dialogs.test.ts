@@ -8,7 +8,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { editorMenus } from "../../app/src/workspaces/editor/menus.ts";
 import { hintNow } from "../../app/src/menus/drop-menu.ts";
 import { sidePanels } from "../../app/src/workspaces/editor/panels.ts";
-import { openTitlePageDialog } from "../../app/src/workspaces/editor/title-page-dialog.ts";
+import { openTitlePageDialog } from "../../app/src/surfaces/screenplay/title-page-dialog.ts";
 import { parse } from "../../src/screenplay/parse.ts";
 import { serialise } from "../../src/screenplay/serialise.ts";
 import { titlePageRuns } from "../../src/screenplay/title-page-layout.ts";

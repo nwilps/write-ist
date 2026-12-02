@@ -473,7 +473,7 @@ describe("the file field's look", () => {
 describe("the older dialogs' styles", () => {
   it("are gone, now the title page preview has moved over too", () => {
     expect(readFileSync("app/src/style/app.css", "utf8")).not.toContain(".report");
-    expect(readFileSync("app/src/workspaces/editor/title-page-preview.ts", "utf8")).not.toContain('"report');
-    expect(readFileSync("app/src/workspaces/editor/title-page-dialog.ts", "utf8")).not.toContain('"report');
+    expect(readFileSync("app/src/surfaces/screenplay/title-page-preview.ts", "utf8")).not.toContain('"report');
+    expect(readFileSync("app/src/surfaces/screenplay/title-page-dialog.ts", "utf8")).not.toContain('"report');
   });
 });
