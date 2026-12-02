@@ -273,7 +273,22 @@ export interface SurfaceProject<Manuscript> {
   readonly importFiles: { readonly name: string; readonly extensions: readonly string[] };
   /** Save a Copy's file, as its save dialog offers it: its title, the kind of file, and its extension. */
   readonly copyFiles: { readonly title: string; readonly name: string; readonly extension: string };
+  /**
+   * The formatting a project of this surface keeps (`details.md`), as
+   * Settings ▸ New Project Defaults offers it under the surface's name — as a
+   * workspace declares its settings. In the order drawn.
+   */
+  readonly formattingChoices: readonly FormattingChoice[];
 }
+
+/**
+ * **One formatting choice a surface offers** (the toolbox survey, 1i): a
+ * switch, or a choice of whole numbers. `setting` is the name it is kept
+ * under in Settings' New Project Defaults; `id` names its control.
+ */
+export type FormattingChoice =
+  | { readonly kind: "switch"; readonly id: string; readonly setting: string; readonly label: string }
+  | { readonly kind: "choice"; readonly id: string; readonly setting: string; readonly label: string; readonly values: readonly number[] };
 
 /**
  * **A surface**: a plain object the Editor is handed, holding every part

@@ -149,7 +149,8 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
   const page = element("div", { className: "page" });
   const reading = element("p", {
     className: "page__reading",
-    textContent: "Reading your screenplay…",
+    // Named by the surface: "screenplay" today (the toolbox survey, 1i).
+    textContent: `Reading your ${surface.name.toLowerCase()}…`,
   });
   page.append(reading);
   // Until the manuscript has been read there is nothing to do with it, and

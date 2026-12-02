@@ -2,7 +2,8 @@
  * **The screenplay's project files** (`Surface.project`, the toolbox survey,
  * 1i): what the project layer asks of the screenplay — opening, bringing a
  * file in, a new project's manuscript, a title to name a project by, the
- * ledger's counts, and the files Import and Save a Copy offer. Each is what
+ * ledger's counts, the files Import and Save a Copy offer, and the formatting
+ * choices New Project Defaults draws. Each is what
  * the project layer did itself before (`open.ts`, `save.ts`, `create.ts`,
  * `import.ts`, `ledger.ts`, and the choosers in `main.ts`), moved here so the
  * project layer reads no format of its own. Nothing here is new behaviour:
@@ -10,7 +11,8 @@
  */
 import { decodeFile } from "../decode.ts";
 import { cleanFolderName } from "../project/bundle.ts";
-import type { SurfaceProject } from "../surface.ts";
+import type { FormattingChoice, SurfaceProject } from "../surface.ts";
+import type { Formatting } from "./formatting.ts";
 import type { ScreenplayDocument, TitlePageField } from "./document.ts";
 import { exportScreenplay, importScreenplay } from "./import.ts";
 import { pageCount } from "./paginate.ts";
@@ -48,6 +50,16 @@ export function titleOf(titlePage: readonly TitlePageField[]): string | undefine
   return folder === "Untitled" || folder.startsWith(".") ? undefined : title;
 }
 
+/**
+ * A screenplay's formatting choices (`formatting.ts`), as Settings ▸ New
+ * Project Defaults has always drawn them: each kept under its `Formatting` name.
+ */
+export const SCREENPLAY_FORMATTING_CHOICES = [
+  { kind: "switch", id: "bold-headings", setting: "boldSceneHeadings", label: "Bold scene headings" },
+  { kind: "switch", id: "bold-transitions", setting: "boldTransitions", label: "Bold transitions" },
+  { kind: "choice", id: "blank-lines", setting: "blankLinesBeforeSceneHeadings", label: "Blank lines before scene headings", values: [1, 2] },
+] as const satisfies readonly (FormattingChoice & { readonly setting: keyof Formatting })[];
+
 export const screenplayProject: SurfaceProject<ScreenplayDocument> = {
   // The same lenient-in, strict-out decode the importer uses (ADR-0020):
   // Write-ist writes UTF-8, and a manuscript edited elsewhere and saved as
@@ -65,4 +77,5 @@ export const screenplayProject: SurfaceProject<ScreenplayDocument> = {
   ledgerCounts: (document) => ({ words: wordCount(document), pages: pageCount(document) }),
   importFiles: { name: "Fountain screenplay", extensions: ["fountain", "spmd", "txt"] },
   copyFiles: { title: "Save a copy as Fountain", name: "Fountain screenplay", extension: "fountain" },
+  formattingChoices: SCREENPLAY_FORMATTING_CHOICES,
 };

@@ -198,6 +198,22 @@ describe("Save a Copy, through the surface", () => {
   });
 });
 
+describe("the formatting choices, declared by the surface", () => {
+  it("are the three New Project Defaults always drew, in order, each kept under its old name", () => {
+    expect(surface.project.formattingChoices).toEqual([
+      { kind: "switch", id: "bold-headings", setting: "boldSceneHeadings", label: "Bold scene headings" },
+      { kind: "switch", id: "bold-transitions", setting: "boldTransitions", label: "Bold transitions" },
+      { kind: "choice", id: "blank-lines", setting: "blankLinesBeforeSceneHeadings", label: "Blank lines before scene headings", values: [1, 2] },
+    ]);
+  });
+
+  it("are drawn by Settings from the surface, which names none itself", () => {
+    const settings = readFileSync("app/src/screens/settings.ts", "utf8");
+    expect(settings).toContain("project.formattingChoices");
+    expect(settings).not.toMatch(/Bold scene headings|boldSceneHeadings|subheading\("Screenplay"\)/);
+  });
+});
+
 describe("the project layer reads no format of its own", () => {
   it("opening, saving, the ledger, New Project, Import and Save a Copy import nothing of the screenplay's", () => {
     for (const file of ["open.ts", "save.ts", "ledger.ts", "create.ts", "import.ts", "copy.ts"]) {

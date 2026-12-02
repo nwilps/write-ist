@@ -428,15 +428,17 @@ export function manuscriptSession<T extends HostedTypes>(ports: SessionPorts<T>,
   });
 
   // Autosave, the save pill and the last save on leaving are the safe save's
-  // (`safe-save.ts`), as they are for a workspace's file; these are the words.
+  // (`safe-save.ts`), as they are for a workspace's file; these are the words,
+  // naming the manuscript by its surface ("screenplay").
+  const what = surface.name.toLowerCase();
   const saving = autosaved(session, {
     report: ports.report,
     setSaved: ports.setSaved,
     words: {
       failed: (error) =>
-        `Write-ist could not save your screenplay, so your last few words are only on screen. ${message(error)}`,
+        `Write-ist could not save your ${what}, so your last few words are only on screen. ${message(error)}`,
       unchecked: (error) =>
-        `Write-ist could not check whether your screenplay was changed outside it. ` +
+        `Write-ist could not check whether your ${what} was changed outside it. ` +
         `Nothing has been changed. ${message(error)}`,
       staysOpen: `This project stays open until it saves, so nothing you have written is lost.`,
     },
