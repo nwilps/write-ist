@@ -448,9 +448,9 @@ describe("the paper wires it", () => {
     expect(handler.indexOf("event.preventDefault()")).toBeLessThan(handler.indexOf("view === undefined"));
   });
 
-  it("opens from the keyboard too: the Menu key and Shift+F10", () => {
-    expect(editor).toContain('event.key === "ContextMenu"');
-    expect(editor).toMatch(/event\.key === "F10" && event\.shiftKey/);
+  it("opens from the keyboard too: the Menu key and Shift+F10, through the toolbox's one helper (the toolbox survey, 1b)", () => {
+    expect(editor).toContain("asksForRightClickMenu(event)");
+    expect(editor).not.toContain('event.key === "ContextMenu"');
   });
 
   it("takes the menu down when the Editor comes down", () => {

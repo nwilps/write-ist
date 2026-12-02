@@ -97,6 +97,7 @@ import { openGoalsDialog } from "./goals-dialog.ts";
 import { openKeyboardShortcutsDialog } from "./keyboard-shortcuts-dialog.ts";
 import { openSearch, type SearchDialog } from "./search-dialog.ts";
 import {
+  asksForRightClickMenu,
   element,
   isCapturedKey,
   message,
@@ -748,7 +749,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
         // The Menu key and Shift+F10 open the right-click menu at the caret,
         // as a native one would (ADR-0034's accessibility cost). Ctrl+Alt+Enter,
         // or the writer's own key for it, is the table's `context-menu`.
-        if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) {
+        if (asksForRightClickMenu(event)) {
           event.preventDefault();
           openContextAtCaret();
           return true;

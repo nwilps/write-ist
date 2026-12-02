@@ -177,6 +177,19 @@ export function asksForMenu(press: KeyPress, letter: string): boolean {
   return chordMatches({ key: letter, alt: true }, press);
 }
 
+/**
+ * Whether a key press asks for the right-click menu at the caret (ADR-0034):
+ * the Menu key or Shift+F10, as a native menu opens on — the same in every
+ * workspace — or one of `chords`, the workspace's own Right-Click Menu key as
+ * the writer has it now (`DeclaredHotkeys.chordsOf`). One helper, so every
+ * workspace that opens a menu at the caret opens it on the same keys (the
+ * toolbox survey, 1b).
+ */
+export function asksForRightClickMenu(press: KeyPress & { readonly shiftKey: boolean }, chords: readonly Chord[] = []): boolean {
+  if (press.key === "ContextMenu" || (press.key === "F10" && press.shiftKey)) return true;
+  return chords.some((chord) => chordMatches(chord, press));
+}
+
 /** The gesture a key press chooses, if it chooses one. */
 export function chosenBy(gestures: readonly Gesture[], press: KeyPress): Gesture | undefined {
   const shortcut = shortcutOf(press);

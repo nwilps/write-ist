@@ -61,6 +61,7 @@ import { CARD_COLOURS, fits, type CardColour, type PlacedCard, type PlanLayout }
 import { PLAN_FILE, planSession, readPlan, type PlanSession } from "../../../../src/plan/plan-session.ts";
 import { STRUCTURE_SHEETS, layoutBeats } from "../../../../src/plan/structure.ts";
 import {
+  asksForRightClickMenu,
   chordMatches,
   declareHotkeys,
   element,
@@ -764,7 +765,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     if (outline === undefined) return;
     const at = outline;
     const placed = cardAt(layout, at);
-    if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey) || PLAN_KEYS.matches("context-menu", event)) {
+    if (asksForRightClickMenu(event, PLAN_KEYS.chordsOf("context-menu"))) {
       event.preventDefault();
       const box = (surface.querySelector<HTMLElement>(placed === undefined ? ".plan__outline" : `.plan__card[data-id="${placed.card.id}"]`))?.getBoundingClientRect();
       const items: MenuEntry[] =

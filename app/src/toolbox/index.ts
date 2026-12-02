@@ -82,6 +82,11 @@ export { scrollWindow } from "../screens/scroll-window.ts";
 /** Keys: whether a press is a chord, how a chord is written beside a menu item, whether a field has the keys. */
 export { chordHint, chordMatches, chordsOverlap, isCapturedKey, type Chord, type KeyPress } from "../screens/shortcuts.ts";
 /**
+ * Whether a press asks for the right-click menu at the caret: the Menu key,
+ * Shift+F10, or the workspace's own Right-Click Menu key, the writer's included.
+ */
+export { asksForRightClickMenu } from "../screens/shortcuts.ts";
+/**
  * A Lucide icon drawn for a sighted reader only (`aria-hidden`), and a timing
  * token read in milliseconds, as every screen draws and waits (the toolbox
  * survey, 1a).

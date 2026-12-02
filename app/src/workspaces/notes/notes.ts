@@ -78,6 +78,7 @@ import {
 import { MOST_OPEN_NOTES, tabsToReopen } from "../../../../src/notes/tabs.ts";
 import { sliceOf, textOfSlice } from "../../../../src/notes/text.ts";
 import {
+  asksForRightClickMenu,
   chordHint,
   chordMatches,
   declareHotkeys,
@@ -393,7 +394,7 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
         keymap(baseKeymap),
       ],
       handleKeyDown: (_editing, event) => {
-        if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey) || NOTES_KEYS.matches("context-menu", event)) {
+        if (asksForRightClickMenu(event, NOTES_KEYS.chordsOf("context-menu"))) {
           event.preventDefault();
           openContextAtCaret();
           return true;
