@@ -14,8 +14,10 @@ Editor hosts.
 
 **PR 2 built, 2026-12-01:** the Editor is on the toolbox, as laid out below; ADR-0045's amendment of
 the same day lists what the toolbox gained, and why the command table is declared in the manifest
-rather than added through `hotkeys.add`. The earlier calls are not yet retired, and PR 3 is not
-started.
+rather than added through `hotkeys.add`. PR 3 is not started.
+
+**The earlier calls retired, 2026-12-01:** `TOOLBOX_VERSION` is 2 (ADR-0045, amended the same day,
+which also writes down one rule for keys, and that surfaces declare theirs in PR 3).
 
 ## In one minute
 

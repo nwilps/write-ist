@@ -6,7 +6,8 @@ pills, hotkeys, settings, menus and dialogs — is a call on it, and a workspace
 of the application's. The toolbox is a public contract with a version: a call may be added at any
 time; a call is removed or renamed, or its promise changed, only by a dated amendment here.**
 
-**Status: built, 2026-11-25 (Noah's request, after PR #164). Version 1.** This is the seed of a
+**Status: built, 2026-11-25 (Noah's request, after PR #164). Version 1; version 2 since
+2026-12-01 (amended below: the earlier calls retired, and one rule for keys).** This is the seed of a
 framework for workspaces made by someone other than the people who made Write-ist — a doorway, not
 a plugin system. See *Not yet* below.
 
@@ -249,3 +250,86 @@ holds its folder to that, as it holds Notes, Plan and the template. Moving it ne
 calls are still part of version 1, and nothing in Write-ist uses them. Retiring them is the next
 amendment, and version 2 (ADR-0046). `TOOLBOX_VERSION` stays 1: nothing was removed or renamed,
 and no call's promise changed.
+
+## Amended 2026-12-01: version 2 — the earlier calls retire, and one rule for keys (Noah, YUG-14)
+
+ADR-0046 (decision 3) had the earlier calls retire straight after its PR 2, which moved the Editor
+onto the toolbox. That is done here, and `TOOLBOX_VERSION` is **2**. Because a version change is
+the moment the contract is written down again, the rule for keys is written down with it.
+
+### What went, and why
+
+- **The earlier calls** (`EarlierCalls`): `filesystem`, `places`, `workspacePlaces`, and the flat
+  `setStatus`, `setGoal`, `setSaved`, `setSpellcheck`, `whenSwitchedAway`, `whenSwitchedBack`,
+  `whenGoalsAsked`, `whenDetailsAsked`, `whenDetailsChanged`, `editProjectDetails` and
+  `openSettings`. Nothing in Write-ist used them since PR #172. Each flat one had a grouped call
+  doing the same; `filesystem` and `workspacePlaces` reached the whole disk and every workspace's
+  places, which is exactly what `files` and `memory` exist to stop. A workspace written later could
+  only have used them to reach past its scope. The shell still hands the toolbox those systems
+  (`ShellCalls`, `app/src/shell/toolbox.ts`), but they are no longer on the toolbox, so no
+  workspace can see them.
+- **`places`'s module** (`src/project/places.ts`, the view onto the one store under the Editor's
+  id): it existed only for the call. The older `places.txt` is still read, never written, as the
+  2026-11-30 amendment says.
+- **`WorkspaceContext`**, the toolbox's name before it was one, and **`wholeToolbox`**, which read
+  a context made of the earlier calls alone as a whole toolbox for the tests that mount the Editor
+  on its own. Those tests now build a real toolbox (`test/support/toolbox.ts`).
+
+### One rule for keys
+
+**A key the writer may rebind is declared, never added at runtime.** A manifest's `hotkeys`
+(added 2026-12-01 for the Editor's command table) is now how every workspace declares its keys:
+`declareHotkeys(workspace, keys)`, in the public module, makes the table from a list of names and
+keys, each `fixed` or not. Notes and Plan declare theirs (Notes: Save, Spellcheck, Right-Click
+Menu; Plan: Save, Undo, Redo, Right-Click Menu, Open Card, Rename Card, Delete Card), so they are
+listed in Settings ▸ Hotkeys from Home too, rebindable there unless locked, and kept in
+`settings.json` under `<workspace>-<key>` as the Editor's are. Nothing else on screen changes.
+
+**`toolbox.hotkeys.add` stays, narrowed: a key for as long as the workspace is up, which the writer
+never rebinds.** It is listed, locked, and answered by the toolbox. The Editor's Add Comment
+(Ctrl+M) is one, and moving it into the command table would have made it rebindable, a change on
+screen this amendment does not make.
+
+**Who owns what:**
+
+- **The application owns the one registry of keys** (`app/src/shell/hotkeys.ts`): the clash and
+  reserved-key checks, rebinding, keeping the writer's keys, and the list Settings ▸ Hotkeys shows.
+- **The application, the Editor and each workspace only declare commands**: a name, its own keys,
+  and whose they are (`scope`, the workspace's id; none for the application's).
+- **Surfaces will declare theirs through the surface contract** (ADR-0046, PR 3). Not built: today
+  the screenplay's keys are rows in the Editor's command table.
+
+**Who wins:**
+
+- **The application's keys are never shadowed.** Escape (Home), Ctrl+S (Save), the tabs' Alt keys,
+  Alt+Left and Alt+Right: no workspace may `add` one, and Settings gives none to any other command.
+  Ctrl+S joins this list here; until now only each workspace's own table locked it.
+- **A workspace's key wins only while that workspace is on screen.** So a key clashes only with an
+  application key or another key of the same workspace; the Editor's Spellcheck and Notes' are
+  both Ctrl+;. **This changes what `add` promises**, and is part of why the version moves: until now
+  `add` refused any key any workspace had, so a key rebound in Settings from Home could later have
+  cost another workspace its added key without a word.
+- **Clashes are said quietly**: in Settings, a line under the command saying whose the key is; from
+  `add`, `undefined`. No toast, no system dialog.
+- **A small core is the application's alone**: the safe save and its moments (`files`), the
+  application's keys above, and Settings itself. No workspace or surface overrides them.
+
+**Where the code is short of the rule, said plainly:**
+
+- **Dispatch.** A declared key is answered by its workspace, which asks the registry `matches`; only
+  keys added with `add` are answered by the toolbox itself. Moving dispatch into the registry would
+  change when and where each key is heard (Notes answers in its editing view, Plan on its grid), so
+  it is left for when a reason comes.
+- **View ▸ Hotkeys (Ctrl+K)** is the Editor's glance at its own keys: it lists the Editor's table
+  and keys added with `add`, not Notes' or Plan's declared ones, which are listed in Settings.
+- **Locking Save, Undo, Redo and the clipboard** inside a workspace is each table's `fixed`, a
+  convention the registry does not check; only Ctrl+S is enforced, as an application key.
+- **The Editor's Ctrl+M** (Add Comment, through `add`) is not known to Settings until the Editor is
+  on screen, so another Editor command could be given Ctrl+M from Home, and Add Comment's key would
+  then be refused quietly. This was so before; moving Add Comment into the table, rebindable, closes
+  it, and is left for Noah to decide.
+
+`docs/WORKSPACES.md` and `app/src/workspaces/_template/` move with this (rule 3): the guide lists
+`declareHotkeys`, the rule above, and the retired calls as history; the template declares its key.
+`test/app/toolbox.test.ts` checks the version is 2 and that no toolbox carries a retired call;
+`test/app/hotkey-tables.test.ts` holds the rule, Settings from Home included.
