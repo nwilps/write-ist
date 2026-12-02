@@ -42,7 +42,8 @@ import { SKETCH_FILE, SKETCH_FOLDER, sketchWorkspace } from "../support/sketch-w
 vi.mock("../../app/src/spell-tauri.ts", () => ({ tauriSpellEngine: fakeEngine() }));
 const { WORKSPACES } = await import("../../app/src/workspaces/registry.ts");
 const { RESERVED_KEYS, shortcutCommands } = await import("../../app/src/workspaces/editor/commands.ts");
-const { shortcutGroups } = await import("../../app/src/workspaces/editor/keyboard-shortcuts-dialog.ts");
+const { glanceAt } = await import("../../app/src/shell/hotkeys.ts");
+const { chordHint } = await import("../../app/src/screens/shortcuts.ts");
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const APP = join(root, "app", "src");
@@ -162,8 +163,9 @@ describe("the toolbox is the only door (ADR-0045)", () => {
     expect(WORKSPACES.map((workspace) => workspace.id)).not.toContain("sketch");
   });
 
-  it("is version 2, and says so on every toolbox", async () => {
-    expect(TOOLBOX_VERSION).toBe(2);
+  it("is version 3, and says so on every toolbox", async () => {
+    // Raised 2026-12-02 (ADR-0045, amended): Ctrl+K, Ctrl+Z and Ctrl+Y became the application's global keys.
+    expect(TOOLBOX_VERSION).toBe(3);
     const { manifest, probe } = sketchWorkspace();
     await openProject([...WORKSPACES, manifest]);
     alt(manifest.key);
@@ -269,7 +271,8 @@ const press = (key: string, init: KeyboardEventInit = {}) => {
   return event;
 };
 const alt = (key: string) => press(key, { altKey: true });
-const viewRows = () => shortcutGroups().find((group) => group.name === "View")!.rows.map((row) => `${row.label} ${row.hints.join("")}`);
+/** The keys that are everyone's, as View ▸ Hotkeys lists them: the tabs' Alt keys among them. */
+const viewRows = () => glanceAt(undefined).find((section) => section.heading === "Everywhere")!.rows.map((row) => `${row.label} ${row.chords.map(chordHint).join("")}`);
 const switchNamed = (scope: ParentNode, label: string) => {
   const found = [...scope.querySelectorAll<HTMLLabelElement>("label")].find((each) => each.textContent === label);
   return found === undefined ? undefined : scope.querySelector<HTMLButtonElement>(`#${CSS.escape(found.htmlFor)}`) ?? undefined;
@@ -402,13 +405,16 @@ describe("Sketch, a workspace registered only in this test, through its toolbox 
     const { into, probe } = await withSketch();
     expect(listedHotkeys().find((row) => row.id === "sketch-tidy")).toEqual({
       id: "sketch-tidy",
-      label: "Tidy Sketch (Sketch)",
+      label: "Tidy Sketch",
       defaults: [{ key: "j", mod: true }],
       fixed: false,
       scope: "sketch",
+      heading: "Sketch",
     });
-    // The Editor's Ctrl+K list is the Editor's own: Sketch's key is in Settings.
-    expect(shortcutGroups().map((group) => group.name)).toEqual(["File", "Edit", "View", "Writing"]);
+    // Ctrl+K's list is for the workspace on screen (the toolbox survey, 1f): Sketch's key in Sketch's, not the Editor's.
+    expect(glanceAt("editor").map((section) => section.heading)).toEqual(["Editor", "Screenplay", "Everywhere"]);
+    expect(glanceAt("sketch").map((section) => section.heading)).toEqual(["Sketch", "Everywhere"]);
+    expect(glanceAt("sketch")[0]!.rows).toEqual([{ label: "Tidy Sketch", chords: [{ key: "j", mod: true }] }]);
 
     expect(press("j", { ctrlKey: true }).defaultPrevented).toBe(true);
     expect(probe.tidied).toBe(1);
@@ -421,12 +427,21 @@ describe("Sketch, a workspace registered only in this test, through its toolbox 
 
   it("may not declare an application key, and may declare a key another workspace has (ADR-0045, amended 2026-12-01)", () => {
     const sketch = { id: "sketch", name: "Sketch" };
-    for (const chord of [{ key: "Escape" }, { key: "s", mod: true }, { key: "ArrowLeft", alt: true }, { key: "ArrowRight", alt: true }] as const) {
+    // The application's own keys, and since version 3 its global keys: Hotkeys, Undo and Redo (the toolbox survey, 1e and 1f).
+    for (const chord of [
+      { key: "Escape" },
+      { key: "s", mod: true },
+      { key: "ArrowLeft", alt: true },
+      { key: "ArrowRight", alt: true },
+      { key: "k", mod: true },
+      { key: "z", mod: true },
+      { key: "y", mod: true },
+    ] as const) {
       expect(() => declareHotkeys(sketch, [{ id: "try", label: "Try", chord }]), chord.key).toThrow(/is the application's .* key, so Sketch cannot declare it/);
     }
-    // The Editor's keys — its Hotkeys, the surface's Bold, its Add Comment — and Notes' Spellcheck answer only
+    // The Editor's keys — the surface's Bold, its Add Comment — and Notes' Spellcheck answer only
     // while those workspaces are on screen, so Sketch may have them for its own.
-    for (const chord of [{ key: "k", mod: true }, { key: "b", mod: true }, { key: "m", mod: true }, { key: ";", mod: true }] as const) {
+    for (const chord of [{ key: "b", mod: true }, { key: "m", mod: true }, { key: ";", mod: true }] as const) {
       expect(() => declareHotkeys(sketch, [{ id: "try", label: "Try", chord }]), chord.key).not.toThrow();
     }
   });
@@ -549,9 +564,10 @@ describe("Sketch, a workspace registered only in this test, through its toolbox 
     document.body.replaceChildren();
     await openProject(WORKSPACES);
     expect(listedHotkeys().map((row) => row.id)).not.toContain("sketch-tidy");
-    // Add Comment is the Editor's declared command, in its table: listed under Writing.
-    expect(shortcutGroups().map((group) => group.name)).toEqual(["File", "Edit", "View", "Writing"]);
-    expect(shortcutGroups().find((group) => group.name === "Writing")!.rows).toContainEqual({ label: "Add Comment", hints: ["[Ctrl + M]"] });
+    // Add Comment is the Editor's declared command, in its table: listed under the Editor's name.
+    expect(glanceAt("editor").map((section) => section.heading)).toEqual(["Editor", "Screenplay", "Everywhere"]);
+    expect(glanceAt("editor")[0]!.rows).toContainEqual({ label: "Add Comment", chords: [{ key: "m", mod: true }] });
+    expect(glanceAt("sketch").map((section) => section.heading)).toEqual(["Everywhere"]);
     expect(viewRows().join("\n")).not.toContain("Sketch");
   });
 });

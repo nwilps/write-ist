@@ -30,7 +30,7 @@ export const PLACE_REST_MS = 5_000;
  * The toolbox is built from it and scopes it; a workspace never sees it. (Until
  * version 2 these were on the toolbox itself, as the earlier calls.)
  */
-export interface ShellCalls extends Pick<Toolbox, "project" | "report" | "leave" | "ledger" | "chooseCopyLocation" | "choosePdfLocation" | "pills" | "window"> {
+export interface ShellCalls extends Pick<Toolbox, "project" | "report" | "leave" | "ledger" | "chooseCopyLocation" | "choosePdfLocation" | "pills" | "window" | "keys"> {
   /** The whole disk, which `files` holds to the declared files. */
   readonly filesystem: Filesystem;
   /** Every workspace's places, which `memory` holds to this one's. */
@@ -270,6 +270,7 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
       whenChanged: detailsChanged,
     },
     window: shell.window,
+    keys: shell.keys,
   };
 
   return {

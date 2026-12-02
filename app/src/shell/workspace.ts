@@ -60,6 +60,8 @@ export type DetailsRequest = Omit<ProjectDetailsRoute, "renamed" | "detailsChang
 export interface SettingsRequest {
   readonly into: HTMLElement;
   readonly closed: () => void;
+  /** The section shown first: Hotkeys, from View ▸ Hotkeys' "All Hotkeys in Settings". Default General. Added 2026-12-02. */
+  readonly opensAt?: "Hotkeys";
 }
 
 /** Where a workspace's work stands against the disk. */
@@ -72,8 +74,11 @@ export type SaveState = "saved" | "unsaved" | "saving";
  * (2026-12-01) retired the calls the context had before the toolbox, and
  * `hotkeys.add` with them: every key a workspace has is declared in its
  * manifest (`WorkspaceManifest.hotkeys`), and is the writer's to rebind.
+ * Version 3 (2026-12-02) made Ctrl+K, Ctrl+Z and Ctrl+Y the application's
+ * global keys (Hotkeys, Undo, Redo): `declareHotkeys` and
+ * `declareSurfaceHotkeys` refuse them, as they refuse Escape and Ctrl+S.
  */
-export const TOOLBOX_VERSION = 2;
+export const TOOLBOX_VERSION = 3;
 
 /**
  * The names file, opened for the kinds a workspace declares
@@ -166,6 +171,18 @@ export interface WorkspaceKeyTable {
   readonly taken: () => readonly TakenKey[];
   /** The writer's own keys, by id, as Settings keeps them: answer these from now on. */
   readonly use: (bindings: Readonly<Record<string, readonly Chord[]>>) => void;
+  /**
+   * Something View ▸ Hotkeys draws after this table's rows, if anything: the
+   * screenplay's Tab order, drawn as a loop. Added 2026-12-02 (the toolbox
+   * survey, 1f).
+   */
+  readonly glance?: KeyGlance;
+}
+
+/** A drawing View ▸ Hotkeys shows after a table's rows, and how many rows tall it is, to balance the columns. */
+export interface KeyGlance {
+  readonly draw: () => HTMLElement;
+  readonly rows: number;
 }
 
 /** A goal for the Goal pill: what it says, and the hooks the stylesheet colours it by. */
@@ -393,6 +410,19 @@ export interface Toolbox {
     readonly whenAsked: (act: () => void) => () => void;
     /** The details were saved, from any workspace. Answers how to stop listening. */
     readonly whenChanged: (act: (details: ProjectDetails) => void) => () => void;
+  };
+
+  /**
+   * **Keys** — the application's one registry of keys, as a workspace uses it
+   * beyond declaring its own (the toolbox survey, 1f). Added 2026-12-02.
+   */
+  readonly keys: {
+    /**
+     * Open View ▸ Hotkeys over this workspace — its keys, its surfaces', and
+     * the keys that are everyone's — or close it if it is open: what Ctrl+K,
+     * the application's, does wherever focus is.
+     */
+    readonly showHotkeys: () => void;
   };
 
   /** **The window** — the writer switched to another application, or came back. */

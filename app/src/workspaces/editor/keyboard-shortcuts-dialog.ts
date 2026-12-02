@@ -1,77 +1,17 @@
 /**
- * Hotkeys: a glance at the keys that matter while writing.
+ * **The screenplay's Tab order, for View ▸ Hotkeys** (the toolbox survey, 1f):
+ * the glance itself is the application's now (`app/src/screens/hotkeys-dialog.ts`),
+ * read from the one registry for whichever workspace is on screen. What is
+ * the Editor's is this drawing, which follows its surface's keys there
+ * (`WorkspaceKeyTable.glance`).
  *
- * Read-only: keys are changed in Settings ▸ Hotkeys. Every row is
- * generated from the command table (`commands.ts`) — with the workspace tabs'
- * keys read from the registry (`withWorkspaceTabs`) — when the dialog opens: a
- * command with a key is listed, under the group it belongs to, with every key
- * that asks for it now, the writer's own included (`hintsOf`), the first being
- * the hint the menus draw. A command with no key is not, and nothing is listed
- * that the table does not answer, so this list and the keys cannot drift apart.
- *
- * Under Writing, with no heading of its own, the Tab order: a row each for Tab
- * and Shift+Tab, then the loop they step a line's element type round, read from
- * the surface's own Tab order (`Surface.elements.tabOrder`). It is its own section and its own
- * helper, so it can be taken out whole.
- *
- * The Editor's keys only: Notes' and Plan's are listed in Settings ▸ Hotkeys,
- * with every other key.
- *
- * New Project's dialog, built from its pieces, its shared button and keys among
- * them: a modal `<dialog>` with no heading, Escape closes it natively, and it
- * opens with nothing focused, as Goals does. Its own key closes it again.
+ * A row each for Tab and Shift+Tab, then the loop they step a line's element
+ * type round, read from the surface's own Tab order
+ * (`Surface.elements.tabOrder`). Its own section and its own helper, so it
+ * can be taken out whole.
  */
-import { chordsOf, commandById, hintsOf, tableFor, withWorkspaceTabs, type Command } from "./commands.ts";
 import { FIRST_SURFACE, type HostedSurface } from "../../surfaces/index.ts";
-import { chordMatches, dialogAction, dialogKeys, element } from "../../toolbox/index.ts";
-
-export interface KeyboardShortcutsDialogOptions {
-  readonly closed: () => void;
-  /** The surface the Editor hosts, whose keys and Tab order are listed. Default: the first. */
-  readonly surface?: HostedSurface;
-}
-
-/** The small labels the rows are grouped under, in the order they are drawn. */
-export type ShortcutGroupName = "File" | "Edit" | "View" | "Writing";
-
-export interface ShortcutRow {
-  readonly label: string;
-  /** `[Ctrl + S]`, one for each key that asks for it; the first is the hint the menus draw. */
-  readonly hints: readonly string[];
-}
-
-export interface ShortcutGroup {
-  readonly name: ShortcutGroupName;
-  readonly rows: readonly ShortcutRow[];
-}
-
-/** The id of the command that opens this dialog, whose key also closes it. */
-export const KEYBOARD_SHORTCUTS = "keyboard-shortcuts";
-
-/**
- * Where a command is listed: under its menu, or where the table says
- * (the workspace tabs under View), the clipboard with Edit, and everything
- * else with a key (the element types, Search, the scene jumps) under Writing.
- */
-function groupOf(command: Command): ShortcutGroupName {
-  if (command.menu !== undefined) return command.menu.name;
-  if (command.listedUnder !== undefined) return command.listedUnder;
-  if (command.context?.group === "clipboard") return "Edit";
-  return "Writing";
-}
-
-/** Every command with a key, grouped, in table order within each group. */
-export function shortcutGroups(surface: HostedSurface = FIRST_SURFACE): readonly ShortcutGroup[] {
-  const names: readonly ShortcutGroupName[] = ["File", "Edit", "View", "Writing"];
-  const commands = withWorkspaceTabs(tableFor(surface));
-  return names.map((name) => ({
-    name,
-    rows: commands.flatMap((command) => {
-      const hints = hintsOf(command);
-      return hints.length === 0 || groupOf(command) !== name ? [] : [{ label: command.label, hints }];
-    }),
-  }));
-}
+import { element, type KeyGlance } from "../../toolbox/index.ts";
 
 /** The element types Tab steps through, by the names the surface gives them. */
 export function tabCircuit(surface: HostedSurface = FIRST_SURFACE): readonly string[] {
@@ -81,21 +21,13 @@ export function tabCircuit(surface: HostedSurface = FIRST_SURFACE): readonly str
 /** A key, drawn as the menus draw theirs beside a command: plain, dim text, for reading, not for pressing. */
 const keyHint = (hint: string): HTMLElement => element("span", { className: "shortcuts__key", textContent: hint });
 
-function drawGroup(group: ShortcutGroup, after: readonly HTMLElement[] = []): HTMLElement {
-  return element("section", { className: "shortcuts__group" }, [
-    element("h2", { className: "new-project-dialog__label shortcuts__label", textContent: group.name }),
-    element(
-      "ul",
-      { className: "shortcuts__rows" },
-      group.rows.map((row) =>
-        element("li", { className: "shortcuts__row" }, [
-          element("span", { textContent: row.label }),
-          element("span", { className: "shortcuts__keys" }, row.hints.map(keyHint)),
-        ]),
-      ),
-    ),
-    ...after,
-  ]);
+/**
+ * The Tab order as View ▸ Hotkeys draws it after the surface's keys, and how
+ * tall it is: one blank row, Next and Previous, one blank row, and a row for
+ * each type.
+ */
+export function tabOrderGlance(surface: HostedSurface = FIRST_SURFACE): KeyGlance {
+  return { draw: () => drawTabOrder(surface), rows: tabCircuit(surface).length + 4 };
 }
 
 /** A piece of the loop's drawing: lines and arrowheads, which a screen reader skips. */
@@ -112,7 +44,7 @@ const arrow = (className: string, head: string): HTMLElement =>
  * the last and back into the first. A section of its own, so dropping it is
  * deleting this and its call.
  */
-function drawTabOrder(surface: HostedSurface): HTMLElement {
+export function drawTabOrder(surface: HostedSurface): HTMLElement {
   const circuit = tabCircuit(surface);
   const last = circuit.length - 1;
   const steps = circuit.map((label, at) =>
@@ -142,45 +74,3 @@ function drawTabOrder(surface: HostedSurface): HTMLElement {
   ]);
 }
 
-export function openKeyboardShortcutsDialog(into: HTMLElement, options: KeyboardShortcutsDialogOptions): HTMLDialogElement {
-  const surface = options.surface ?? FIRST_SURFACE;
-  const groups = shortcutGroups(surface);
-  const group = (name: ShortcutGroupName): ShortcutGroup => groups.find((one) => one.name === name)!;
-  const column = (children: readonly HTMLElement[]): HTMLElement => element("div", { className: "shortcuts__column" }, children);
-
-  // Esc, because it closes from anywhere; the dialog's own key is in the list.
-  const close = dialogAction("Close", "Esc", "button");
-  // No heading, as New Project has none; the dialog is still named for a screen reader.
-  // File, Edit and View down one side; Writing, with the Tab order, alone on the other.
-  const modal = element("dialog", { className: "new-project-dialog shortcuts", ariaLabel: "Hotkeys" }, [
-    element("div", { className: "new-project-dialog__form" }, [
-      element("div", { className: "shortcuts__columns" }, [
-        column((["File", "Edit", "View"] as const).map((name) => drawGroup(group(name)))),
-        element("div", { className: "shortcuts__divider", role: "separator", ariaOrientation: "vertical" }),
-        column([drawGroup(group("Writing"), [drawTabOrder(surface)])]),
-      ]),
-      element("div", { className: "new-project-dialog__actions" }, [close]),
-    ]),
-  ]);
-  dialogKeys(modal, [[close]]);
-
-  // Heard here too, so the key that opened it closes it from anywhere inside.
-  // Not a held key: the dialog must not flicker while it is down.
-  const own = commandById(KEYBOARD_SHORTCUTS);
-  modal.addEventListener("keydown", (event) => {
-    if (own === undefined || !chordsOf(own).some((chord) => chordMatches(chord, event))) return;
-    event.preventDefault();
-    if (!event.repeat) modal.close();
-  });
-  close.addEventListener("click", () => modal.close());
-  modal.addEventListener("close", () => {
-    modal.remove();
-    options.closed();
-  });
-
-  into.append(modal);
-  modal.showModal();
-  // Nothing is assumed: no control lit, and the focus still inside the dialog.
-  modal.focus();
-  return modal;
-}

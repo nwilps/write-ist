@@ -557,16 +557,25 @@ export function openSettingsDialog(into: HTMLElement, options: SettingsDialogOpt
    */
   const meet = (one: string | undefined, other: string | undefined): boolean => one === undefined || other === undefined || one === other;
   /** Who has this key now where `except` answers, if anyone but it: a command, or a reserved key. */
-  const ownerOf = (chord: Chord, except: ShortcutCommand): string | undefined =>
-    commands.find(
+  const ownerOf = (chord: Chord, except: ShortcutCommand): string | undefined => {
+    const owner = commands.find(
       (command) => command !== except && meet(command.scope, except.scope) && keysOf(command).some((held) => chordsOverlap(held, chord)),
-    )?.label ??
-    options.shortcuts.reserved.find((reserved) => meet(reserved.scope, except.scope) && chordsOverlap(reserved.chord, chord))?.label;
+    );
+    // Under another heading, it is named with it: a global key's clash with Notes' Spellcheck is "Spellcheck (Notes)".
+    if (owner !== undefined) return owner.scope === undefined || owner.heading === undefined || owner.heading === except.heading ? owner.label : `${owner.label} (${owner.heading})`;
+    return (
+      options.shortcuts.reserved.find((reserved) => meet(reserved.scope, except.scope) && chordsOverlap(reserved.chord, chord))?.label
+    );
+  };
   /** Keep a command's keys: dropped from the file when they are its own again. */
   const setKeys = (command: ShortcutCommand, keys: readonly KeyBinding[]): void => {
     const { [command.id]: _old, ...others } = current.keyBindings;
     update({ ...current, keyBindings: sameKeys(keys, command.defaults) ? others : { ...others, [command.id]: keys } });
   };
+  /** Names listed under more than one heading: Spellcheck, the Editor's and Notes'. */
+  const shared = new Set(
+    commands.filter((command) => commands.some((other) => other.label === command.label && other.heading !== command.heading)).map((command) => command.label),
+  );
   const keyCells = commands.map((command) => keyCell(command));
   /**
    * One command's cell: its name, and at the far right its keys as chips, or
@@ -575,6 +584,8 @@ export function openSettingsDialog(into: HTMLElement, options: SettingsDialogOpt
    * its chips only words, and a lock where the + would be.
    */
   function keyCell(command: ShortcutCommand): { readonly cell: HTMLLIElement; readonly rows: () => HTMLElement[][] } {
+    // What a screen reader calls it: with its heading where the name is under more than one ("Spellcheck (Notes)").
+    const spoken = command.heading !== undefined && shared.has(command.label) ? `${command.label} (${command.heading})` : command.label;
     const chips = element("div", { className: "settings__chips" });
     const note = element("p", { className: "settings__cell-note", hidden: true });
     note.setAttribute("aria-live", "polite");
@@ -599,9 +610,9 @@ export function openSettingsDialog(into: HTMLElement, options: SettingsDialogOpt
       controls = [];
       const drawn: HTMLElement[] = keys.map((chord, at) => {
         const chip = element("button", { type: "button", className: "settings__chip", textContent: chordName(chord) });
-        chip.setAttribute("aria-label", `Change ${command.label}: ${chordName(chord)}`);
+        chip.setAttribute("aria-label", `Change ${spoken}: ${chordName(chord)}`);
         chip.addEventListener("click", () => capture(chip, at));
-        const remove = element("button", { type: "button", className: "settings__chip-remove", ariaLabel: `Remove ${chordName(chord)} from ${command.label}` }, [
+        const remove = element("button", { type: "button", className: "settings__chip-remove", ariaLabel: `Remove ${chordName(chord)} from ${spoken}` }, [
           icon(X, "settings__chip-icon"),
         ]);
         remove.addEventListener("click", () => {
@@ -614,12 +625,12 @@ export function openSettingsDialog(into: HTMLElement, options: SettingsDialogOpt
       });
       if (keys.length === 0) {
         const blank = element("button", { type: "button", className: "settings__chip settings__chip--blank", textContent: "Blank" });
-        blank.setAttribute("aria-label", `Set a key for ${command.label}`);
+        blank.setAttribute("aria-label", `Set a key for ${spoken}`);
         blank.addEventListener("click", () => capture(blank, 0));
         controls.push(blank);
         drawn.push(blank);
       }
-      const add = element("button", { type: "button", className: "settings__icon-button", ariaLabel: `Add a key for ${command.label}` }, [
+      const add = element("button", { type: "button", className: "settings__icon-button", ariaLabel: `Add a key for ${spoken}` }, [
         icon(CirclePlus, "settings__icon"),
       ]);
       add.disabled = keys.length >= MOST_BINDINGS;
@@ -627,7 +638,7 @@ export function openSettingsDialog(into: HTMLElement, options: SettingsDialogOpt
       controls.push(add);
       drawn.push(add);
       if (!sameKeys(keys, command.defaults)) {
-        const reset = element("button", { type: "button", className: "settings__icon-button settings__icon-button--quiet", ariaLabel: `Reset ${command.label} to its own keys` }, [
+        const reset = element("button", { type: "button", className: "settings__icon-button settings__icon-button--quiet", ariaLabel: `Reset ${spoken} to its own keys` }, [
           icon(RotateCcw, "settings__icon"),
         ]);
         reset.addEventListener("click", () => {
@@ -656,7 +667,7 @@ export function openSettingsDialog(into: HTMLElement, options: SettingsDialogOpt
       say(undefined);
       const listening = element("button", { type: "button", className: "settings__chip settings__chip--capturing", textContent: "Press keys…" });
       listening.setAttribute(CAPTURES_KEYS, "");
-      listening.setAttribute("aria-label", `Press the new key for ${command.label}, or Escape to cancel`);
+      listening.setAttribute("aria-label", `Press the new key for ${spoken}, or Escape to cancel`);
       const swapped = from.closest(".settings__chip-pair") ?? from;
       swapped.replaceWith(listening);
       controls = [listening];
@@ -717,9 +728,12 @@ export function openSettingsDialog(into: HTMLElement, options: SettingsDialogOpt
     };
   }
   /**
-   * The cells in the table's order, one list. The keys a surface declares are
-   * listed together under its name (ADR-0046, amended 2026-12-01): a short
-   * heading, and their cells in a list of their own inside the one list.
+   * The cells in the table's order, one list, each heading's together: the
+   * keys that are the same everywhere first (Everywhere: the application's own,
+   * locked, and its global keys, the toolbox survey, 1f), then each
+   * workspace's, then each surface's under its name (ADR-0046, amended
+   * 2026-12-01): a short heading, and their cells in a list of their own
+   * inside the one list.
    */
   const keyItems: HTMLLIElement[] = [];
   commands.forEach((command, at) => {

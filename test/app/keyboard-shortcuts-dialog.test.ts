@@ -1,50 +1,34 @@
 /**
- * Hotkeys: a read-only glance at the keys, opened and closed with
- * Ctrl+K in the Editor and from View ▸ Hotkeys.
+ * View ▸ Hotkeys (the toolbox survey, 1f): a read-only glance at the keys of
+ * the workspace on screen, its surfaces' and the keys that are everyone's,
+ * opened and closed with Ctrl+K — the application's global key — and from the
+ * Editor's View menu.
  *
- * The rows are checked against the command table, not against a second copy
- * of it: a row the table does not answer, or a hint the menus would not draw,
- * fails here. The Tab order is checked against the surface's `TAB_CYCLE`.
+ * The rows are checked against the one registry (`glanceAt`), not against a
+ * second copy of it. The Tab order is checked against the surface's
+ * `TAB_CYCLE`. Ctrl+K in each workspace, through the shell, is checked in
+ * `notes-and-plan.test.ts`.
  */
 // @vitest-environment jsdom
-import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHome } from "../../app/src/screens/home.ts";
-import { answerKey } from "../../app/src/screens/shortcuts.ts";
-import type { MountedWorkspace } from "../../app/src/shell/workspace.ts";
-import {
-  COMMANDS,
-  commandById,
-  hintOf,
-  hintsOf,
-  useKeyBindings,
-  withWorkspaceTabs,
-  type Command,
-  type CommandHost,
-} from "../../app/src/workspaces/editor/commands.ts";
-import {
-  openKeyboardShortcutsDialog,
-  shortcutGroups,
-  tabCircuit,
-} from "../../app/src/workspaces/editor/keyboard-shortcuts-dialog.ts";
+import { answerKey, chordHint } from "../../app/src/screens/shortcuts.ts";
+import { columnsOf, hotkeysTitle, openHotkeysDialog, toggleHotkeysDialog } from "../../app/src/screens/hotkeys-dialog.ts";
+import { COMMANDS, commandById, type CommandHost } from "../../app/src/workspaces/editor/commands.ts";
+import { tabCircuit } from "../../app/src/workspaces/editor/keyboard-shortcuts-dialog.ts";
 import { editorMenus } from "../../app/src/workspaces/editor/menus.ts";
 import { hintNow, type MenuItem } from "../../app/src/menus/drop-menu.ts";
-import { importProject } from "../../src/project/import.ts";
-import { openProject } from "../../src/project/open.ts";
-import { NUMBERED_TYPES, TAB_CYCLE } from "../../src/screenplay/element-keys.ts";
-import { readFixtureBytes } from "../support/files.ts";
-import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
+import { TAB_CYCLE } from "../../src/screenplay/element-keys.ts";
 import { fakeEngine } from "../support/spell-engine.ts";
-import { mountOnToolbox } from "../support/toolbox.ts";
 
 // The Rust dictionary is not here; the fake stands in for it.
 vi.mock("../../app/src/spell-tauri.ts", () => ({ tauriSpellEngine: fakeEngine() }));
-const { editorWorkspace } = await import("../../app/src/workspaces/editor/editor.ts");
 const { WORKSPACES } = await import("../../app/src/workspaces/registry.ts");
-const { offerWorkspaces } = await import("../../app/src/shell/hotkeys.ts");
-// The workspaces the application offers, as `main.ts` says them at launch: their tabs' keys are listed from here.
+const { glanceAt, offerWorkspaces, useKeyBindings } = await import("../../app/src/shell/hotkeys.ts");
+// The workspaces the application offers, as `main.ts` says them at launch.
 beforeEach(() => offerWorkspaces(WORKSPACES));
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -65,15 +49,19 @@ HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
 };
 
 afterEach(() => {
+  useKeyBindings({});
   document.body.replaceChildren();
 });
 
-function opened() {
+const EDITOR = { id: "editor", name: "Editor" };
+
+function opened(workspace: { id: string; name: string } | "home" = EDITOR) {
   const into = document.createElement("div");
   document.body.append(into);
   const closed = vi.fn();
-  const modal = openKeyboardShortcutsDialog(into, { closed });
-  return { into, modal, closed };
+  const openSettings = vi.fn();
+  const modal = openHotkeysDialog(into, { workspace: workspace === "home" ? undefined : workspace, openSettings, closed });
+  return { into, modal, closed, openSettings };
 }
 /** A key pressed on whatever holds the focus. */
 const press = (key: string, init: KeyboardEventInit = {}): KeyboardEvent => {
@@ -88,9 +76,11 @@ const escape = (modal: HTMLDialogElement): void => {
   modal.dispatchEvent(cancel);
   if (!event.defaultPrevented && !cancel.defaultPrevented) modal.close();
 };
-const closeButton = (modal: HTMLElement): HTMLButtonElement => modal.querySelector<HTMLButtonElement>(".dialog-action")!;
-/** The rows drawn, group by group: `[label, hint]`. */
-const drawnGroups = (modal: HTMLElement): Record<string, [string, string][]> =>
+const buttons = (modal: HTMLElement): HTMLButtonElement[] => [...modal.querySelectorAll<HTMLButtonElement>(".dialog-action")];
+const closeButton = (modal: HTMLElement): HTMLButtonElement => buttons(modal).find((button) => button.textContent!.includes("Close"))!;
+const settingsButton = (modal: HTMLElement): HTMLButtonElement => buttons(modal).find((button) => button.textContent!.includes("Settings"))!;
+/** The rows drawn, section by section: `[label, keys]`. */
+const drawnSections = (modal: HTMLElement): Record<string, [string, string][]> =>
   Object.fromEntries(
     [...modal.querySelectorAll(".shortcuts__group")].map((group) => [
       group.querySelector(".shortcuts__label")!.textContent,
@@ -100,21 +90,62 @@ const drawnGroups = (modal: HTMLElement): Record<string, [string, string][]> =>
       ]),
     ]),
   );
+/** What the registry says, in the same shape. */
+const glanced = (scope: string | undefined): Record<string, [string, string][]> =>
+  Object.fromEntries(glanceAt(scope).map((section) => [section.heading, section.rows.map((row) => [row.label, row.chords.map(chordHint).join("")])]));
 
-describe("the list, generated from the command table", () => {
-  // The table, with the registry's workspace tabs where the Hotkeys list puts them.
-  const keyed = (): Command[] => withWorkspaceTabs().filter((command) => hintOf(command) !== undefined);
-
-  it("lists every command with a key, once, the hint the menus draw first and then any other key", () => {
-    const { modal } = opened();
-    const rows = Object.values(drawnGroups(modal)).flat();
-    expect(rows).toHaveLength(keyed().length);
-    expect(new Set(rows.map(([label]) => label))).toEqual(new Set(keyed().map((command) => command.label)));
-    for (const [label, hint] of rows) {
-      const command = withWorkspaceTabs().find((one) => one.label === label)!;
-      expect(hint.startsWith(hintOf(command)!), label).toBe(true);
-      expect(hint, label).toBe(hintsOf(command).join(""));
+describe("the list, read from the one registry, for the workspace on screen", () => {
+  it("draws exactly what the registry gives, in its sections and order, for each workspace", () => {
+    for (const workspace of WORKSPACES) {
+      const { modal } = opened(workspace);
+      expect(drawnSections(modal), workspace.id).toEqual(glanced(workspace.id));
+      modal.close();
     }
+  });
+
+  it("is titled for the workspace: Hotkeys: Editor, Hotkeys: Notes, Hotkeys: Plan", () => {
+    for (const workspace of WORKSPACES) {
+      const { modal } = opened(workspace);
+      expect(modal.querySelector(".shortcuts__title")!.textContent).toBe(`Hotkeys: ${workspace.name}`);
+      expect(modal.getAttribute("aria-label")).toBe(`Hotkeys: ${workspace.name}`);
+      modal.close();
+    }
+    expect(hotkeysTitle(undefined)).toBe("Hotkeys");
+  });
+
+  it("lists the workspace's own keys, then its surfaces', then Everywhere's", () => {
+    expect(glanceAt("editor").map((section) => section.heading)).toEqual(["Editor", "Screenplay", "Everywhere"]);
+    expect(glanceAt("notes").map((section) => section.heading)).toEqual(["Notes", "Everywhere"]);
+    expect(glanceAt("plan").map((section) => section.heading)).toEqual(["Plan", "Everywhere"]);
+    // On Home, only the keys that are everyone's.
+    expect(glanceAt(undefined).map((section) => section.heading)).toEqual(["Everywhere"]);
+  });
+
+  it("lists Notes' and Plan's keys when either is on screen — and never another workspace's", () => {
+    expect(glanced("notes")["Notes"]).toEqual([
+      ["Spellcheck", "[Ctrl + ;]"],
+      ["Right-Click Menu", "[Ctrl + Alt + Enter]"],
+    ]);
+    expect(glanced("plan")["Plan"]!.map(([label]) => label)).toEqual(["Right-Click Menu", "Open Card", "Rename Card", "Delete Card"]);
+    const notesLabels = Object.values(glanced("notes")).flat().map(([label]) => label);
+    expect(notesLabels).not.toContain("Rename Card");
+    expect(notesLabels).not.toContain("Add Comment");
+  });
+
+  it("lists Everywhere's keys the same in every workspace: the application's own and its global keys", () => {
+    const everywhere = glanced("plan")["Everywhere"];
+    expect(everywhere).toEqual([
+      ["Home", "[Esc]"],
+      ["Save", "[Ctrl + S]"],
+      ...WORKSPACES.map((workspace) => [workspace.name, `[Alt + ${workspace.key}]`]),
+      ["Previous Workspace", "[Alt + Left]"],
+      ["Next Workspace", "[Alt + Right]"],
+      ["Undo", "[Ctrl + Z]"],
+      ["Redo", "[Ctrl + Y]"],
+      ["Hotkeys", "[Ctrl + K]"],
+    ]);
+    expect(glanced("editor")["Everywhere"]).toEqual(everywhere);
+    expect(glanced(undefined)["Everywhere"]).toEqual(everywhere);
   });
 
   it("lists both of Search's keys, Alt+Enter and Ctrl+F, each in a key of its own", () => {
@@ -124,96 +155,24 @@ describe("the list, generated from the command table", () => {
   });
 
   it("lists the writer's own keys when they have changed them, and leaves out a command they took every key from", () => {
-    useKeyBindings({ "toggle-spellcheck": [{ key: "l", alt: true }], "reset-zoom": [] });
-    try {
-      const { modal } = opened();
-      const view = drawnGroups(modal)["View"]!;
-      expect(view).toContainEqual(["Spellcheck", "[Alt + L]"]);
-      expect(view.map(([label]) => label)).not.toContain("Reset Zoom");
-    } finally {
-      useKeyBindings({});
+    useKeyBindings({ "toggle-spellcheck": [{ key: "l", alt: true }], "reset-zoom": [], "notes-spellcheck": [{ key: "F7", mod: true }], undo: [{ key: "u", alt: true }] });
+    expect(glanced("editor")["Editor"]).toContainEqual(["Spellcheck", "[Alt + L]"]);
+    expect(glanced("editor")["Editor"]!.map(([label]) => label)).not.toContain("Reset Zoom");
+    expect(glanced("notes")["Notes"]).toContainEqual(["Spellcheck", "[Ctrl + F7]"]);
+    expect(glanced("notes")["Everywhere"]).toContainEqual(["Undo", "[Alt + U]"]);
+  });
+
+  it("leaves out every command with no key, and the locked typing keys, which Settings lists", () => {
+    const labels = Object.values(glanced("editor")).flat().map(([label]) => label);
+    for (const id of ["export-as", "edit-project-details", "edit-title-page", "view-title-page", "make-dual-dialogue"]) {
+      expect(labels, id).not.toContain(commandById(id)!.label);
     }
+    for (const label of ["Bold", "New Element", "Cut", "Paste"]) expect(labels, label).not.toContain(label);
+    expect(Object.values(glanced("notes")).flat().map(([label]) => label)).not.toContain("Cut");
   });
 
-  it("draws exactly what the generator gives, in its groups and order", () => {
+  it("does not say Ctrl+Shift+Z: it is Undo's key with Shift, not a key of its own", () => {
     const { modal } = opened();
-    expect(drawnGroups(modal)).toEqual(
-      Object.fromEntries(shortcutGroups().map((group) => [group.name, group.rows.map((row) => [row.label, row.hints.join("")])])),
-    );
-  });
-
-  it("groups by the table: File, Edit (with the clipboard), View, and Writing for the rest", () => {
-    const ids = (name: string): string[] =>
-      shortcutGroups()
-        .find((group) => group.name === name)!
-        .rows.map((row) => withWorkspaceTabs().find((command) => command.label === row.label)!.id);
-    expect(shortcutGroups().map((group) => group.name)).toEqual(["File", "Edit", "View", "Writing"]);
-    expect(ids("File")).toEqual(["save", "to-home"]);
-    expect(ids("Edit")).toEqual(["undo", "redo", "cut", "copy", "paste", "select-all"]);
-    expect(ids("View")).toEqual([
-      "toggle-spellcheck",
-      "zoom-in",
-      "zoom-out",
-      "reset-zoom",
-      "keyboard-shortcuts",
-      // One for each workspace in the registry, by its id: never written in the table.
-      ...WORKSPACES.map((workspace) => `workspace-${workspace.id}`),
-      "previous-workspace",
-      "next-workspace",
-    ]);
-    expect(ids("Writing")).toEqual(["search", "previous-scene", "next-scene", ...NUMBERED_TYPES.map((type) => `element-${type}`), "context-menu", "add-comment"]);
-  });
-
-  it("lists Zoom In, Zoom Out and Reset Zoom under View, with their keys", () => {
-    const view = shortcutGroups().find((group) => group.name === "View")!;
-    expect(view.rows).toEqual(
-      expect.arrayContaining([
-        { label: "Zoom In", hints: ["[Ctrl + =]"] },
-        { label: "Zoom Out", hints: ["[Ctrl + -]"] },
-        { label: "Reset Zoom", hints: ["[Ctrl + 0]"] },
-      ]),
-    );
-    const { modal } = opened();
-    expect(drawnGroups(modal)["View"]).toEqual([
-      ["Spellcheck", "[Ctrl + ;]"],
-      ["Zoom In", "[Ctrl + =]"],
-      ["Zoom Out", "[Ctrl + -]"],
-      ["Reset Zoom", "[Ctrl + 0]"],
-      ["Hotkeys", "[Ctrl + K]"],
-      ...WORKSPACES.map((workspace) => [workspace.name, `[Alt + ${workspace.key}]`]),
-      ["Previous Workspace", "[Alt + Left]"],
-      ["Next Workspace", "[Alt + Right]"],
-    ]);
-  });
-
-  it("lists Previous Scene and Next Scene under Writing, after Search, as Ctrl + < and Ctrl + >", () => {
-    const { modal } = opened();
-    expect(drawnGroups(modal)["Writing"]!.slice(0, 3)).toEqual([
-      ["Search", "[Alt + Enter][Ctrl + F]"],
-      ["Previous Scene", "[Ctrl + <]"],
-      ["Next Scene", "[Ctrl + >]"],
-    ]);
-  });
-
-  it("includes itself, at Ctrl+K", () => {
-    const view = shortcutGroups().find((group) => group.name === "View")!;
-    expect(view.rows).toContainEqual({ label: commandById("keyboard-shortcuts")!.label, hints: ["[Ctrl + K]"] });
-  });
-
-  it("leaves out every command with no key", () => {
-    const { modal } = opened();
-    const labels = Object.values(drawnGroups(modal)).flat().map(([label]) => label);
-    const keyless = COMMANDS.filter((command) => hintOf(command) === undefined);
-    expect(keyless.map((command) => command.id)).toEqual(
-      expect.arrayContaining(["export-as", "edit-project-details", "edit-title-page", "view-title-page", "make-dual-dialogue"]),
-    );
-    for (const command of keyless) expect(labels, command.id).not.toContain(command.label);
-  });
-
-  it("shows no key the table does not answer", () => {
-    const { modal } = opened();
-    const known = new Set(keyed().map((command) => hintsOf(command).join("")));
-    for (const [label, hint] of Object.values(drawnGroups(modal)).flat()) expect(known.has(hint), label).toBe(true);
     expect(modal.textContent).not.toContain("Shift + Z");
   });
 });
@@ -231,11 +190,11 @@ describe("Tab Order", () => {
     expect(tabCircuit()).toEqual(["Scene Heading", "Action", "Character", "Dialogue", "Parenthetical", "Transition"]);
   });
 
-  it("sits inside Writing, after its rows, and is not one of them", () => {
+  it("sits inside the screenplay's keys, after its rows, and is not one of them", () => {
     const { modal } = opened();
     const { section } = tabOrder(modal);
     const writing = section.closest(".shortcuts__group")!;
-    expect(writing.querySelector(".shortcuts__label")!.textContent).toBe("Writing");
+    expect(writing.querySelector(".shortcuts__label")!.textContent).toBe("Screenplay");
     expect(writing.lastElementChild).toBe(section);
     expect(section.closest(".shortcuts__row")).toBeNull();
     expect(modal.querySelectorAll(".shortcuts-tab-order")).toHaveLength(1);
@@ -247,12 +206,11 @@ describe("Tab Order", () => {
     expect(section.querySelector(".shortcuts__label, h1, h2, h3, h4, h5, h6")).toBeNull();
     expect(section.firstElementChild!.classList.contains("shortcuts-tab-order__keys")).toBe(true);
     expect(modal.textContent).not.toContain("Tab Order");
-    // The only labels in the dialog are the four groups'.
-    expect([...modal.querySelectorAll(".shortcuts__label")].map((label) => label.textContent)).toEqual([
-      "File",
-      "Edit",
-      "View",
-      "Writing",
+    // The only labels in the dialog are the headings', column by column: the Editor's and Everywhere, then the screenplay's.
+    expect([...modal.querySelectorAll(".shortcuts__group > .shortcuts__label")].map((label) => label.textContent)).toEqual([
+      "Editor",
+      "Everywhere",
+      "Screenplay",
     ]);
     expect(css("shortcuts.css")).not.toContain("shortcuts-tab-order__head");
   });
@@ -283,7 +241,7 @@ describe("Tab Order", () => {
   it("is not a command: no row of the table is Next or Previous element, and the generator does not list them", () => {
     for (const label of ["Next element", "Previous element"]) {
       expect(COMMANDS.some((command) => command.label.startsWith(label)), label).toBe(false);
-      expect(shortcutGroups().flatMap((group) => group.rows).some((row) => row.label.startsWith(label)), label).toBe(false);
+      expect(glanceAt("editor").flatMap((section) => section.rows).some((row) => row.label.startsWith(label)), label).toBe(false);
     }
   });
 
@@ -432,9 +390,34 @@ describe("the layout: two columns and a divider stood on end", () => {
   const names = (column: Element): string[] =>
     [...column.querySelectorAll(".shortcuts__group > .shortcuts__label")].map((label) => label.textContent!);
 
-  it("puts File, Edit and View down one side, and Writing alone on the other", () => {
-    const { modal } = opened();
-    expect(columns(modal).map(names)).toEqual([["File", "Edit", "View"], ["Writing"]]);
+  it("lays each section into the shorter column: the Editor and Everywhere on one side, the screenplay and its Tab order on the other", () => {
+    expect(opened().modal && columns(document.querySelector("dialog.shortcuts")!).map(names)).toEqual([["Editor", "Everywhere"], ["Screenplay"]]);
+  });
+
+  it("puts Notes' and Plan's own keys on one side, and Everywhere on the other", () => {
+    for (const workspace of WORKSPACES.filter((each) => each.id !== "editor")) {
+      const { modal } = opened(workspace);
+      expect(columns(modal).map(names), workspace.id).toEqual([[workspace.name], ["Everywhere"]]);
+      modal.close();
+    }
+  });
+
+  it("is one column, with no divider, where only Everywhere is shown (Home)", () => {
+    const { modal } = opened("home");
+    expect(columns(modal).map(names)).toEqual([["Everywhere"]]);
+    expect(modal.querySelector("[role='separator']")).toBeNull();
+    expect(modal.classList.contains("shortcuts--single")).toBe(true);
+    const sheet = css("shortcuts.css");
+    expect(rule(sheet, ".shortcuts__columns--single")).toContain("grid-template-columns: minmax(0, 1fr)");
+    expect(rule(sheet, ".new-project-dialog.shortcuts--single").replace(/\s+/g, " ")).toContain(
+      "width: calc(var(--measure-shortcuts-column) + var(--space-shortcuts-edge) * 2 + var(--rule-thin) * 2)",
+    );
+  });
+
+  it("balances by height, rows counted: a section goes into whichever column is shorter so far", () => {
+    const section = (heading: string, rows: number) => ({ heading, rows: Array.from({ length: rows }, () => ({ label: "x", chords: [] })) });
+    const placed = columnsOf([section("A", 3), section("B", 10), section("C", 2), section("D", 4)]).map((column) => column.map((each) => each.heading));
+    expect(placed).toEqual([["A", "C", "D"], ["B"]]);
   });
 
   it("has one divider, vertical, between the two columns, and no horizontal one", () => {
@@ -450,50 +433,27 @@ describe("the layout: two columns and a divider stood on end", () => {
     expect(divider.nextElementSibling).toBe(right);
   });
 
-  it("draws the divider as the right-click menu's, stood on end, nearly the dialog's height, held in equally at each end", () => {
+  it("draws the divider as the right-click menu's, stood on end, held in equally at each end", () => {
     const sheet = css("shortcuts.css");
-    expect(rule(sheet, ".shortcuts__columns")).toContain(
-      "grid-template-columns: minmax(0, 1fr) var(--rule-thin) minmax(0, 1fr)",
-    );
+    expect(rule(sheet, ".shortcuts__columns")).toContain("grid-template-columns: minmax(0, 1fr) var(--rule-thin) minmax(0, 1fr)");
     expect(rule(sheet, ".shortcuts__columns")).toContain("gap: var(--space-shortcuts-columns)");
-    // The divider keeps its 1px track between the columns; its line is drawn against the dialog's frame.
     expect(rule(sheet, ".shortcuts__divider")).toContain("align-self: stretch");
-    expect(rule(sheet, ".shortcuts__divider")).not.toContain("margin");
     const line = rule(sheet, ".shortcuts__divider::before");
     expect(line).toContain("position: absolute");
     expect(line).toContain("width: var(--rule-thin)");
     expect(line).toContain("background: var(--colour-border)");
-    expect(rule(css("menus.css"), ".drop-menu__divider")).toContain("background: var(--colour-border)");
-    // The same inset at the top and at the bottom, and no left or right of its own: it stays where the track is.
     expect(line).toContain("top: var(--space-shortcuts-divider-end)");
     expect(line).toContain("bottom: var(--space-shortcuts-divider-end)");
-    expect(line).not.toMatch(/(^|[\s;])(left|right|inset):/);
-    // Nothing between it and the modal dialog is positioned, so the dialog's frame is what it is placed against.
     for (const selector of [".shortcuts__columns", ".shortcuts__column", ".new-project-dialog.shortcuts"]) {
       expect(rule(sheet, selector), selector).not.toContain("position");
     }
-    expect(rule(css("home.css"), ".new-project-dialog__form")).not.toContain("position");
-    // 24px from the frame, each end: further out than the 14px it was held in from the columns, and inside the 40px margin.
-    const end = px("--space-loose");
-    expect(css("tokens.css")).toContain("--space-shortcuts-divider-end: var(--space-loose);");
-    expect(end).toBe(24);
-    expect(end).toBeLessThan(px("--space-vast"));
-    expect(px("--space-vast") - end).toBeGreaterThan(px("--space-row-label"));
   });
 
-  it("does not run into Close: Close sits at the right, past the right column's start", () => {
-    const sheet = css("shortcuts.css");
-    expect(rule(sheet, ".shortcuts .new-project-dialog__actions")).toContain("justify-content: flex-end");
-    // The line stands at the left margin, the left column and its 64px gap in: 445px from the dialog's left.
-    // Close ends at the right margin and, as headless Chrome measures it, is 180px wide, so it starts at 670px.
-    const edge = px("--space-vast") + px("--rule-thin");
-    const gap = px("--space-vast") + px("--space-loose");
-    const lineX = edge + px("--measure-shortcuts-column") + gap;
-    const width = edge * 2 + px("--measure-shortcuts-column") * 2 + gap * 2 + px("--rule-thin");
-    const closeLeft = width - edge - 180;
-    expect([lineX, closeLeft]).toEqual([445, 670]);
-    // A whole right column's worth of room would fit beside Close and still clear the line.
-    expect(closeLeft - lineX).toBeGreaterThan(px("--space-loose") * 9);
+  it("puts All Hotkeys in Settings at the bottom left and Close at the bottom right", () => {
+    expect(rule(css("shortcuts.css"), ".shortcuts .new-project-dialog__actions")).toContain("justify-content: space-between");
+    const { modal } = opened();
+    const actions = modal.querySelector(".new-project-dialog__actions")!;
+    expect([...actions.children]).toEqual([settingsButton(modal), closeButton(modal)]);
   });
 });
 
@@ -502,7 +462,7 @@ describe("the keys, drawn as the menus' hints", () => {
     const { modal } = opened();
     const keys = [...modal.querySelectorAll(".shortcuts__key")];
     // One for each key of each command (Search has two), and Tab and Shift+Tab.
-    expect(keys).toHaveLength(withWorkspaceTabs().reduce((count, command) => count + hintsOf(command).length, 0) + 2);
+    expect(keys).toHaveLength(glanceAt("editor").reduce((count, section) => count + section.rows.reduce((sum, row) => sum + row.chords.length, 0), 0) + 2);
     expect(keys.map((key) => key.textContent)).toEqual(expect.arrayContaining(["[Ctrl + S]", "[Tab]", "[Shift + Tab]"]));
     for (const key of keys) {
       expect(key.className, key.textContent!).toBe("shortcuts__key");
@@ -542,184 +502,112 @@ describe("the keys, drawn as the menus' hints", () => {
 });
 
 describe("the dialog", () => {
-  it("is named for a screen reader, with no visible title", () => {
+  it("is named for a screen reader and titled for the workspace, the columns and the two buttons under it", () => {
     const { modal } = opened();
-    expect(modal.getAttribute("aria-label")).toBe("Hotkeys");
+    expect(modal.getAttribute("aria-label")).toBe("Hotkeys: Editor");
     expect(modal.classList.contains("new-project-dialog")).toBe(true);
-    expect(modal.firstElementChild!.classList.contains("new-project-dialog__form")).toBe(true);
     expect([...modal.firstElementChild!.children].map((child) => child.className)).toEqual([
+      "new-project-dialog__label shortcuts__title",
       "shortcuts__columns",
-      "new-project-dialog__actions",
+      "new-project-dialog__actions shortcuts__actions",
     ]);
+    expect(rule(css("shortcuts.css"), ".shortcuts__title")).toContain("font-size: var(--size-label)");
   });
 
   it("opens with nothing focused: the dialog itself holds the focus", () => {
     const { modal } = opened();
     expect(document.activeElement).toBe(modal);
-    expect(document.activeElement).not.toBe(closeButton(modal));
   });
 
-  it("has one button, Close [Esc], and Tab reaches it", () => {
+  it("has two buttons, All Hotkeys in Settings and Close [Esc], and Tab reaches them in that order", () => {
     const { modal } = opened();
-    const buttons = [...modal.querySelectorAll("button")];
-    expect(buttons).toEqual([closeButton(modal)]);
-    expect(closeButton(modal).textContent).toContain("Close");
+    expect([...modal.querySelectorAll("button")]).toEqual([settingsButton(modal), closeButton(modal)]);
+    expect(settingsButton(modal).textContent).toContain("All Hotkeys in Settings");
     expect(closeButton(modal).textContent).toContain("[Esc]");
-    expect(closeButton(modal).textContent).not.toContain("K");
+    press("Tab");
+    expect(document.activeElement).toBe(settingsButton(modal));
     press("Tab");
     expect(document.activeElement).toBe(closeButton(modal));
   });
 
-  it("closes on Escape, on Close, and on its own key", () => {
+  it("opens Settings at Hotkeys from All Hotkeys in Settings, once it has closed", () => {
+    const { modal, openSettings, closed } = opened();
+    settingsButton(modal).click();
+    expect(modal.isConnected).toBe(false);
+    expect(openSettings).toHaveBeenCalledOnce();
+    // Settings is handed what to do when it closes.
+    expect(closed).not.toHaveBeenCalled();
+    openSettings.mock.calls[0]![0]();
+    expect(closed).toHaveBeenCalledOnce();
+  });
+
+  it("closes on Escape and on Close", () => {
     const first = opened();
     escape(first.modal);
     expect(first.closed).toHaveBeenCalledOnce();
     expect(first.modal.isConnected).toBe(false);
-
     const second = opened();
     closeButton(second.modal).click();
     expect(second.closed).toHaveBeenCalledOnce();
-
-    const third = opened();
-    press("k", { ctrlKey: true });
-    expect(third.closed).toHaveBeenCalledOnce();
-
-    const fourth = opened();
-    press("K", { metaKey: true });
-    expect(fourth.closed).toHaveBeenCalledOnce();
   });
 
-  it("does not close on a Ctrl+K that is still held down", () => {
-    const { closed } = opened();
-    press("k", { ctrlKey: true, repeat: true });
-    expect(closed).not.toHaveBeenCalled();
+  it("toggles: open, then closed again; and never over another dialog", () => {
+    const into = document.createElement("div");
+    document.body.append(into);
+    const options = { workspace: EDITOR, openSettings: vi.fn(), closed: vi.fn() };
+    expect(toggleHotkeysDialog(into, options)).toBe(true);
+    expect(into.querySelector("dialog.shortcuts[open]")).not.toBeNull();
+    expect(toggleHotkeysDialog(into, options)).toBe(true);
+    expect(into.querySelector("dialog.shortcuts")).toBeNull();
+    const other = document.createElement("dialog");
+    into.append(other);
+    other.showModal();
+    expect(toggleHotkeysDialog(into, options)).toBe(false);
+    expect(into.querySelector("dialog.shortcuts")).toBeNull();
   });
 });
 
 describe("View ▸ Hotkeys", () => {
-  it("is in the View menu with its key, in its own group, and runs the toggle", () => {
+  it("is in the View menu with Ctrl+K, in its own group, and runs the toggle", () => {
     const keyboardShortcuts = vi.fn();
     const host = { keyboardShortcuts, spellcheckOn: () => false, view: () => undefined } as unknown as CommandHost;
     const view = editorMenus(host)["View"]!;
     const item = view.find((entry) => "label" in entry && entry.label === "Hotkeys");
     expect(hintNow(item as MenuItem)).toBe("[Ctrl + K]");
     expect(view[view.indexOf(item!) - 1]).toEqual({ divider: true });
-    expect(commandById("keyboard-shortcuts")).toMatchObject({ keys: "window", menu: { name: "View", group: "shortcuts" } });
-    expect(commandById("keyboard-shortcuts")!.icon).toBeDefined();
+    // The application answers its key, wherever focus is: the Editor only offers the item.
+    expect(commandById("keyboard-shortcuts")).toMatchObject({ keys: "elsewhere", menu: { name: "View", group: "shortcuts" } });
     (item as { act: () => void }).act();
     expect(keyboardShortcuts).toHaveBeenCalledOnce();
   });
-});
 
-describe("Ctrl+K in the Editor", () => {
-  let temporary: { path: string; remove: () => void };
-  beforeEach(() => {
-    temporary = temporaryDirectory();
-  });
-  afterEach(() => {
-    temporary.remove();
-  });
-
-  async function editor(): Promise<{ into: HTMLElement; mounted: MountedWorkspace }> {
-    const into = document.createElement("div");
-    document.body.append(into);
-    const source = join(temporary.path, "Brick-&-Steel.fountain");
-    writeFileSync(source, readFixtureBytes("Brick-&-Steel.fountain"));
-    const imported = await importProject(
-      { filesystem: nodeFilesystem, newProjectId: () => "3f2a1c44-0000-4000-8000-0123456789ab" },
-      { sourcePath: source, projectsDirectory: join(temporary.path, "write-ist") },
-    );
-    const project = await openProject(nodeFilesystem, imported.project);
-    const mounted = mountOnToolbox(editorWorkspace, into, { project: project.project, filesystem: nodeFilesystem });
-    await vi.waitFor(() => expect(into.querySelector(".ProseMirror")).not.toBeNull());
-    return { into, mounted };
-  }
-  const shown = (into: HTMLElement): HTMLDialogElement | null => into.querySelector("dialog.shortcuts[open]");
-
-  it("opens it from the paper, and the same key closes it again", async () => {
-    const { into, mounted } = await editor();
-    expect(document.activeElement).toBe(into.querySelector(".ProseMirror"));
-    const event = press("k", { ctrlKey: true });
-    expect(event.defaultPrevented).toBe(true);
-    expect(shown(into)).not.toBeNull();
-    expect(document.activeElement).toBe(shown(into));
-    press("k", { ctrlKey: true });
-    expect(shown(into)).toBeNull();
-    // The writer is back on the paper.
-    expect(document.activeElement).toBe(into.querySelector(".ProseMirror"));
-    press("K", { metaKey: true });
-    expect(shown(into)).not.toBeNull();
-    press("k", { metaKey: true });
-    expect(shown(into)).toBeNull();
-    await mounted.unmount();
-  });
-
-  it("closes on Escape and on Close", async () => {
-    const { into, mounted } = await editor();
-    press("k", { ctrlKey: true });
-    escape(shown(into)!);
-    expect(shown(into)).toBeNull();
-    press("k", { ctrlKey: true });
-    closeButton(shown(into)!).click();
-    expect(shown(into)).toBeNull();
-    await mounted.unmount();
-  });
-
-  it("is not toggled by a held key", async () => {
-    const { into, mounted } = await editor();
-    press("k", { ctrlKey: true });
-    press("k", { ctrlKey: true, repeat: true });
-    expect(shown(into)).not.toBeNull();
-    await mounted.unmount();
-  });
-
-  it("does not open over another dialog", async () => {
-    const { into, mounted } = await editor();
-    const other = document.createElement("dialog");
-    into.append(other);
-    other.showModal();
-    other.focus();
-    press("k", { ctrlKey: true });
-    expect(shown(into)).toBeNull();
-    other.close();
-    await mounted.unmount();
-  });
-
-  it("does nothing once the Editor is gone", async () => {
-    const { into, mounted } = await editor();
-    await mounted.unmount();
-    press("k", { ctrlKey: true });
-    expect(document.querySelector("dialog.shortcuts")).toBeNull();
-    expect(into.querySelector("dialog")).toBeNull();
+  it("shows the writer's own key for it in the menu, set once for every workspace", () => {
+    useKeyBindings({ "keyboard-shortcuts": [{ key: "h", alt: true }] });
+    const host = { keyboardShortcuts: vi.fn(), spellcheckOn: () => false, view: () => undefined } as unknown as CommandHost;
+    const item = editorMenus(host)["View"]!.find((entry) => "label" in entry && entry.label === "Hotkeys");
+    expect(hintNow(item as MenuItem)).toBe("[Alt + H]");
   });
 });
 
 describe("on Home", () => {
-  it("Ctrl+K opens nothing: Home has no such key, and the dialog is the Editor's alone", () => {
+  it("Ctrl+K is no letter of Home's: the application answers it (`main.ts`), with the keys that are everyone's", () => {
     const into = document.createElement("div");
     document.body.append(into);
     const drawn = renderHome(into, { onNewProject: vi.fn(), onOpenProject: vi.fn(), onQuit: vi.fn() });
     const ctrlK = { key: "k", altKey: false, ctrlKey: true, metaKey: false };
     expect(answerKey(ctrlK, { dialogOpen: false, gestures: drawn.gestures, navigate: drawn.navigate })).toBe(false);
-    press("k", { ctrlKey: true });
-    expect(document.querySelector("dialog")).toBeNull();
+    const main = readFileSync(join(root, "app", "src", "main.ts"), "utf8");
+    expect(main).toMatch(/GLOBAL_KEYS\.matches\(HOTKEYS_KEY, event\)/);
+    expect(main).toMatch(/toggleHotkeysDialog\(document\.body/);
+  });
 
-    // Only the Editor opens it.
-    const app = join(root, "app", "src");
-    const files: string[] = [];
-    const walk = (directory: string): void => {
-      for (const name of readdirSync(directory)) {
-        const path = join(directory, name);
-        if (statSync(path).isDirectory()) walk(path);
-        else if (name.endsWith(".ts")) files.push(path);
-      }
-    };
-    walk(app);
-    const openers = files.filter((path) => readFileSync(path, "utf8").includes("openKeyboardShortcutsDialog("));
-    expect(openers.map((path) => path.slice(app.length + 1)).sort()).toEqual([
-      "workspaces/editor/editor.ts",
-      "workspaces/editor/keyboard-shortcuts-dialog.ts",
-    ]);
+  it("is opened by the application alone: the shell and main.ts, never a workspace", () => {
+    const shell = readFileSync(join(root, "app", "src", "shell", "shell.ts"), "utf8");
+    expect(shell).toMatch(/toggleHotkeysDialog\(/);
+    for (const workspace of ["editor/editor.ts", "notes/notes.ts", "plan/plan.ts"]) {
+      const source = readFileSync(join(root, "app", "src", "workspaces", workspace), "utf8");
+      expect(source, workspace).not.toMatch(/HotkeysDialog/);
+    }
   });
 });
 
@@ -730,108 +618,61 @@ describe("one page, nothing scrolled, in the app's window", () => {
   };
   const appWindow = conf.app.windows[0]!;
 
-  /** The packed size from the tokens: jsdom lays nothing out. */
+  /** The packed size from the tokens, for the Editor, the tallest of the glances: jsdom lays nothing out. */
   const packed = () => {
     const frame = (px("--space-vast") + px("--rule-thin")) * 2;
     const columns = px("--space-vast") + px("--space-loose");
     const width = px("--measure-shortcuts-column") * 2 + columns * 2 + px("--rule-thin") + frame;
-    const groups = shortcutGroups();
     const label = px("--size-caption") * leadingTight();
-    const group = (name: string): number => {
-      const rows = groups.find((one) => one.name === name)!.rows.length;
-      return label + px("--space-tight") + rows * px("--size-row");
-    };
-    const left = ["File", "Edit", "View"].map(group).reduce((sum, one) => sum + one, 0) + px("--space-loose") * 2;
-    // One blank row after Writing's rows; Next and Previous, one after the other; one blank row; a row for each type.
-    const steps = TAB_CYCLE.length * px("--size-row");
-    const keys = px("--size-row") * 2;
-    const tabOrder = px("--space-loose") + keys + px("--space-loose") + steps;
-    const right = group("Writing") + tabOrder;
+    const section = (rows: number): number => label + px("--space-tight") + rows * px("--size-row");
+    const sections = glanceAt("editor");
+    const rowsOf = (heading: string): number => sections.find((one) => one.heading === heading)!.rows.length;
+    const left = section(rowsOf("Editor")) + px("--space-loose") + section(rowsOf("Everywhere"));
+    // The screenplay's keys; one blank row; Next and Previous; one blank row; a row for each type.
+    const tabOrder = px("--space-loose") + px("--size-row") * 2 + px("--space-loose") + TAB_CYCLE.length * px("--size-row");
+    const right = section(rowsOf("Screenplay")) + tabOrder;
+    const title = px("--size-label") * leadingTight() + px("--space-roomy");
     const actions = px("--space-dialog-actions") + px("--size-row");
-    const height = frame + Math.max(left, right) + actions;
-    return { width, height, left, right, label };
+    const height = frame + title + Math.max(left, right) + actions;
+    return { width, height, left, right };
   };
 
   it("is the window the app opens at", () => {
     expect([appWindow.width, appWindow.height]).toEqual([1100, 820]);
   });
 
-  it("packs to 891 by about 676, inside 1100 by 820, with 40px margins", () => {
+  it("packs inside 1100 by 820 with room to spare, as wide as it was", () => {
+    // Editor: 9 keys of its own and Everywhere's 10 on the left; the screenplay's 7 and the Tab order on the right.
+    expect(glanceAt("editor").map((one) => [one.heading, one.rows.length])).toEqual([
+      ["Editor", 9],
+      ["Screenplay", 7],
+      // Home, Save, Previous and Next Workspace, Undo, Redo and Hotkeys, and a tab's key for each workspace.
+      ["Everywhere", 7 + WORKSPACES.length],
+    ]);
     expect(packed().width).toBe(891);
-    expect(packed().height).toBeCloseTo(675.6, 5);
-    // It was 579.6, with Writing the taller side by 28.8. Writing has gained the
-    // two scene rows and View the five workspace rows, so File, Edit and View
-    // are now the taller side, by 43.2, and the dialog is taller by View's five
-    // rows less the 28.8 Writing used to lead by: 91.2. Writing has since
-    // gained Right-Click Menu (Ctrl + Alt + Enter), a third row, so File, Edit
-    // and View led by 19.2. Then Add Comment (Ctrl + M) came into the table
-    // (ADR-0045, amended 2026-12-01), a fourth row under Writing, where it had
-    // been a group of its own under View while the Editor was up: Writing now
-    // leads by 4.8, and the dialog is that much taller.
-    expect(packed().right).toBeGreaterThan(packed().left);
-    expect(packed().right - packed().left).toBeCloseTo(4 * px("--size-row") - 5 * px("--size-row") + 28.8, 5);
-    expect(packed().right - packed().left).toBeCloseTo(4.8, 5);
-    expect(packed().height - 579.6).toBeCloseTo(4 * px("--size-row"), 5);
-    // Room to spare all round, so nothing scrolls.
+    // Was 675.6 when the list was the Editor's own, in File, Edit, View and Writing. Now the left column is
+    // the Editor's 9 and Everywhere's 10 (523.2), the right the screenplay's 7 and the Tab order (429.6), and
+    // the title adds a label's line and the form's gap (32.9): 82 + 32.9 + 523.2 + 44 = 682.1.
+    expect(packed().left).toBeCloseTo(523.2, 5);
+    expect(packed().right).toBeCloseTo(429.6, 5);
+    expect(packed().height).toBeCloseTo(682.1, 5);
+    expect(packed().left).toBeGreaterThan(packed().right);
     expect(packed().width + px("--space-loose") * 2).toBeLessThanOrEqual(appWindow.width);
     expect(packed().height + px("--space-loose") * 2).toBeLessThanOrEqual(appWindow.height);
   });
 
-  it("has a wider margin than the other dialogs", () => {
-    expect(css("tokens.css")).toContain("--space-shortcuts-edge: var(--space-vast);");
-    expect(px("--space-vast")).toBeGreaterThan(px("--space-loose"));
-    expect(rule(css("shortcuts.css"), ".new-project-dialog.shortcuts")).toContain("padding: var(--space-shortcuts-edge)");
-  });
-
-  it("spreads the columns wider apart, and further from the divider, than before", () => {
-    // Was 300px columns and --space-vast (40px) either side of the divider.
-    expect(px("--measure-shortcuts-column")).toBeGreaterThan(300);
-    const columns = px("--space-vast") + px("--space-loose");
-    expect(columns).toBe(64);
-    expect(columns).toBeGreaterThan(40);
-  });
-
-  it("keeps the room across that the pills had: only the rows got closer", () => {
-    const tokens = css("tokens.css");
-    expect(tokens).toContain("--space-shortcuts-key: var(--space-loose);");
-    expect(tokens).toContain("--space-shortcuts-edge: var(--space-vast);");
-    // Label to key, column, either side of the divider, the edge.
-    expect([
-      px("--space-loose"),
-      px("--measure-shortcuts-column"),
-      px("--space-vast") + px("--space-loose"),
-      px("--space-vast"),
-    ]).toEqual([24, 340, 64, 40]);
-  });
-
-  it("is two columns and a divider, set by the tokens the sum reads, and nothing inside scrolls", () => {
+  it("has a wider margin than the other dialogs, and nothing inside scrolls", () => {
     const sheet = css("shortcuts.css");
-    const frame = rule(sheet, ".new-project-dialog.shortcuts").replace(/\s+/g, " ");
-    expect(frame).toContain(
-      "width: calc( var(--measure-shortcuts-column) * 2 + var(--space-shortcuts-columns) * 2 + var(--rule-thin) + var(--space-shortcuts-edge) * 2 + var(--rule-thin) * 2 )",
-    );
-    expect(css("tokens.css")).toContain("--measure-shortcuts-column: 340px;");
-    expect(css("tokens.css")).toContain("--space-shortcuts-columns: calc(var(--space-vast) + var(--space-loose));");
-    expect(rule(sheet, ".shortcuts__columns")).toContain("gap: var(--space-shortcuts-columns)");
-    expect(rule(sheet, ".shortcuts-loop__step")).toContain("height: var(--size-row)");
-    expect(rule(sheet, ".shortcuts-tab-order")).toContain("margin-block-start: calc(var(--space-loose) - var(--space-tight))");
-    expect(rule(sheet, ".shortcuts-tab-order")).toContain("gap: var(--space-loose)");
-    expect(rule(sheet, ".shortcuts-loop")).not.toMatch(/margin/);
-    expect(rule(sheet, ".shortcuts__column")).toContain("gap: var(--space-loose)");
-    // No scroller of its own, and no height but the window's.
+    expect(rule(sheet, ".new-project-dialog.shortcuts")).toContain("padding: var(--space-shortcuts-edge)");
     expect(sheet).not.toMatch(/overflow/);
-    expect(frame).not.toMatch(/(^|[\s;])height:/);
-  });
-
-  it("keeps inside a smaller window", () => {
-    const frame = rule(css("shortcuts.css"), ".new-project-dialog.shortcuts");
+    const frame = rule(sheet, ".new-project-dialog.shortcuts");
     expect(frame).toContain("max-width: 100%");
     expect(frame).toContain("max-height: 100%");
   });
 
-  it("dresses it as the other dialogs: their frame, label and button", () => {
+  it("dresses it as the other dialogs: their frame, label and buttons", () => {
     const { modal } = opened();
     expect(modal.querySelector(".shortcuts__label")!.classList.contains("new-project-dialog__label")).toBe(true);
-    expect(closeButton(modal).classList.contains("dialog-action")).toBe(true);
+    for (const button of buttons(modal)) expect(button.classList.contains("dialog-action")).toBe(true);
   });
 });

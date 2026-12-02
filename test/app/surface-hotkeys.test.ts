@@ -53,16 +53,20 @@ describe("the surface's level of the registry of keys", () => {
     const ids = rows.map((row) => row.id);
     expect(ids.indexOf("typing-view-menu")).toBeLessThan(ids.indexOf("element-scene-heading"));
     expect(ids.indexOf("element-centered")).toBeLessThan(ids.indexOf("notes-spellcheck"));
-    // Every row before them has no heading: only a surface's keys are grouped.
-    expect(rows.filter((row) => row.heading !== undefined).map((row) => row.id)).toEqual(ELEMENT_IDS);
+    // Every row is under a heading now (the toolbox survey, 1f); only the surface's are under the surface's name.
+    expect(rows.every((row) => row.heading !== undefined)).toBe(true);
+    expect(rows.filter((row) => row.heading === "Screenplay").map((row) => row.id)).toEqual(ELEMENT_IDS);
   });
 
   it("is the surface's own table, which the Editor's manifest hosts", () => {
     const editor = WORKSPACES.find((workspace) => workspace.id === "editor")!;
-    expect(editor.surfaceHotkeys).toEqual(SURFACES.map(hotkeysOf));
+    // The surface's own table, with the Tab order View ▸ Hotkeys draws after its keys (the toolbox survey, 1f).
+    expect(editor.surfaceHotkeys!.map((table) => table.listed())).toEqual(SURFACES.map((surface) => hotkeysOf(surface).listed()));
+    expect(editor.surfaceHotkeys!.map((table) => table.use)).toEqual(SURFACES.map((surface) => hotkeysOf(surface).use));
+    expect(editor.surfaceHotkeys!.every((table) => table.glance !== undefined)).toBe(true);
     expect(hotkeysOf(SURFACES[0]!)).toBe(hotkeysOf(SURFACES[0]!));
     offerWorkspaces(WORKSPACES.filter((workspace) => workspace.id !== "editor"));
-    expect(listedHotkeys().filter((row) => row.heading !== undefined)).toEqual([]);
+    expect(listedHotkeys().filter((row) => row.heading === "Screenplay")).toEqual([]);
   });
 
   it("answers the writer's own key for one, kept under the id it always had", () => {
@@ -110,7 +114,9 @@ describe("Settings ▸ Hotkeys", () => {
 
   it("shows the screenplay's keys under a Screenplay heading, each with a chip to change it", () => {
     const modal = openKeys();
-    const sections = [...modal.querySelectorAll('[aria-label="Commands and their keys"] > .settings__section')];
+    const sections = [...modal.querySelectorAll('[aria-label="Commands and their keys"] > .settings__section')].filter(
+      (each) => each.querySelector(".settings__subheading")!.textContent === "Screenplay",
+    );
     expect(sections).toHaveLength(1);
     const section = sections[0]!;
     expect(section.querySelector(".settings__subheading")!.textContent).toBe("Screenplay");

@@ -32,11 +32,12 @@ import type { WorkspacePlaces } from "../../../src/project/workspace-places.ts";
 import type { PlainSpellEngine } from "../../../src/spelling/plain.ts";
 import type { WorkspaceSettingValues } from "../../../src/settings/workspace-settings.ts";
 import { element } from "../screens/element.ts";
-import { LEAVE, type Gesture } from "../screens/shortcuts.ts";
+import { isCapturedKey, LEAVE, type Gesture } from "../screens/shortcuts.ts";
 import { trouble as troublePanel } from "../screens/trouble.ts";
 import type { ProjectDetailsRoute } from "../screens/project-dialogs.ts";
 import { icon, tokenMilliseconds } from "../screens/drawn.ts";
-import { offerWorkspaces, swallowsWindowZoom } from "./hotkeys.ts";
+import { GLOBAL_KEYS, HOTKEYS_KEY, offerWorkspaces, swallowsWindowZoom } from "./hotkeys.ts";
+import { toggleHotkeysDialog } from "../screens/hotkeys-dialog.ts";
 import { buildToolbox, type ProjectShared, type ShellCalls } from "./toolbox.ts";
 import type {
   DetailsRequest,
@@ -300,6 +301,7 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
         }),
     },
     openSettings: screen.openSettings,
+    keys: { showHotkeys: () => void showHotkeys(record) },
     window: { whenSwitchedAway: screen.whenSwitchedAway, whenSwitchedBack: screen.whenSwitchedBack },
     leave: { toProjects: screen.onClose, toHome: screen.onHome },
     ledger: screen.ledger,
@@ -405,7 +407,30 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
   // Alt and a tab's key, or Alt+Left and Alt+Right, choose a tab as a click
   // does. Heard first, so the webview never takes Alt+Left for Back; and not
   // while a dialog has the writer's attention.
+  /**
+   * View ▸ Hotkeys for the workspace on screen, over it, or closed if it is
+   * open (the toolbox survey, 1f). Answers whether anything happened.
+   */
+  const showHotkeys = (record: Hosted | undefined = active): boolean => {
+    if (record === undefined || record !== active) return false;
+    const { id, name } = record.manifest;
+    const back = (): void => record.mounted?.focus?.();
+    return toggleHotkeysDialog(record.host, {
+      workspace: { id, name },
+      openSettings: (closed) => screen.openSettings({ into: record.host, closed, opensAt: "Hotkeys" }),
+      closed: back,
+    });
+  };
   const askedForTab = (event: KeyboardEvent): void => {
+    // A key Settings is recording is the writer's new key, not a command.
+    if (isCapturedKey(event)) return;
+    // Ctrl+K, the application's own, wherever focus is: no workspace hears it.
+    if (GLOBAL_KEYS.matches(HOTKEYS_KEY, event)) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) showHotkeys();
+      return;
+    }
     // The webview's zoom keys never zoom the whole window: only a workspace
     // that answers one itself (the Editor's paper) hears it.
     if (swallowsWindowZoom(active?.manifest.id, event)) {

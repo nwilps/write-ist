@@ -100,6 +100,8 @@ import { jumpToScene, type SceneHeading } from "./scene-jump.ts";
 
 /** The Editor's manifest id: whose keys these are (`editorWorkspace.id`). */
 const EDITOR = "editor";
+/** Its name, which Settings ▸ Hotkeys lists its own keys under (`editorWorkspace.name`). */
+const EDITOR_NAME = "Editor";
 
 /** What the window does for the Editor: the parts of a command that need a window. */
 export interface EditorActions {
@@ -365,8 +367,10 @@ const ownCommands = (surface: HostedSurface): readonly Command[] => [
   { id: "zoom-out", label: "Zoom Out", chord: { key: "-", alsoKeys: ["Subtract"], mod: true }, keys: "window", repeats: true, listedUnder: "View", run: (host) => host.zoomOut() },
   { id: "zoom", label: "Zoom", icon: ZoomIn, steps: { less: "zoom-out", more: "zoom-in", count: ZOOM_LEVELS, at: (host) => host.zoomLevel() }, menu: { name: "View", group: "zoom" }, run: () => {} },
   { id: "reset-zoom", label: "Reset Zoom", icon: Search, chord: { key: "0", mod: true }, keys: "window", menu: { name: "View", group: "zoom" }, run: (host) => host.resetZoom() },
-  // Heard wherever focus is, so it closes the dialog it opened as well.
-  { id: "keyboard-shortcuts", label: "Hotkeys", icon: Keyboard, chord: { key: "k", mod: true }, keys: "window", menu: { name: "View", group: "shortcuts" }, run: (host) => host.keyboardShortcuts() },
+  // One of the application's global keys (the toolbox survey, 1f): Ctrl+K is
+  // answered by the application wherever focus is, in every workspace, and
+  // opens the glance for whichever is on screen. Offered here in View.
+  { id: "keyboard-shortcuts", label: "Hotkeys", icon: Keyboard, ...globalKey("keyboard-shortcuts"), keys: "elsewhere", menu: { name: "View", group: "shortcuts" }, run: (host) => host.keyboardShortcuts() },
 
   // The workspace bar's tabs, Alt and each manifest's key, are listed here too,
   // just before these two — read from the registry, not written in this table
@@ -618,8 +622,9 @@ function listedCommands(): readonly ListedHotkey[] {
     defaults: defaultChords(command),
     fixed: false,
     scope: EDITOR,
+    heading: EDITOR_NAME,
   }));
-  const typing = TYPING_KEYS.map((key) => ({ id: key.id, label: key.label, defaults: key.chords, fixed: true, scope: EDITOR }));
+  const typing = TYPING_KEYS.map((key) => ({ id: key.id, label: key.label, defaults: key.chords, fixed: true, scope: EDITOR, heading: EDITOR_NAME }));
   return [...commands, ...typing];
 }
 

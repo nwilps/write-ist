@@ -59,13 +59,14 @@ import {
 } from "./screens/project-dialogs.ts";
 import { readDetails } from "../../src/project/details.ts";
 import { openProjectSearch } from "./screens/project-search.ts";
-import { applyAppearance, openSettingsDialog } from "./screens/settings.ts";
+import { applyAppearance, openSettingsDialog, type SettingsSection } from "./screens/settings.ts";
 import { mountGround } from "./background/ground.ts";
 import { suppressNativeMenus } from "./menus/native-menu.ts";
 import { tauriDictionary, tauriSpellEngine } from "./spell-tauri.ts";
-import { listedHotkeys, offerWorkspaces, reservedKeys, useKeyBindings } from "./shell/hotkeys.ts";
+import { GLOBAL_KEYS, HOTKEYS_KEY, listedHotkeys, offerWorkspaces, reservedKeys, useKeyBindings } from "./shell/hotkeys.ts";
+import { toggleHotkeysDialog } from "./screens/hotkeys-dialog.ts";
 import { askToImportProject, IMPORT_PICKER } from "./screens/import-project.ts";
-import { answerKey, type Gesture, type KeyPress } from "./screens/shortcuts.ts";
+import { answerKey, isCapturedKey, type Gesture, type KeyPress } from "./screens/shortcuts.ts";
 import { message } from "./screens/trouble.ts";
 import { mountShell, type MountedShell } from "./shell/shell.ts";
 import { WORKSPACES } from "./workspaces/registry.ts";
@@ -228,7 +229,7 @@ function draw(): void {
           defaultPath: suggestedName,
           filters: [{ name: "PDF", extensions: ["pdf"] }],
         })) ?? undefined,
-      openSettings: ({ into: over, closed }) => openSettings(over, closed),
+      openSettings: ({ into: over, closed, opensAt }) => openSettings(over, closed, opensAt),
       askToEditDetails: (route) =>
         askToEditDetails(projectOnScreen(), {
           ...route,
@@ -402,6 +403,13 @@ function show(next: Screen): void {
  * screen behind it hears nothing.
  */
 window.addEventListener("keydown", (event) => {
+  // Ctrl+K, the application's global key, here too: the keys that are everyone's
+  // (the toolbox survey, 1f). In a project the shell has answered it already.
+  if (!event.defaultPrevented && !isCapturedKey(event) && GLOBAL_KEYS.matches(HOTKEYS_KEY, event)) {
+    event.preventDefault();
+    if (!event.repeat) toggleHotkeysDialog(document.body, { openSettings: (closed) => openSettings(document.body, closed, "Hotkeys"), closed: () => {} });
+    return;
+  }
   const used = answerKey(event, {
     dialogOpen: document.querySelector("dialog[open]") !== null,
     gestures,
@@ -560,9 +568,10 @@ function askToDelete(project: Project): void {
  * Settings… in an open project, over the workspace. A change is used at once and
  * kept in the settings file; the Graveyard and the dictionary are on disk.
  */
-function openSettings(over: HTMLElement = document.body, closed: () => void = () => {}): void {
+function openSettings(over: HTMLElement = document.body, closed: () => void = () => {}, section?: SettingsSection): void {
   if (document.querySelector("dialog[open]") !== null) return;
   openSettingsDialog(over, {
+    ...(section === undefined ? {} : { section }),
     settings: () => settings,
     change: async (next) => {
       // After the file is read, so the file's settings never land over a change.

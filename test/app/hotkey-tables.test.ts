@@ -99,8 +99,11 @@ describe("the Editor's command table, through the shell", () => {
     // Fixed by its key, never by a flag: the application's keys and the Editor's typing keys.
     const fixed = COMMANDS.filter(isFixed).map((command) => command.id);
     expect(fixed).toEqual(["save", "to-home", "previous-workspace", "next-workspace", "cut", "copy", "paste", "select-all"]);
-    // A key other code answers (`elsewhere`) is only ever one of the fixed set.
-    for (const command of COMMANDS.filter((each) => each.keys === "elsewhere")) expect(isFixed(command), command.id).toBe(true);
+    // A key other code answers (`elsewhere`) is only ever one of the fixed set — or a global key, which the
+    // application answers wherever focus is: Hotkeys (Ctrl+K, the toolbox survey, 1f).
+    for (const command of COMMANDS.filter((each) => each.keys === "elsewhere")) {
+      expect(isFixed(command) || command.declaredKeys === GLOBAL_KEYS, command.id).toBe(true);
+    }
     // Add Comment is the writer's now; so are Undo and Redo, set once for every
     // workspace (the toolbox survey, 1e), so no longer rows of the Editor's own.
     expect(shortcutCommands().find((row) => row.id === "add-comment")).toMatchObject({ fixed: false, scope: "editor" });
@@ -155,13 +158,13 @@ describe("Notes' and Plan's keys, declared the same way (ADR-0045, amended 2026-
   it("are listed from launch, with no project open, under each workspace's name, every one rebindable", () => {
     offerWorkspaces(WORKSPACES);
     expect(rowsOf("notes")).toEqual([
-      { id: "notes-spellcheck", label: "Spellcheck (Notes)", defaults: [{ key: ";", mod: true }], fixed: false, scope: "notes" },
-      { id: "notes-context-menu", label: "Right-Click Menu (Notes)", defaults: [{ key: "Enter", mod: true, alt: true }], fixed: false, scope: "notes" },
+      { id: "notes-spellcheck", label: "Spellcheck", defaults: [{ key: ";", mod: true }], fixed: false, scope: "notes", heading: "Notes" },
+      { id: "notes-context-menu", label: "Right-Click Menu", defaults: [{ key: "Enter", mod: true, alt: true }], fixed: false, scope: "notes", heading: "Notes" },
       // Notes has a writing area: the text-editing keys are listed under it, locked (the toolbox survey, 1d).
-      { id: "notes-typing-cut", label: "Cut (Notes)", defaults: [{ key: "x", mod: true }], fixed: true, scope: "notes" },
-      { id: "notes-typing-copy", label: "Copy (Notes)", defaults: [{ key: "c", mod: true }], fixed: true, scope: "notes" },
-      { id: "notes-typing-paste", label: "Paste (Notes)", defaults: [{ key: "v", mod: true }], fixed: true, scope: "notes" },
-      { id: "notes-typing-select-all", label: "Select All (Notes)", defaults: [{ key: "a", mod: true }], fixed: true, scope: "notes" },
+      { id: "notes-typing-cut", label: "Cut", defaults: [{ key: "x", mod: true }], fixed: true, scope: "notes", heading: "Notes" },
+      { id: "notes-typing-copy", label: "Copy", defaults: [{ key: "c", mod: true }], fixed: true, scope: "notes", heading: "Notes" },
+      { id: "notes-typing-paste", label: "Paste", defaults: [{ key: "v", mod: true }], fixed: true, scope: "notes", heading: "Notes" },
+      { id: "notes-typing-select-all", label: "Select All", defaults: [{ key: "a", mod: true }], fixed: true, scope: "notes", heading: "Notes" },
     ]);
     // Plan's Undo and Redo are the application's now, one key each for every workspace (the toolbox survey, 1e).
     expect(rowsOf("plan").map((row) => [row.id, row.fixed])).toEqual([
@@ -171,7 +174,7 @@ describe("Notes' and Plan's keys, declared the same way (ADR-0045, amended 2026-
       ["plan-delete", false],
     ]);
     // Save is the application's, listed once, locked, before them all.
-    expect(listedHotkeys().filter((row) => row.label.startsWith("Save"))).toEqual([{ id: "app-save", label: "Save", defaults: [{ key: "s", mod: true }], fixed: true }]);
+    expect(listedHotkeys().filter((row) => row.label.startsWith("Save"))).toEqual([{ id: "app-save", label: "Save", defaults: [{ key: "s", mod: true }], fixed: true, heading: "Everywhere" }]);
     // After the Editor's, in the bar's order.
     const ids = listedHotkeys().map((row) => row.id);
     expect(ids.indexOf("toggle-spellcheck")).toBeLessThan(ids.indexOf("notes-spellcheck"));
@@ -201,9 +204,10 @@ describe("Notes' and Plan's keys, declared the same way (ADR-0045, amended 2026-
   it("may share a key with another workspace, never with the application's own", () => {
     offerWorkspaces(WORKSPACES);
     // Ctrl+; is the Editor's Spellcheck and Notes' Spellcheck, each answered only on its own screen.
-    expect(ownerOf({ key: ";", mod: true }, "notes")).toBe("Spellcheck (Notes)");
+    // Listed under each workspace's heading, so named plainly (the toolbox survey, 1f).
+    expect(ownerOf({ key: ";", mod: true }, "notes")).toBe("Spellcheck");
     expect(ownerOf({ key: ";", mod: true }, "editor")).toBe("Spellcheck");
-    expect(ownerOf({ key: "F2" }, "plan")).toBe("Rename Card (Plan)");
+    expect(ownerOf({ key: "F2" }, "plan")).toBe("Rename Card");
     expect(ownerOf({ key: "F2" }, "notes")).toBeUndefined();
     // Escape, Ctrl+S, the tabs' Alt keys, Alt+Left and Alt+Right are the application's.
     for (const scope of ["editor", "notes", "plan", "sketch"]) {
@@ -211,6 +215,9 @@ describe("Notes' and Plan's keys, declared the same way (ADR-0045, amended 2026-
       expect(ownerOf({ key: "s", mod: true }, scope)).toBe("Save");
       expect(ownerOf({ key: "2", alt: true }, scope)).toBe("Notes");
       expect(ownerOf({ key: "ArrowLeft", alt: true }, scope)).toBe("Previous Workspace");
+      // And the global keys, everywhere (the toolbox survey, 1e and 1f).
+      expect(ownerOf({ key: "k", mod: true }, scope)).toBe("Hotkeys");
+      expect(ownerOf({ key: "z", mod: true }, scope)).toBe("Undo");
     }
     expect(reservedKeys().filter((key) => key.scope === undefined).map((key) => key.label)).toEqual([
       "Home",
@@ -253,10 +260,14 @@ describe("Settings ▸ Hotkeys from Home, as `main.ts` opens it, with every work
     [...modal.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((tab) => tab.textContent!.endsWith("Hotkeys"))!.click();
     return { modal, current: () => settings };
   }
-  const cellOf = (modal: HTMLElement, label: string): HTMLElement =>
-    [...modal.querySelector('[aria-label="Commands and their keys"]')!.children].find(
-      (cell) => cell.querySelector(".settings__row-name")!.textContent === label,
-    ) as HTMLElement;
+  /** A cell by its name, and its heading where the name is under more than one: "Spellcheck (Notes)". */
+  const cellOf = (modal: HTMLElement, label: string): HTMLElement => {
+    const [, name, heading] = /^(.*?)(?: \((.+)\))?$/.exec(label)!;
+    const cells = [...modal.querySelector('[aria-label="Commands and their keys"]')!.querySelectorAll<HTMLElement>(".settings__cell")];
+    const under = (cell: HTMLElement): string | undefined =>
+      cell.closest(".settings__section")?.querySelector(".settings__subheading")?.textContent ?? undefined;
+    return cells.find((cell) => cell.querySelector(".settings__row-name")!.textContent === name && (heading === undefined || under(cell) === heading))!;
+  };
   const press = (key: string, init: KeyboardEventInit = {}): void =>
     void (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init }));
   const change = (modal: HTMLElement, label: string, now: string): void =>
@@ -266,7 +277,10 @@ describe("Settings ▸ Hotkeys from Home, as `main.ts` opens it, with every work
     const { modal } = openFromHome();
     const names = [...modal.querySelector('[aria-label="Commands and their keys"]')!.querySelectorAll(".settings__row-name")].map((name) => name.textContent);
     expect(names).toEqual(listedHotkeys().map((row) => row.label));
-    expect(names).toEqual(expect.arrayContaining(["Spellcheck", "Add Comment", "Undo", "Spellcheck (Notes)", "Rename Card (Plan)"]));
+    expect(names).toEqual(expect.arrayContaining(["Spellcheck", "Add Comment", "Undo", "Hotkeys", "Rename Card"]));
+    // Grouped under headings (the toolbox survey, 1f): Everywhere first, then each workspace, then the screenplay's.
+    const headings = [...modal.querySelector('[aria-label="Commands and their keys"]')!.querySelectorAll(".settings__subheading")].map((heading) => heading.textContent);
+    expect(headings).toEqual(["Everywhere", "Editor", "Screenplay", "Notes", "Plan"]);
     // One Undo, for every workspace (the toolbox survey, 1e).
     expect(names.filter((name) => name?.startsWith("Undo"))).toEqual(["Undo"]);
     // Nothing hidden: the application's keys and the Editor's typing keys are there, locked.
@@ -290,19 +304,46 @@ describe("Settings ▸ Hotkeys from Home, as `main.ts` opens it, with every work
   it("rebinds a Notes key and keeps it under Notes' id, leaving the Editor's alone", () => {
     const { modal, current } = openFromHome();
     change(modal, "Spellcheck (Notes)", "Ctrl + ;");
-    // The Editor's Hotkeys key: the Editor's alone, answered only while it is on screen, so Notes may have it.
-    press("k", { ctrlKey: true });
-    expect(current().keyBindings).toEqual({ "notes-spellcheck": [{ key: "k", mod: true }] });
+    // The Editor's Add Comment key: the Editor's alone, answered only while it is on screen, so Notes may have it.
+    press("m", { ctrlKey: true });
+    expect(current().keyBindings).toEqual({ "notes-spellcheck": [{ key: "m", mod: true }] });
     expect(hintOf(commandById("toggle-spellcheck")!)).toBe("[Ctrl + ;]");
     const notes = WORKSPACES.find((workspace) => workspace.id === "notes")!.hotkeys as DeclaredHotkeys;
-    expect(notes.hint("spellcheck")).toBe("[Ctrl + K]");
+    expect(notes.hint("spellcheck")).toBe("[Ctrl + M]");
+  });
+
+  it("keeps Notes' Spellcheck on Ctrl+; and refuses it Ctrl+K, which is Hotkeys everywhere now (the toolbox survey, 1f)", () => {
+    const { modal, current } = openFromHome();
+    expect(cellOf(modal, "Spellcheck (Notes)").querySelector(".settings__chip")!.textContent).toBe("Ctrl + ;");
+    change(modal, "Spellcheck (Notes)", "Ctrl + ;");
+    press("k", { ctrlKey: true });
+    expect(current().keyBindings).toEqual({});
+    const note = cellOf(modal, "Spellcheck (Notes)").querySelector<HTMLElement>(".settings__cell-note")!;
+    expect(note.textContent).toBe("Ctrl + K is already used by Hotkeys.");
+  });
+
+  it("quietly leaves out a Ctrl+K a writer once gave Notes' Spellcheck: Hotkeys keeps it, Spellcheck has its own again", () => {
+    useKeyBindings({ "notes-spellcheck": [{ key: "k", mod: true }] });
+    const notes = WORKSPACES.find((workspace) => workspace.id === "notes")!.hotkeys as DeclaredHotkeys;
+    expect(notes.hint("spellcheck")).toBe("[Ctrl + ;]");
+    expect(ownerOf({ key: "k", mod: true }, "notes")).toBe("Hotkeys");
+  });
+
+  it("refuses a global key a workspace's key has, naming the workspace", () => {
+    const { modal, current } = openFromHome();
+    change(modal, "Hotkeys", "Ctrl + K");
+    press(";", { ctrlKey: true });
+    expect(current().keyBindings).toEqual({});
+    expect(cellOf(modal, "Hotkeys").querySelector(".settings__cell-note")!.textContent).toBe("Ctrl + ; is already used by Spellcheck (Editor).");
   });
 
   it.each([
     ["Alt + 2", { key: "2", altKey: true }, "Notes"],
     ["Alt + Left", { key: "ArrowLeft", altKey: true }, "Previous Workspace"],
-    ["Ctrl + Alt + Enter", { key: "Enter", ctrlKey: true, altKey: true }, "Right-Click Menu (Notes)"],
+    ["Ctrl + Alt + Enter", { key: "Enter", ctrlKey: true, altKey: true }, "Right-Click Menu"],
     ["Ctrl + S", { key: "s", ctrlKey: true }, "Save"],
+    ["Ctrl + Z", { key: "z", ctrlKey: true }, "Undo"],
+    ["Ctrl + C", { key: "c", ctrlKey: true }, "Copy"],
   ] as const)("refuses %s for a Notes key — an application key or Notes' own — and says whose it is, quietly", (name, chord, owner) => {
     const { modal, current } = openFromHome();
     change(modal, "Spellcheck (Notes)", "Ctrl + ;");

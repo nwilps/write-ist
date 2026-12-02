@@ -27,7 +27,7 @@
  */
 import { ClipboardPaste, Copy, Scissors, type IconNode } from "lucide";
 import { chordHint, chordMatches, chordsOverlap, type Chord, type KeyPress } from "../screens/shortcuts.ts";
-import type { ListedHotkey, TakenKey, WorkspaceKeyTable } from "./workspace.ts";
+import type { KeyGlance, ListedHotkey, TakenKey, WorkspaceKeyTable } from "./workspace.ts";
 import { NEXT_WORKSPACE, PREVIOUS_WORKSPACE, workspaceChord } from "./workspace-keys.ts";
 
 /** A key as the Hotkeys lists show it. */
@@ -70,6 +70,13 @@ export const TEXT_EDITING_KEYS = [
   { id: "paste", label: "Paste", icon: ClipboardPaste, chord: { key: "v", mod: true } },
   { id: "select-all", label: "Select All", chord: { key: "a", mod: true } },
 ] as const satisfies readonly (DeclaredHotkey & { readonly icon?: IconNode })[];
+
+/**
+ * The heading the application's own keys and its global keys are listed
+ * under, in Settings ▸ Hotkeys and View ▸ Hotkeys: they are the same in every
+ * workspace (the toolbox survey, 1f).
+ */
+export const EVERYWHERE = "Everywhere";
 
 /** Escape: Home, everywhere (`LEAVE`). Never a workspace's. */
 const ESCAPE: Chord = { key: "Escape" };
@@ -144,12 +151,13 @@ export function ownerOf(chord: Chord, scope?: string): string | undefined {
  * and locked. Under ids of their own, which no writer's keys are kept under.
  */
 export function applicationRows(): readonly ListedHotkey[] {
+  const heading = EVERYWHERE;
   return [
-    { id: "app-home", label: "Home", defaults: [ESCAPE], fixed: true },
-    { id: "app-save", label: "Save", defaults: [SAVE_KEY], fixed: true },
-    ...workspaceRows().map((row) => ({ id: row.id, label: row.label, defaults: [row.chord], fixed: true })),
-    { id: "app-previous-workspace", label: "Previous Workspace", defaults: [PREVIOUS_WORKSPACE], fixed: true },
-    { id: "app-next-workspace", label: "Next Workspace", defaults: [NEXT_WORKSPACE], fixed: true },
+    { id: "app-home", label: "Home", defaults: [ESCAPE], fixed: true, heading },
+    { id: "app-save", label: "Save", defaults: [SAVE_KEY], fixed: true, heading },
+    ...workspaceRows().map((row) => ({ id: row.id, label: row.label, defaults: [row.chord], fixed: true, heading })),
+    { id: "app-previous-workspace", label: "Previous Workspace", defaults: [PREVIOUS_WORKSPACE], fixed: true, heading },
+    { id: "app-next-workspace", label: "Next Workspace", defaults: [NEXT_WORKSPACE], fixed: true, heading },
   ];
 }
 
@@ -195,7 +203,15 @@ export function useKeyBindings(bindings: Readonly<Record<string, readonly Chord[
   GLOBAL_KEYS.use(bindings);
   const kept = withoutGlobalKeys(bindings);
   for (const { table } of tables) table.use(kept);
+  const global = new Set(GLOBAL_KEYS.listed().map((row) => row.id));
+  heard = { ...kept, ...Object.fromEntries(Object.entries(bindings).filter(([id]) => global.has(id))) };
 }
+
+/** The writer's keys as every table was last handed them: what View ▸ Hotkeys shows. */
+let heard: Readonly<Record<string, readonly Chord[]>> = {};
+
+/** A listed row's keys now: its own if it is locked or the writer never changed it, else the writer's. */
+const keysNow = (row: ListedHotkey): readonly Chord[] => (row.fixed ? undefined : heard[row.id]) ?? row.defaults;
 
 /**
  * The writer's keys with any a global key has taken quietly left out: a key
@@ -225,6 +241,38 @@ export function listedHotkeys(): readonly ListedHotkey[] {
   return [...applicationRows(), ...GLOBAL_KEYS.listed(), ...tables.flatMap(({ table }) => table.listed())];
 }
 
+/** One heading's keys, as View ▸ Hotkeys shows them. */
+export interface KeyGroup {
+  readonly heading: string;
+  readonly rows: readonly { readonly label: string; readonly chords: readonly Chord[] }[];
+  /** What the table draws after its rows, if anything (the Editor's Tab order). */
+  readonly glance?: KeyGlance | undefined;
+}
+
+/**
+ * **What View ▸ Hotkeys shows for the workspace on screen** (the toolbox
+ * survey, 1f), read from this one registry and nothing else: the workspace's
+ * own keys, then each of its surfaces', each under its heading, then the keys
+ * that are the same everywhere — the application's own and its global keys.
+ * Every key the writer may change is there, as they have it now; of the
+ * workspace's locked keys (the typing keys) none, since Settings ▸ Hotkeys
+ * lists every one. A command with no key now is left out. With no workspace
+ * (`undefined`, on Home), only the keys that are everyone's.
+ */
+export function glanceAt(scope: string | undefined): readonly KeyGroup[] {
+  const keyed = (rows: readonly ListedHotkey[]) =>
+    rows.map((row) => ({ label: row.label, chords: keysNow(row) })).filter((row) => row.chords.length > 0);
+  const own = tables
+    .filter(({ id }) => id === scope)
+    .map(({ id, table }) => {
+      const rows = table.listed();
+      const heading = rows[0]?.heading ?? offered.find((workspace) => workspace.id === id)?.name ?? id;
+      return { heading, rows: keyed(rows.filter((row) => !row.fixed)), glance: table.glance };
+    })
+    .filter((group) => group.rows.length > 0 || group.glance !== undefined);
+  return [...own, { heading: EVERYWHERE, rows: keyed([...applicationRows(), ...GLOBAL_KEYS.listed()]) }];
+}
+
 /** Keys no command may be given: the application's, everywhere; then each table's own, for its workspace. */
 export function reservedKeys(): readonly TakenKey[] {
   return [...applicationKeys(), ...tables.flatMap(({ table }) => table.reserved)];
@@ -236,7 +284,9 @@ export function reservedKeys(): readonly TakenKey[] {
 function refuseApplicationKeys(whose: string, keys: readonly DeclaredHotkey[], idOf: (key: DeclaredHotkey) => string): void {
   for (const key of keys) {
     if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(idOf(key))) throw new Error(`${key.id} cannot be kept as a key's id: use lower case letters, digits and "-".`);
-    const owner = FIXED_EVERYWHERE.find((fixed) => [key.chord, ...(key.alsoChords ?? [])].some((chord) => chordsOverlap(fixed.chord, chord)));
+    const owner = [...FIXED_EVERYWHERE, ...GLOBAL_DEFAULTS].find((fixed) =>
+      [key.chord, ...(key.alsoChords ?? [])].some((chord) => chordsOverlap(fixed.chord, chord)),
+    );
     if (owner !== undefined) throw new Error(`${chordHint(owner.chord)} is the application's ${owner.label} key, so ${whose} cannot declare it.`);
   }
 }
@@ -300,24 +350,33 @@ export function declareSurfaceHotkeys(
 }
 
 /**
- * **The application's global keys** (the toolbox survey, 1e): one key each,
- * the same in every workspace, that the writer sets once in Settings ▸
- * Hotkeys. Undo and Redo: what one step is stays each workspace's own — the
+ * **The application's global keys** (the toolbox survey, 1e and 1f): one key
+ * each, the same in every workspace, that the writer sets once in Settings ▸
+ * Hotkeys, under Everywhere, and that no workspace or surface may declare or
+ * shadow. Hotkeys (Ctrl+K) the application answers itself, wherever focus is.
+ * Undo and Redo: what one step is stays each workspace's own — the
  * paper's, a note's, the grid's — and each answers them from its own history,
  * asking `undoOrRedo`. Kept in `settings.json` under the ids the Editor's
  * always were (`undo`, `redo`), so a writer's key for them is still theirs.
  * A workspace's key that is one of them now is quietly left out
  * (`useKeyBindings`), and Settings refuses one, quietly, in a line.
  */
-export const GLOBAL_KEYS: DeclaredHotkeys = declaredTable(
-  [
-    { id: "undo", label: "Undo", chord: { key: "z", mod: true } },
-    { id: "redo", label: "Redo", chord: { key: "y", mod: true } },
-  ],
-  (key) => key.id,
-  (key) => ({ label: key.label }),
-  "the application",
-);
+const GLOBAL_DECLARED: readonly DeclaredHotkey[] = [
+  { id: "undo", label: "Undo", chord: { key: "z", mod: true } },
+  { id: "redo", label: "Redo", chord: { key: "y", mod: true } },
+  // View ▸ Hotkeys, for whichever workspace is on screen (1f). Kept under the Editor's old id.
+  { id: "keyboard-shortcuts", label: "Hotkeys", chord: { key: "k", mod: true } },
+];
+export const GLOBAL_KEYS: DeclaredHotkeys = declaredTable(GLOBAL_DECLARED, (key) => key.id, (key) => ({ label: key.label, heading: EVERYWHERE }), "the application");
+
+/**
+ * The global keys' own keys, before any writer changed them: no workspace or
+ * surface may declare one (`TOOLBOX_VERSION` 3, ADR-0045 amended 2026-12-02).
+ */
+const GLOBAL_DEFAULTS: readonly TakenKey[] = GLOBAL_DECLARED.map((key) => ({ label: key.label, chord: key.chord }));
+
+/** The global key that opens and closes View ▸ Hotkeys, in every workspace and on Home. */
+export const HOTKEYS_KEY = "keyboard-shortcuts";
 
 /** The keys a webview's writing area undoes and redoes with on its own, before the writer changes any. */
 const WEBVIEW_HISTORY: readonly Chord[] = [
@@ -387,7 +446,7 @@ export function declareHotkeys(
     const taken = locked.find((row) => [key.chord, ...(key.alsoChords ?? [])].some((chord) => row.defaults.some((held) => chordsOverlap(held, chord))));
     if (taken !== undefined) throw new Error(`${chordHint(taken.defaults[0]!)} is ${taken.label}, a text-editing key, so ${workspace.name} cannot declare it.`);
   }
-  return declaredTable(keys, idOf, (key) => ({ label: `${key.label} (${workspace.name})`, scope: workspace.id }), workspace.name, locked);
+  return declaredTable(keys, idOf, (key) => ({ label: key.label, scope: workspace.id, heading: workspace.name }), workspace.name, locked);
 }
 
 /** What a workspace may say of itself as it declares its keys. */
@@ -406,9 +465,10 @@ export interface DeclareOptions {
 function textEditingRows(workspace: { readonly id: string; readonly name: string }): readonly ListedHotkey[] {
   return TEXT_EDITING_KEYS.map((key) => ({
     id: `${workspace.id}-typing-${key.id}`,
-    label: `${key.label} (${workspace.name})`,
+    label: key.label,
     defaults: [key.chord],
     fixed: true,
     scope: workspace.id,
+    heading: workspace.name,
   }));
 }

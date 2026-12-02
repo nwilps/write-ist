@@ -39,6 +39,7 @@ export type { WorkspaceSetting } from "../../../src/settings/workspace-settings.
  * way to lock one; the workspace asks `matches` as it answers a key press.
  */
 export { declareHotkeys, type DeclaredHotkey, type DeclaredHotkeys, type DeclareOptions } from "../shell/hotkeys.ts";
+export type { KeyGlance } from "../shell/workspace.ts";
 /**
  * **Declare a surface's keys** (ADR-0046, amended 2026-12-01), at the
  * surface's own level of the registry: listed in Settings ▸ Hotkeys under the

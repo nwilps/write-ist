@@ -61,6 +61,8 @@ let places: WorkspacePlaces;
 let shell: MountedShell | undefined;
 /** How many times the shell was asked to go Home (Escape, as everywhere). */
 let homes = 0;
+/** What the shell was asked of Settings: where it opens, and at which section. */
+let settingsAsked: { into: HTMLElement; opensAt?: string | undefined }[] = [];
 
 beforeEach(async () => {
   temporary = temporaryDirectory();
@@ -72,6 +74,7 @@ beforeEach(async () => {
   places = openWorkspacePlaces(nodeFilesystem, join(temporary.path, "app-data"));
   views.all.length = 0;
   homes = 0;
+  settingsAsked = [];
 });
 afterEach(async () => {
   // The writer's own keys, as Settings hands them in: back to every key's own.
@@ -102,7 +105,7 @@ async function openProject() {
     spellEngine: fakeEngine(),
     chooseCopyLocation: async () => undefined,
     choosePdfLocation: async () => undefined,
-    openSettings: () => {},
+    openSettings: (request) => void settingsAsked.push({ into: request.into, opensAt: request.opensAt }),
     askToEditDetails: (route) =>
       askToEditProjectDetails(
         { filesystem: nodeFilesystem, projectsDirectory: async () => projects, reread: async () => {}, workspaces: CHOICES },
@@ -1534,5 +1537,66 @@ describe("the keys the shell keeps for every workspace (the toolbox survey)", ()
     useKeyBindings({ "zoom-in": [{ key: "F7" }] });
     expect(pressed("=", { ctrlKey: true }).defaultPrevented).toBe(true);
     expect(into.querySelector(".workspace-bar")).not.toBeNull();
+  });
+});
+
+describe("Ctrl+K, the application's own, in every workspace (the toolbox survey, 1f)", () => {
+  const ctrlK = (init: KeyboardEventInit = {}): KeyboardEvent => {
+    const event = new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true, cancelable: true, ...init });
+    (document.activeElement ?? document.body).dispatchEvent(event);
+    return event;
+  };
+  const glance = (into: HTMLElement) => into.querySelector<HTMLDialogElement>("dialog.shortcuts[open]");
+
+  it("opens the glance for whichever workspace is on screen, titled for it, from wherever focus is; the same key closes it", async () => {
+    writeNotes({ Ferry: "" });
+    const into = await openProject();
+    for (const [key, name] of [["1", "Editor"], ["2", "Notes"], ["3", "Plan"]] as const) {
+      alt(key);
+      if (name === "Notes") await notesView(into);
+      const event = ctrlK();
+      expect(event.defaultPrevented, name).toBe(true);
+      expect(glance(into)?.getAttribute("aria-label"), name).toBe(`Hotkeys: ${name}`);
+      const headings = [...glance(into)!.querySelectorAll(".shortcuts__group > .shortcuts__label")].map((label) => label.textContent);
+      expect(headings, name).toContain(name);
+      expect(headings, name).toContain("Everywhere");
+      ctrlK();
+      expect(glance(into), name).toBeNull();
+    }
+  });
+
+  it("is not toggled by a held key, and never opens over another dialog", async () => {
+    const into = await openProject();
+    ctrlK();
+    ctrlK({ repeat: true });
+    expect(glance(into)).not.toBeNull();
+    ctrlK();
+    const other = document.createElement("dialog");
+    into.append(other);
+    other.showModal();
+    ctrlK();
+    expect(glance(into)).toBeNull();
+    other.close();
+  });
+
+  it("follows the writer's own key for it, set once for every workspace", async () => {
+    const into = await openProject();
+    useKeyBindings({ "keyboard-shortcuts": [{ key: "h", alt: true }] });
+    ctrlK();
+    expect(glance(into)).toBeNull();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "h", altKey: true, bubbles: true, cancelable: true }));
+    expect(glance(into)).not.toBeNull();
+  });
+
+  it("opens Settings at Hotkeys from All Hotkeys in Settings, over the workspace", async () => {
+    const into = await openProject();
+    alt("3");
+    ctrlK();
+    const button = [...glance(into)!.querySelectorAll<HTMLButtonElement>(".dialog-action")].find((each) => each.textContent!.includes("Settings"))!;
+    button.click();
+    expect(glance(into)).toBeNull();
+    expect(settingsAsked).toHaveLength(1);
+    expect(settingsAsked[0]!.opensAt).toBe("Hotkeys");
+    expect(into.contains(settingsAsked[0]!.into)).toBe(true);
   });
 });

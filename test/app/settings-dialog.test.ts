@@ -846,8 +846,14 @@ describe("New Project Defaults", () => {
 
 describe("Hotkeys", () => {
   const keyList = (modal: HTMLElement) => modal.querySelector<HTMLElement>('[aria-label="Commands and their keys"]')!;
-  const cellOf = (modal: HTMLElement, label: string): HTMLElement =>
-    [...keyList(modal).children].find((cell) => cell.querySelector(".settings__row-name")!.textContent === label) as HTMLElement;
+  /** A cell by its name, and its heading where the name is under more than one: "Spellcheck (Notes)". */
+  const cellOf = (modal: HTMLElement, label: string): HTMLElement => {
+    const [, name, heading] = /^(.*?)(?: \((.+)\))?$/.exec(label)!;
+    const cells = [...modal.querySelector('[aria-label="Commands and their keys"]')!.querySelectorAll<HTMLElement>(".settings__cell")];
+    const under = (cell: HTMLElement): string | undefined =>
+      cell.closest(".settings__section")?.querySelector(".settings__subheading")?.textContent ?? undefined;
+    return cells.find((cell) => cell.querySelector(".settings__row-name")!.textContent === name && (heading === undefined || under(cell) === heading))!;
+  };
   const chipsOf = (modal: HTMLElement, label: string): string[] =>
     [...cellOf(modal, label).querySelectorAll(".settings__chip")].map((chip) => chip.textContent!);
   const button = (modal: HTMLElement, name: string): HTMLButtonElement => modal.querySelector<HTMLButtonElement>(`[aria-label="${name}"]`)!;
