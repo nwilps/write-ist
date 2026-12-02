@@ -14,7 +14,7 @@
  */
 import { BookPlus } from "lucide";
 import type { MenuEntry, MenuItem } from "../../toolbox/index.ts";
-import { COMMANDS, hintOf, isAvailable, runCommand, type CommandHost } from "./commands.ts";
+import { commandsOf, hintOf, isAvailable, runCommand, type CommandHost } from "./commands.ts";
 
 /** How many of the dictionary's suggestions the menu offers. */
 export const MAX_SUGGESTIONS = 5;
@@ -39,7 +39,7 @@ export async function contextMenuItems(host: CommandHost, at: number): Promise<M
   }
 
   const byGroup = new Map<string, { items: MenuItem[]; contextual: boolean; reachable: boolean }>();
-  for (const command of COMMANDS) {
+  for (const command of commandsOf(host)) {
     if (command.context === undefined) continue;
     const { group, contextual } = command.context;
     const hint = hintOf(command);

@@ -13,7 +13,8 @@
  */
 import { createElement, ArrowUpDown, Search } from "lucide";
 import type { Node as EditorNode } from "prosemirror-model";
-import { findInManuscript, type Match } from "../../../../src/screenplay/search.ts";
+import type { FoundText as Match } from "../../../../src/surface.ts";
+import { FIRST_SURFACE, type HostedSurface } from "../../surfaces/index.ts";
 import { element } from "../../toolbox/index.ts";
 
 export interface SearchDialog {
@@ -27,6 +28,8 @@ export interface SearchDialogOptions {
   readonly pageOf: (manuscriptElement: number) => number | undefined;
   /** Put the caret on a match. The dialog closes itself afterwards. */
   readonly jump: (match: Match) => void;
+  /** Which text is searched is the surface's (`Surface.find`, ADR-0046). Default: the first surface's. */
+  readonly find?: HostedSurface["find"];
   /** The dialog is gone, however it went. */
   readonly closed: () => void;
 }
@@ -105,7 +108,7 @@ export function openSearch(into: HTMLElement, options: SearchDialogOptions): Sea
 
   const show = (): void => {
     const text = query.value;
-    const found = findInManuscript(options.doc(), text);
+    const found = (options.find ?? FIRST_SURFACE.find)(options.doc(), text);
     matches = found.matches;
     chosen = 0;
 

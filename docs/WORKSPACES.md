@@ -72,8 +72,8 @@ application.
   code and built with the application. There is no loading from elsewhere, no install button, no
   signing and no permission sandbox yet (see [Planned](#5-planned--not-built-yet)).
 - **Be a new surface.** A workspace sits beside the Editor; it does not replace the screenplay
-  engine the Editor runs on. A surface is not a kind of workspace: it is what the Editor hosts
-  (ADR-0046).
+  engine the Editor runs on. A surface is not a kind of workspace: it is what the Editor hosts,
+  through the surface contract (ADR-0046; see [The surface contract](#the-surface-contract--what-a-surface-tells-the-editor)).
 
 ---
 
@@ -226,7 +226,9 @@ The one module a workspace imports from the application. It holds:
   (the confirm, with a body of your own), and the list cells Settings draws with: `cell`,
   `emptyLine`, `rowAction`, `onEnterWhileEditing`.
 - **Your keys:** `declareHotkeys(workspace, keys)`, with `DeclaredHotkey` and `DeclaredHotkeys` —
-  see [Hotkeys](#hotkeys--declared-in-the-manifest-every-one-rebindable).
+  see [Hotkeys](#hotkeys--declared-in-the-manifest-every-one-rebindable). A surface's keys are made
+  with `declareSurfaceHotkeys(surface, host, keys)`, at the surface's own level (added 2026-12-01,
+  ADR-0046); only the Editor hosts surfaces, so a workspace never needs it.
 - **The application's keys, read only:** `SAVE_KEY` (Ctrl+S, which you answer with the safe save),
   `isApplicationKey(chord)`, `workspaceRows()`, `PREVIOUS_WORKSPACE`, `NEXT_WORKSPACE` — what View ▸
   Hotkeys lists, if you draw a list of keys.
@@ -257,6 +259,9 @@ Optional:
 - `hotkeys: KEYS` — the keys you answer yourself, every one the writer's to rebind, made with
   `declareHotkeys` (see [Hotkeys](#hotkeys--declared-in-the-manifest-every-one-rebindable)). Notes
   and Plan declare theirs this way; the Editor's command table is one written out by hand.
+- `surfaceHotkeys: [...]` — the keys of the surfaces a workspace hosts, each table at the surface's
+  own level of the registry (added 2026-12-01, ADR-0046). Only the Editor has any: the screenplay's
+  Ctrl+1…7, listed in Settings ▸ Hotkeys under **Screenplay**.
 
 A name in `files` may hold a `*`, standing for any name with something in its place (no `/`): the
 Editor declares its open drafts as `"manuscript *.fountain"`.
@@ -488,8 +493,14 @@ or edited. Every value is a design token (ADR-0030, ADR-0035).
   glance at its keys, shows the Editor's keys, not Notes' or Plan's.
 - **Everyone else only declares.** The application, the Editor and each workspace say what their
   commands are called, their own keys, and whose they are; none of them keeps a list of its own.
-  Surfaces will declare their keys the same way through the surface contract (ADR-0046, PR 3);
-  that is not built yet.
+- **A surface's keys are a level of their own** (ADR-0046, amended 2026-12-01). The surface the
+  Editor hosts declares its commands' keys — the screenplay's Ctrl+1…7 — with
+  `declareSurfaceHotkeys`, and the Editor's manifest lists that table as `surfaceHotkeys`; they are
+  not rows of the Editor's own table. Settings ▸ Hotkeys lists them after the Editor's keys under
+  the surface's name (**Screenplay**), every one the writer's to rebind, kept in `settings.json`
+  under the ids they always had (`element-action`). They answer only while the Editor is on screen,
+  so they clash only with the Editor's keys and the application's. The Editor still answers them,
+  shows their hints and offers their items, as it does its own.
 - **The application's keys are never shadowed.** No workspace may declare one, and Settings will
   not give one to any other command.
 - **A workspace's key wins only while that workspace is on screen.** Two workspaces may each have
@@ -714,14 +725,63 @@ These are about one format, and stay with its surface:
   `<!--c:a1 remark-->…<!--/c:a1-->`. The behaviour is shared; the delimiters are the surface's.
 - **Character and location detection.** Knowing that a line in capitals is a character cue, or
   that `INT. KITCHEN – NIGHT` names a location, is the screenplay surface's
-  (`src/screenplay/names.ts`). A prose surface would find names its own way.
+  (`src/screenplay/names.ts`, reached as the surface's `names.lineAt`). A prose surface would find
+  names its own way.
 - **Its own export formats.** The screenplay's PDF and clean Fountain copy are its rows
-  (`src/project/export-formats.ts`); a prose surface would bring its own.
+  (`src/project/export-formats.ts`, reached as the surface's `exports.formats`); a prose surface
+  would bring its own.
 - **What a place is.** The toolbox keeps a place but does not know what a caret in a screenplay
-  is: the Editor works that out (`src/screenplay/caret-place.ts`) and hands it a few numbers.
+  is: the Editor asks the surface (`caretPlace`, from `src/screenplay/caret-place.ts`) and hands
+  the toolbox a few numbers.
 
 The place store is the worked example of this line: the toolbox owns the waiting, the comparing and
 the file; the surface supplies what the numbers mean.
+
+### The surface contract — what a surface tells the Editor
+
+Built 2026-12-01 ([ADR-0046](adr/0046-one-editor-hosts-every-surface-through-a-surface-contract.md),
+PR 3). A surface — the screenplay engine, one day the prose engine — is **not** a workspace of its
+own. There is one Editor, and it hosts whichever surface the project's format names. The Editor, on
+the toolbox like every workspace, owns the jobs every surface shares: the paper, typing, undo,
+find, zoom, saving, the writer's place, comments' cards and the *Jump to* panel. The surface
+supplies its format's details through a written list, the **surface contract** (`Surface`,
+`src/surface.ts`), with its own version, `SURFACE_VERSION` (1), kept by the same rule as
+`TOOLBOX_VERSION`: adding a part is free; removing or renaming one, or changing what it promises,
+raises the number and is a dated amendment to ADR-0046.
+
+What a surface fills in, grouped as the Editor uses it:
+
+- **Who it is:** `id`, `name` (Settings ▸ Hotkeys' heading for its keys), the project `formats` it
+  runs, its manuscript's `file`, and the `version` it was written against.
+- **Reading and writing:** `read` (bytes to a manuscript) and `write` (back, byte for byte).
+- **Elements and keys:** `editing` (the state a writer types into, with its Tab and Enter, and the
+  manuscript out of it), `elements` (the side panel's types, the Tab order, the type the caret is
+  in, setting a type, the marks), and `commands` — its own commands, such as Ctrl+1…7, Make Dual
+  Dialogue and Remove Page Break, whose keys are declared at the surface's level (above).
+- **Styling and pagination:** `paper` — its default formatting, the paper's attributes, node views,
+  the layout and where pages break, the seams' contents (`(MORE)`, `(CONT'D)`), and where a click
+  inside something it draws its own way lands.
+- **Counts:** `counts` — words, the counts pill's words, the caret's page, the printed pages.
+- **Named things:** `names` — its kinds (each with the title its list's menu item and dialog use),
+  and the reader: what a line names. The lists themselves are the toolbox's (`toolbox.names`).
+- ***Jump to*:** `jumpTo` — which elements start a range, and the panel's title ("Scenes"). The
+  list is the toolbox's (`toolbox.jumpTo`).
+- **Comments and marks:** `comments` — its delimiters and how a comment is kept in the document.
+  The cards are the Editor's.
+- **Export:** `exports` — its formats, and the page range's words. The Export As flow is the Editor's.
+- **Spellcheck, find, caret place and paste:** `spellcheck` (which text is checked; the dictionary
+  is the toolbox's), `find`, `caretPlace`, `paste`.
+- **Extra hooks, optional:** `hooks` — today the title page, a dialog of the surface's own. A hook
+  adds to a general job and never replaces one.
+
+Where it lives: the contract is `src/surface.ts`; the screenplay's windowless half is
+`src/screenplay/surface.ts`, and its window code (the title page dialogs) is
+`app/src/surfaces/screenplay/`, held to the toolbox's public module as a workspace is. The short
+list of surfaces, and `surfaceFor(format)`, is `app/src/surfaces/index.ts` — beside the workspace
+registry and never in the shell, which still must not contain the word `"screenplay"` (ADR-0005).
+The Editor's folder may read that list and nothing else of the application's but the toolbox; it
+and the manuscript session (`src/project/manuscript-session.ts`, which takes the surface as a port)
+import nothing of `src/screenplay` (`test/app/surface-contract.test.ts`).
 
 ---
 
@@ -730,27 +790,6 @@ the file; the surface supplies what the numbers mean.
 > **None of this section exists yet.** It records the direction, so that work in this area
 > heads the same way. Nothing here is a promise of a date, and nothing here should be described
 > anywhere as built.
-
-### Surfaces declare their keys through the surface contract
-
-When the surface contract is written (ADR-0046, PR 3), a surface's own keys — the screenplay's
-element keys, Dual Dialogue — are declared through it, as a workspace declares its own, and the
-application keeps them in the same one list. Today the screenplay's keys sit in the Editor's
-command table.
-
-### One Editor hosts every surface, through a surface contract
-
-A surface — the screenplay engine, one day the prose engine — is **not** a workspace of its own.
-There is one Editor, and it hosts whichever surface the project is written in
-([ADR-0046](adr/0046-one-editor-hosts-every-surface-through-a-surface-contract.md), decided
-2026-12-01). The Editor, on the toolbox like every workspace, owns the jobs every surface shares:
-the paper, typing, undo, find, zoom, saving, and the *Jump to* panel (its list is the toolbox's,
-for other tools to read later). The surface supplies its format's details
-through a written list, the **surface contract** — its elements, Tab and Enter, how it looks and
-where pages break, the named things it tracks, what *Jump to* holds, its comment delimiters and its
-export formats. The contract carries its own version number, `SURFACE_VERSION`, kept by the same
-rule as `TOOLBOX_VERSION`. The shell still knows no surface: it must not contain the word
-`"screenplay"` (ADR-0005).
 
 ### Prose is built as a surface the Editor hosts, as the proof
 
@@ -769,8 +808,9 @@ declares it needs.
 ADR-0005, amended 2026-12-01, decided this: a surface built by hand is welcome, and Write-ist is
 open source and should play nicely with being taken apart and forked. What stays off the table is
 a **built-in tool for making surfaces** inside Write-ist. Today a hand-built surface still means
-changing the source (or a fork of it), and neither the surface contract nor a finished surface to
-copy exists yet.
+changing the source (or a fork of it). The surface contract and one finished surface to copy (the
+screenplay, `src/screenplay/surface.ts` and `app/src/surfaces/screenplay/`) exist since
+2026-12-01; a surface is still added in code, to the list in `app/src/surfaces/index.ts`.
 
 ### Someday: community surfaces and workspaces
 

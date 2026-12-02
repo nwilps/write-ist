@@ -53,14 +53,11 @@
 import { PenLine } from "lucide";
 import { Selection, TextSelection } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
-import { EXPORT_FORMATS, exportScript } from "../../../../src/project/export-formats.ts";
+import { exportScript } from "../../../../src/project/export-formats.ts";
 import { GOALS_FILE, MANUSCRIPT_FILE } from "../../../../src/project/bundle.ts";
 import { chosenPlaceDisk } from "../../../../src/project/workspace-files.ts";
-import { SCREENPLAY_NAME_KINDS } from "../../../../src/project/names-file.ts";
 import { DRAFTS_FOLDER, DRAFTS_INDEX, lockNames, openDraftFile, readDrafts } from "../../../../src/project/drafts.ts";
 import { draftDesk, fileOnPaper, type OnPaper } from "../../../../src/project/draft-desk.ts";
-import { exportScreenplay } from "../../../../src/screenplay/import.ts";
-import { clearComments } from "../../../../src/screenplay/comment-editing.ts";
 import { openLockDialog } from "./lock-dialog.ts";
 import { openDraftTree } from "./draft-tree-dialog.ts";
 import { lockedDraftPill } from "./locked-pill.ts";
@@ -70,24 +67,17 @@ import {
   readManuscript,
   type ManuscriptSession,
 } from "../../../../src/project/manuscript-session.ts";
-import { printedPageCount } from "../../../../src/screenplay/pdf-pages.ts";
-import { hiddenTitlePage, setTitlePage, titlePageOf } from "../../../../src/screenplay/title-page-editing.ts";
-import { pasteInto } from "../../../../src/screenplay/clipboard.ts";
-import { caretPlaceFrom, caretPlaceOf, selectionAtPlace, type CaretPlace } from "../../../../src/screenplay/caret-place.ts";
-import { commandById, commandForKey, EDITOR_KEY_TABLE, keyTakenAway, runCommand, type CommandHost } from "./commands.ts";
+import { commandById, commandForKey, EDITOR_KEY_TABLE, keyTakenAway, runCommand, tableFor, type CommandHost } from "./commands.ts";
 import { contextMenuItems } from "./context-menu-items.ts";
 import { editorMenus } from "./menus.ts";
 import { sidePanels } from "./panels.ts";
 import { sceneHeadings } from "./scene-jump.ts";
 import { commentCards, type CommentCards } from "./comment-cards.ts";
 import { drawOffer, placeOffer } from "./autocomplete-draw.ts";
-import { placeOnBreak } from "../../../../src/screenplay/page-break-editing.ts";
 import { formattingOf } from "../../../../src/project/details.ts";
 import type { ProjectDetails } from "../../../../src/project/details.ts";
 import { formattingAttributes } from "./paper-formatting.ts";
 import { openNameListDialog } from "./name-list-dialog.ts";
-import type { NameKind } from "../../../../src/screenplay/names.ts";
-import { DEFAULT_FORMATTING, type Formatting } from "../../../../src/screenplay/formatting.ts";
 import { drawSheetBreak } from "./sheet-break.ts";
 import { caretFromMargins } from "./margin-click.ts";
 import { caretScrolling, centrePaper, holdCaretWhile, measureCaretRoom, scrollCaretIntoView, scrollerOf } from "./caret-margin.ts";
@@ -105,7 +95,6 @@ import {
 import { openExportDialog } from "./export-dialog.ts";
 import { openGoalsDialog } from "./goals-dialog.ts";
 import { openKeyboardShortcutsDialog } from "./keyboard-shortcuts-dialog.ts";
-import { openTitlePageDialog } from "./title-page-dialog.ts";
 import { openSearch, type SearchDialog } from "./search-dialog.ts";
 import {
   element,
@@ -117,6 +106,11 @@ import {
   type WorkspaceManifest,
   type WorkspacePlace,
 } from "../../toolbox/index.ts";
+import { hotkeysOf, SURFACES, surfaceFor, type HostedSurface } from "../../surfaces/index.ts";
+import type { SurfaceCaretPlace } from "../../../../src/surface.ts";
+
+/** The project's formatting choices, as the surface defines them. */
+type Formatting = HostedSurface["paper"]["defaultFormatting"];
 /** How often the Goal pill looks at the clock, to notice the day has turned over. */
 const GOAL_REFRESH_MS = 60_000;
 
@@ -134,10 +128,18 @@ export const editorWorkspace: WorkspaceManifest = {
   files: [MANUSCRIPT_FILE, openDraftFile("*"), `${DRAFTS_FOLDER}/`, DRAFTS_INDEX, GOALS_FILE],
   // The command table: listed in Settings ▸ Hotkeys and rebindable there, answered by the Editor.
   hotkeys: EDITOR_KEY_TABLE,
+  // The keys of the surfaces it hosts, each at the surface's own level of the
+  // registry, listed under its name (ADR-0046, amended 2026-12-01).
+  surfaceHotkeys: SURFACES.map(hotkeysOf),
   mount,
 };
 
 function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
+  // The surface this project runs on, from its format (ADR-0046): the Editor
+  // reads its format's details from it, and from nowhere else.
+  const surface = surfaceFor(toolbox.project.marker.format);
+  // The command table for it: the Editor's own, and the surface's commands.
+  const commands = tableFor(surface);
   // Everything the Editor uses is a grouped call on its toolbox (ADR-0045, ADR-0046).
   // The disk, scoped to the files the manifest declares: the manuscript
   // session, the drafts and the goals are handed this, so the save routine
@@ -155,7 +157,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
   let session: ManuscriptSession | undefined;
   let view: EditorView | undefined;
   // The project's own formatting, read with the manuscript; as until now until then.
-  let formatting: Formatting = DEFAULT_FORMATTING;
+  let formatting: Formatting = surface.paper.defaultFormatting;
   let gone = false;
   let searching: SearchDialog | undefined;
   let stopListeningForSearch: (() => void) | undefined;
@@ -197,12 +199,12 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
         await writing.save();
         return !writing.unsaved();
       },
-      bytes: () => exportScreenplay(session!.manuscript()),
+      bytes: () => surface.write(session!.manuscript()),
       clearComments: () => {
         const writing = session;
         const editing = view;
         if (writing === undefined || editing === undefined) return;
-        const cleared = clearComments(editing.state);
+        const cleared = surface.comments.clear(editing.state);
         if (cleared !== null) {
           editing.dispatch(cleared);
           void writing.save();
@@ -255,6 +257,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     // Alt+Enter asks to search (the desk design, §2.5), wherever focus is.
     searching = openSearch(into, {
       doc: () => writing.state.doc,
+      find: surface.find,
       pageOf: (index) => writing.layout.pagination.pageOfElement[index],
       // A result is a jump: its line in the middle of the window (`caret-centre.ts`).
       jump: ({ from, to }) => {
@@ -292,7 +295,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
       try {
         const incoming = await readClipboard();
         target.focus();
-        pasteInto(target, incoming);
+        surface.paste(target, incoming);
       } catch {
         // The webview may refuse a read that no key press asked for.
         toolbox.report("Write-ist could not read the clipboard from the menu. Press Ctrl+V to paste.");
@@ -336,7 +339,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     event.preventDefault();
     if (view === undefined || session === undefined) return;
     const found = view.posAtCoords({ left: event.clientX, top: event.clientY });
-    const at = found === null ? view.state.selection.head : placeOnBreak(view.state.doc, found);
+    const at = found === null ? view.state.selection.head : surface.paper.pointedAt(view.state.doc, found);
     // As in any editor, a right-click outside the selection moves the caret
     // there first, so the menu acts on what was pointed at; inside it, the
     // selection stays for Cut and Copy.
@@ -371,8 +374,9 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     if (session === undefined || view === undefined || into.querySelector("dialog[open]") !== null) return;
     const writing = session;
     openExportDialog(into, {
-      formats: EXPORT_FORMATS,
-      pageCount: () => printedPageCount(writing.manuscript(), formatting),
+      formats: surface.exports.formats,
+      rangeProblem: surface.exports.rangeProblem,
+      pageCount: () => surface.counts.printedPages(writing.manuscript(), formatting),
       write: (format, range, emphasis) =>
         exportScript(format, {
           // Outside the project: only to the place the writer has just chosen.
@@ -390,15 +394,17 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     });
   };
 
-  // Step 4 and 6: the title page is edited in a form and viewed as it
-  // prints; it is never on the paper. Save is one transaction, so autosave
+  // The title page is the surface's extra hook (ADR-0046): its own dialog,
+  // never on the paper, opened here over the paper and never over another
+  // dialog. What it saves is one transaction, dispatched here, so autosave
   // sees it as any edit and Undo takes it back in one step.
   const openTitlePage = (opensOn: "edit" | "view"): void => {
-    if (session === undefined || view === undefined || into.querySelector("dialog[open]") !== null) return;
+    const hook = surface.hooks.titlePage;
+    if (hook === undefined || session === undefined || view === undefined || into.querySelector("dialog[open]") !== null) return;
     const writing = session;
-    openTitlePageDialog(into, {
-      titlePage: titlePageOf(writing.state.doc),
-      save: (titlePage) => view?.dispatch(setTitlePage(writing.state, titlePage)),
+    hook.open(into, {
+      state: () => writing.state,
+      save: (transaction) => view?.dispatch(transaction),
       closed: () => view?.focus(),
       // A locked draft's title page is read, as the rest of it is.
       opensOn: readOnly() ? "view" : opensOn,
@@ -419,22 +425,25 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
   };
   const stopListeningForGoals = toolbox.pills.whenGoalsAsked(editGoals);
   // The name lists are the toolbox's named things (ADR-0046): the Editor
-  // declares the screenplay's two kinds, the session feeds them each
+  // declares the surface's kinds, the session feeds them each
   // element's names, and any workspace may read them as they are.
-  const namesFile = toolbox.names.open(SCREENPLAY_NAME_KINDS);
+  const namesFile = toolbox.names.open(surface.names.kinds);
   const stopSharingNames = toolbox.names.share(() => session?.names);
   // *Jump to* is the toolbox's list (ADR-0046): the Editor fills it from the
   // scene headings, read when asked, and the Scenes panel and Previous/Next
   // Scene read it from there.
-  const stopFillingJumpTo = toolbox.jumpTo.fill(() => (session === undefined ? [] : sceneHeadings(session.state.doc)));
+  const stopFillingJumpTo = toolbox.jumpTo.fill(() =>
+    session === undefined ? [] : sceneHeadings(session.state.doc, surface.jumpTo.startsRange),
+  );
   // Edit ▸ Character List and Location List: the names autocomplete offers.
   // Adding and removing say nothing; the list redrawn is the answer.
-  const editNameList = (kind: NameKind): void => {
-    if (session === undefined || view === undefined || into.querySelector("dialog[open]") !== null) return;
+  const editNameList = (kind: string): void => {
+    const named = surface.names.kinds.find((each) => each.id === kind);
+    if (named === undefined || session === undefined || view === undefined || into.querySelector("dialog[open]") !== null) return;
     const writing = session;
     openNameListDialog(into, {
-      title: kind === "character" ? "Character List" : "Location List",
-      noun: kind,
+      title: named.title,
+      noun: named.noun,
       names: () => toolbox.names.lists()?.list(kind) ?? [],
       add: (name) => writing.addName(kind, name),
       remove: (name) => writing.removeName(kind, name),
@@ -451,6 +460,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     }
     if (searching !== undefined || into.querySelector("dialog[open]") !== null) return;
     shortcuts = openKeyboardShortcutsDialog(into, {
+      surface,
       closed: () => {
         shortcuts = undefined;
         view?.focus();
@@ -478,11 +488,11 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
   // drafts' and the locked ones the writer has read (amended 2026-11-29). The
   // toolbox waits for the writer to rest and writes only a place that moved,
   // so a draft only glanced at is given no place of its own. What a place in a
-  // screenplay is, is the screenplay's (`caret-place.ts`).
+  // screenplay is, is the surface's (`Surface.caretPlace`).
   /** Where the caret is in the draft on the paper now, as the toolbox keeps it. */
   const placeOnPaper = (): WorkspacePlace | undefined => {
     if (session === undefined) return undefined;
-    const place = caretPlaceOf(session.state.doc, session.state.selection.head);
+    const place = surface.caretPlace.of(session.state.doc, session.state.selection.head);
     return place === undefined ? undefined : { ...place };
   };
   /** The file of the draft on the paper: its place's item. */
@@ -557,12 +567,13 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     },
     view: () => view,
     jumpTo: toolbox.jumpTo.list,
+    surface,
   };
 
   // The paper with a column of panels either side (the desk design, §2.2),
   // and the comments' cards in those columns, under the panels.
-  const panels = sidePanels(startSearch, editorMenus(host), host.addComment, toolbox.menus.drop, toolbox.jumpTo.list);
-  const commentLayer = commentCards({ page, columns: { left: panels.left, right: panels.right } });
+  const panels = sidePanels(startSearch, editorMenus(host), host.addComment, toolbox.menus.drop, toolbox.jumpTo.list, surface);
+  const commentLayer = commentCards({ page, columns: { left: panels.left, right: panels.right }, surface });
   cards = commentLayer;
   // After every change of state: the panels, and the spellcheck pill, which
   // shows only while the pass is on — however it was turned on or off.
@@ -593,9 +604,9 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     if (hidden) return;
     // A key Settings is recording is the writer's new key, not a command.
     if (isCapturedKey(event)) return;
-    const asked = commandForKey(event, "window");
+    const asked = commandForKey(event, "window", commands);
     if (asked === undefined) {
-      if (keyTakenAway(event, "window")) event.preventDefault();
+      if (keyTakenAway(event, "window", commands)) event.preventDefault();
       return;
     }
     event.preventDefault();
@@ -633,14 +644,14 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     const file = fileOnPaper(target);
     let read: Awaited<ReturnType<typeof readManuscript>>;
     let details: ProjectDetails;
-    let place: CaretPlace | undefined;
+    let place: SurfaceCaretPlace | undefined;
     try {
       [read, details, place] = await Promise.all([
         readManuscript(disk, toolbox.project, toolbox.report, file, namesFile),
         // The project's own formatting (`details.md`); never throws.
         toolbox.details.read(),
         // Where the caret was left in this draft; nothing when it never was. Never throws.
-        toolbox.memory.recall(file).then(caretPlaceFrom),
+        toolbox.memory.recall(file).then(surface.caretPlace.from),
       ]);
     } catch (error) {
       reading.remove();
@@ -665,7 +676,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     target: OnPaper,
     read: Awaited<ReturnType<typeof readManuscript>>,
     details: ProjectDetails,
-    place: CaretPlace | undefined,
+    place: SurfaceCaretPlace | undefined,
   ): void => {
     const file = fileOnPaper(target);
     formatting = formattingOf(details);
@@ -673,6 +684,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
 
     const writing = manuscriptSession(
       {
+        surface,
         filesystem: disk,
         project: toolbox.project,
         report: toolbox.report,
@@ -703,11 +715,11 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
 
     // Back where the writer left the caret in this draft, if that place is
     // still in this script; otherwise the very start of its first line.
-    const resumed = place === undefined ? undefined : selectionAtPlace(writing.state.doc, place);
-    const start = selectionAtPlace(writing.state.doc, { element: 0, offset: 0, elements: 0 });
+    const resumed = place === undefined ? undefined : surface.caretPlace.select(writing.state.doc, place);
+    const start = surface.caretPlace.select(writing.state.doc, { element: 0, offset: 0, elements: 0 });
     const opensAt = resumed ?? start;
     if (opensAt !== undefined) writing.apply(writing.state.tr.setSelection(opensAt));
-    const opened = caretPlaceOf(writing.state.doc, writing.state.selection.head);
+    const opened = surface.caretPlace.of(writing.state.doc, writing.state.selection.head);
     toolbox.memory.openedAt(opened === undefined ? undefined : { ...opened }, file);
 
     // #48 / #49 — page count from the model, never the DOM. Open and reload
@@ -741,11 +753,11 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
           openContextAtCaret();
           return true;
         }
-        const found = commandForKey(event, "editor");
+        const found = commandForKey(event, "editor", commands);
         // A key the writer took away does nothing, not what the surface did with it.
-        if (found === undefined) return keyTakenAway(event, "editor");
+        if (found === undefined) return keyTakenAway(event, "editor", commands);
         // Undo's key with Shift redoes, as the surface's own keymap had it.
-        const asked = found.id === "undo" && event.shiftKey ? (commandById("redo") ?? found) : found;
+        const asked = found.id === "undo" && event.shiftKey ? (commandById("redo", commands) ?? found) : found;
         runCommand(asked, host);
         return true;
       },
@@ -753,7 +765,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
       handleScrollToSelection: scrollCaretIntoView,
       // The title page is in the document and not on the paper. A forced
       // page break's `===` is, faintly, and the seam to a new sheet after it.
-      nodeViews: hiddenTitlePage,
+      nodeViews: surface.paper.nodeViews,
       // Courier Prime and the page's geometry come from the stylesheet
       // (ADR-0030); this is only the hook it selects on.
       // The webview's own spellcheck is off: spelling is Write-ist's, on
@@ -763,7 +775,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
         class: `manuscript${locked ? " manuscript--locked" : ""}`,
         spellcheck: "false",
         ...(locked ? { "aria-readonly": "true" } : {}),
-        ...formattingAttributes(formatting),
+        ...formattingAttributes(formatting, surface),
       },
     });
     // Typing and the arrows keep the caret clear of the fades (`caret-margin.ts`).

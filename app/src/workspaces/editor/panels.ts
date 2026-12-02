@@ -3,9 +3,10 @@
  *
  * Two columns beside the paper: formats and menus with the scene list on the
  * left, element types and the search button on the right. They are the
- * Editor's rather than the shell's because what they list — scene headings,
- * the seven element types — is the screenplay's vocabulary, which the shell
- * is not allowed to know (ADR-0005).
+ * Editor's rather than the shell's because what they list — the *Jump to*
+ * ranges, the element types — is the surface's vocabulary, which the shell is
+ * not allowed to know (ADR-0005). The surface says what is in them (ADR-0046):
+ * its element types, its marks, and what the *Jump to* panel is called.
  *
  * **What is wired and what is not.** Bold, italic and underline run the marks
  * the keyboard already runs; an element row sets the type the way Tab does,
@@ -16,14 +17,11 @@
  * scene in the Scenes list takes the caret to its heading, as Next Scene does.
  */
 import { Bold, createElement, Italic, MessageSquareText, Search, Underline, type IconNode } from "lucide";
-import { toggleMark } from "prosemirror-commands";
 import type { EditorState } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
-import { NUMBERED_TYPES, setElementType } from "../../../../src/screenplay/element-keys.ts";
-import type { ElementType } from "../../../../src/screenplay/document.ts";
-import { screenplaySchema } from "../../../../src/screenplay/schema.ts";
 import { chordHint, dropMenu, element, scrollWindow, type DropMenu, type MenuEntry, type Toolbox } from "../../toolbox/index.ts";
-import { commandById, hintOf, whenKeyBindingsChange, type Command } from "./commands.ts";
+import { FIRST_SURFACE, type HostedSurface } from "../../surfaces/index.ts";
+import { commandById, hintOf, tableFor, whenKeyBindingsChange, type Command } from "./commands.ts";
 import { jumpToHeading, sceneHeadings, type SceneHeading } from "./scene-jump.ts";
 
 /** The three menu rows, and the letter each answers to with Alt held. */
@@ -44,8 +42,8 @@ export interface Panels {
   readonly dispose: () => void;
 }
 
-function tableEntry(id: string): Command {
-  const found = commandById(id);
+function tableEntry(id: string, table: readonly Command[]): Command {
+  const found = commandById(id, table);
   if (found === undefined) throw new Error(`The command table has no "${id}".`);
   return found;
 }
@@ -101,6 +99,7 @@ export function keepWheelIn(list: HTMLElement, event: WheelEvent): void {
  * @param drop How a menu row drops its menu: the toolbox's (`toolbox.menus.drop`).
  * @param jumpTo The *Jump to* list the Scenes panel shows: the toolbox's
  *   (`toolbox.jumpTo`). Without it, the scenes are read off the paper.
+ * @param surface The surface the Editor hosts (ADR-0046). Default: the first.
  */
 export function sidePanels(
   openSearch: () => void = () => {},
@@ -108,7 +107,10 @@ export function sidePanels(
   addComment: () => void = () => {},
   drop: Toolbox["menus"]["drop"] = dropMenu,
   jumpTo?: () => readonly SceneHeading[],
+  surface: HostedSurface = FIRST_SURFACE,
 ): Panels {
+  const table = tableFor(surface);
+  const ranges = (doc: EditorState["doc"]): readonly SceneHeading[] => jumpTo?.() ?? sceneHeadings(doc, surface.jumpTo.startsRange);
   let view: EditorView | undefined;
   const openMenus: DropMenu[] = [];
   // A click must not take focus from the page: the selection is what the
@@ -122,7 +124,7 @@ export function sidePanels(
     });
   };
 
-  const format = (label: string, node: IconNode, mark?: string): HTMLButtonElement => {
+  const format = (label: string, node: IconNode, mark?: "bold" | "italic" | "underline"): HTMLButtonElement => {
     const button = element("button", { type: "button", className: "panel__format", ariaLabel: label }, [icon(node)]);
     if (mark === undefined) {
       // Add comment. The selection stays on the paper for it to cover, and the
@@ -130,7 +132,7 @@ export function sidePanels(
       button.addEventListener("mousedown", (event) => event.preventDefault());
       button.addEventListener("click", addComment);
     } else {
-      const command = toggleMark(screenplaySchema.marks[mark]!);
+      const command = surface.elements.toggleMark(mark);
       acts(button, (editor) => void command(editor.state, editor.dispatch));
     }
     return button;
@@ -161,14 +163,15 @@ export function sidePanels(
   sceneList.addEventListener("click", (event) => {
     const chosen = event.target instanceof Element ? event.target.closest(".panel__scene") : null;
     if (chosen === null || view === undefined) return;
-    const heading = (jumpTo?.() ?? sceneHeadings(view.state.doc))[[...sceneList.children].indexOf(chosen)];
+    const heading = ranges(view.state.doc)[[...sceneList.children].indexOf(chosen)];
     if (heading !== undefined) jumpToHeading(view, heading.end);
   });
   // No scrollbar: Open Project's chevrons say there is more above or below
   // (`scrollWindow`), kept right by the list's own scrolling, however it moved.
   const sceneWindow = scrollWindow(sceneList, "panel__scenes-window");
-  const scenes = element("section", { className: "panel panel--scenes", ariaLabel: "Scenes" }, [
-    element("h2", { className: "panel__heading", textContent: "Scenes" }),
+  // *Jump to*'s panel, by the surface's name for it: Scenes.
+  const scenes = element("section", { className: "panel panel--scenes", ariaLabel: surface.jumpTo.title }, [
+    element("h2", { className: "panel__heading", textContent: surface.jumpTo.title }),
     sceneWindow.window,
   ]);
   scenes.addEventListener("wheel", (event) => keepWheelIn(sceneList, event), { passive: false });
@@ -178,24 +181,24 @@ export function sidePanels(
   const stopHearingKeys = whenKeyBindingsChange(() => {
     for (const [button, command] of hinted) button.querySelector(".panel__hint")!.textContent = hintOf(command) ?? "";
   });
-  const typeRows = new Map<ElementType, HTMLButtonElement>();
+  const typeRows = new Map<string, HTMLButtonElement>();
   const types = element(
     "section",
     { className: "panel", ariaLabel: "Element types" },
-    NUMBERED_TYPES.map((type) => {
-      // The label and the key are the table's; Ctrl+1…7 themselves are the
-      // surface's keymap, built from the same `NUMBERED_TYPES`.
-      const entry = tableEntry(`element-${type}`);
+    surface.elements.numbered.map((type) => {
+      // The label and the key are the surface's command's (`element-…`), so
+      // the row says the key Ctrl+1…7 answer, the writer's own included.
+      const entry = tableEntry(`element-${type.id}`, table);
       const button = row(entry.label, hintOf(entry) ?? "");
       hinted.push([button, entry]);
-      const command = setElementType(type);
+      const command = surface.elements.setType(type.id);
       acts(button, (editor) => void command(editor.state, editor.dispatch));
-      typeRows.set(type, button);
+      typeRows.set(type.id, button);
       return button;
     }),
   );
 
-  const searchEntry = tableEntry("search");
+  const searchEntry = tableEntry("search", table);
   const search = row(searchEntry.label, hintOf(searchEntry) ?? "");
   hinted.push([search, searchEntry]);
   search.prepend(icon(Search));
@@ -210,7 +213,7 @@ export function sidePanels(
   const update = (state: EditorState): void => {
     // The scene headings Previous and Next Scene visit. Redrawn only when the
     // list is not the one drawn.
-    const headings = (jumpTo?.() ?? sceneHeadings(state.doc)).map((heading) => heading.text);
+    const headings = ranges(state.doc).map((heading) => heading.text);
     const key = JSON.stringify(headings);
     if (key !== listed) {
       listed = key;
@@ -220,8 +223,7 @@ export function sidePanels(
       sceneWindow.hint();
     }
 
-    const parent = state.selection.$head.parent;
-    const type = parent.type.name === "element" ? (parent.attrs["type"] as ElementType) : undefined;
+    const type = surface.elements.typeAt(state);
     const next = type === undefined ? undefined : typeRows.get(type);
     if (next !== current) {
       current?.removeAttribute("aria-current");

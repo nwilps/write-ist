@@ -17,6 +17,7 @@ import {
   readManuscript,
   type ManuscriptSession,
 } from "../../src/project/manuscript-session.ts";
+import { screenplaySurface } from "../../src/screenplay/surface.ts";
 import { openProject, type OpenedProject } from "../../src/project/open.ts";
 import type { GoalPill } from "../../src/goals/tracker.ts";
 import { manuscriptOf } from "../../src/screenplay/editing.ts";
@@ -59,6 +60,7 @@ async function aSession(opened?: OpenedProject, clock = { now: TUESDAY_EVENING }
   // The pause is never run unless a test runs it: leaving writes the file.
   const quiet: Clock = { wait: (run) => run, cancel: () => {} };
   const ports = {
+    surface: screenplaySurface,
     filesystem: nodeFilesystem,
     project: project.project,
     report: (text: string) => reports.push(text),
@@ -249,6 +251,7 @@ describe("persistence", () => {
     const read = await readManuscript(nodeFilesystem, project.project, (t) => reports.push(t));
     const session = manuscriptSession(
       {
+        surface: screenplaySurface,
         filesystem: nodeFilesystem, project: project.project, report: (t) => reports.push(t), setSaved: () => {},
         setStatus: () => {}, setGoal: () => {}, instant: { now: () => TUESDAY_EVENING }, ledger: () => undefined,
         whenSwitchedAway: () => () => {}, whenSwitchedBack: () => () => {}, spellEngine: fakeEngine(),
@@ -294,6 +297,7 @@ describe("persistence", () => {
     const read = await readManuscript(failing, opened.project, (t) => reports.push(t));
     const session = manuscriptSession(
       {
+        surface: screenplaySurface,
         filesystem: failing, project: opened.project, report: (t) => reports.push(t), setSaved: () => {},
         setStatus: () => {}, setGoal: () => {}, instant: { now: () => TUESDAY_EVENING }, ledger: () => undefined,
         whenSwitchedAway: () => () => {}, whenSwitchedBack: () => () => {}, spellEngine: fakeEngine(),

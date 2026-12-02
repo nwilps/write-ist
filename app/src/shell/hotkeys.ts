@@ -43,6 +43,8 @@ export interface OfferedWorkspace {
   readonly key: string;
   /** Its own table of keys the writer may rebind, declared in its manifest. */
   readonly hotkeys?: WorkspaceKeyTable | undefined;
+  /** The keys of the surfaces it hosts, each a table at the surface's level. */
+  readonly surfaceHotkeys?: readonly WorkspaceKeyTable[] | undefined;
 }
 
 /** Escape: Home, everywhere (`LEAVE`). Never a workspace's. */
@@ -62,7 +64,11 @@ const FIXED_EVERYWHERE: readonly TakenKey[] = [
 ];
 
 let offered: readonly OfferedWorkspace[] = [];
-/** The key tables the offered workspaces declare (`WorkspaceManifest.hotkeys`), in the bar's order, each by whose it is. */
+/**
+ * The key tables the offered workspaces declare, in the bar's order, each by
+ * whose it is: a workspace's own (`WorkspaceManifest.hotkeys`), then those of
+ * the surfaces it hosts (`surfaceHotkeys`), the surface's level.
+ */
 let tables: readonly { readonly id: string; readonly table: WorkspaceKeyTable }[] = [];
 
 /**
@@ -72,7 +78,10 @@ let tables: readonly { readonly id: string; readonly table: WorkspaceKeyTable }[
  */
 export function offerWorkspaces(workspaces: readonly OfferedWorkspace[]): void {
   offered = workspaces.map(({ id, name, key }) => ({ id, name, key }));
-  tables = workspaces.flatMap((workspace) => (workspace.hotkeys === undefined ? [] : [{ id: workspace.id, table: workspace.hotkeys }]));
+  tables = workspaces.flatMap((workspace) => [
+    ...(workspace.hotkeys === undefined ? [] : [{ id: workspace.id, table: workspace.hotkeys }]),
+    ...(workspace.surfaceHotkeys ?? []).map((table) => ({ id: workspace.id, table })),
+  ]);
 }
 
 /** One row a workspace tab's key: `Notes [Alt + 2]`, from its manifest. */
@@ -149,6 +158,72 @@ export function reservedKeys(): readonly TakenKey[] {
 
 // --- A workspace's declared keys ------------------------------------------------------
 
+/** Refuse a key that is one of the application's own: no workspace or surface may declare one. */
+function refuseApplicationKeys(whose: string, keys: readonly DeclaredHotkey[], idOf: (key: DeclaredHotkey) => string): void {
+  for (const key of keys) {
+    if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(idOf(key))) throw new Error(`${key.id} cannot be kept as a key's id: use lower case letters, digits and "-".`);
+    const owner = FIXED_EVERYWHERE.find((fixed) => [key.chord, ...(key.alsoChords ?? [])].some((chord) => chordsOverlap(fixed.chord, chord)));
+    if (owner !== undefined) throw new Error(`${chordHint(owner.chord)} is the application's ${owner.label} key, so ${whose} cannot declare it.`);
+  }
+}
+
+/** A table of declared keys, under ids `idOf` gives, each listed as `row` says. */
+function declaredTable(
+  keys: readonly DeclaredHotkey[],
+  idOf: (key: DeclaredHotkey) => string,
+  row: (key: DeclaredHotkey) => Pick<ListedHotkey, "label" | "scope" | "heading">,
+  whose: string,
+): DeclaredHotkeys {
+  let writers: Readonly<Record<string, readonly Chord[]>> = {};
+  const defaults = (key: DeclaredHotkey): readonly Chord[] => [key.chord, ...(key.alsoChords ?? [])];
+  const now = (key: DeclaredHotkey): readonly Chord[] => writers[idOf(key)] ?? defaults(key);
+  const find = (id: string): DeclaredHotkey => {
+    const found = keys.find((key) => key.id === id);
+    if (found === undefined) throw new Error(`${id} is not one of ${whose}'s keys.`);
+    return found;
+  };
+  return {
+    listed: () => keys.map((key) => ({ id: idOf(key), defaults: defaults(key), fixed: false, ...row(key) })),
+    reserved: [],
+    taken: () =>
+      keys.flatMap((key) => {
+        const { label, scope } = row(key);
+        return now(key).map((chord) => ({ label, chord, ...(scope === undefined ? {} : { scope }) }));
+      }),
+    use: (next) => {
+      writers = next;
+    },
+    matches: (id, press) => now(find(id)).some((chord) => chordMatches(chord, press)),
+    chordsOf: (id) => now(find(id)),
+    hint: (id) => {
+      const first = now(find(id))[0];
+      return first === undefined ? undefined : chordHint(first);
+    },
+  };
+}
+
+/**
+ * **Declare a surface's keys** (ADR-0046, amended 2026-12-01), at the
+ * surface's own level of the registry: Ctrl+1…7 for the screenplay. The
+ * workspace hosting it lists the table in its manifest's `surfaceHotkeys`;
+ * Settings ▸ Hotkeys lists the keys from launch under the surface's name
+ * (`heading`), after the workspace's own, and **every one is the writer's to
+ * rebind**, as every declared key is. They are answered only while the host is
+ * on screen (`scope`), so they clash only with its keys and the application's.
+ * Kept in `settings.json` under the surface's own ids, unprefixed — the ids a
+ * writer's keys for them were always kept under. An application key is
+ * refused when the table is made.
+ */
+export function declareSurfaceHotkeys(
+  surface: { readonly name: string },
+  host: { readonly id: string },
+  keys: readonly DeclaredHotkey[],
+): DeclaredHotkeys {
+  const idOf = (key: DeclaredHotkey): string => key.id;
+  refuseApplicationKeys(surface.name, keys, idOf);
+  return declaredTable(keys, idOf, (key) => ({ label: key.label, scope: host.id, heading: surface.name }), surface.name);
+}
+
 /** A key a workspace declares (`declareHotkeys`): a command's name and its own key. */
 export interface DeclaredHotkey {
   /** Stable within the workspace; the writer's own keys for it are kept under it. Lower case letters, digits and `-`. */
@@ -188,32 +263,6 @@ export interface DeclaredHotkeys extends WorkspaceKeyTable {
  */
 export function declareHotkeys(workspace: { readonly id: string; readonly name: string }, keys: readonly DeclaredHotkey[]): DeclaredHotkeys {
   const idOf = (key: DeclaredHotkey): string => `${workspace.id}-${key.id}`;
-  for (const key of keys) {
-    if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(idOf(key))) throw new Error(`${key.id} cannot be kept as a key's id: use lower case letters, digits and "-".`);
-    const owner = FIXED_EVERYWHERE.find((fixed) => [key.chord, ...(key.alsoChords ?? [])].some((chord) => chordsOverlap(fixed.chord, chord)));
-    if (owner !== undefined) throw new Error(`${chordHint(owner.chord)} is the application's ${owner.label} key, so ${workspace.name} cannot declare it.`);
-  }
-  let writers: Readonly<Record<string, readonly Chord[]>> = {};
-  const defaults = (key: DeclaredHotkey): readonly Chord[] => [key.chord, ...(key.alsoChords ?? [])];
-  const now = (key: DeclaredHotkey): readonly Chord[] => writers[idOf(key)] ?? defaults(key);
-  const find = (id: string): DeclaredHotkey => {
-    const found = keys.find((key) => key.id === id);
-    if (found === undefined) throw new Error(`${id} is not one of ${workspace.name}'s keys.`);
-    return found;
-  };
-  return {
-    listed: () =>
-      keys.map((key) => ({ id: idOf(key), label: `${key.label} (${workspace.name})`, defaults: defaults(key), fixed: false, scope: workspace.id })),
-    reserved: [],
-    taken: () => keys.flatMap((key) => now(key).map((chord) => ({ label: `${key.label} (${workspace.name})`, chord, scope: workspace.id }))),
-    use: (next) => {
-      writers = next;
-    },
-    matches: (id, press) => now(find(id)).some((chord) => chordMatches(chord, press)),
-    chordsOf: (id) => now(find(id)),
-    hint: (id) => {
-      const first = now(find(id))[0];
-      return first === undefined ? undefined : chordHint(first);
-    },
-  };
+  refuseApplicationKeys(workspace.name, keys, idOf);
+  return declaredTable(keys, idOf, (key) => ({ label: `${key.label} (${workspace.name})`, scope: workspace.id }), workspace.name);
 }

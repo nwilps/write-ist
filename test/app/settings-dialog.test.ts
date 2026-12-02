@@ -28,12 +28,14 @@ import {
   hintOf,
   useKeyBindings,
 } from "../../app/src/workspaces/editor/commands.ts";
+import { hotkeysOf, SURFACES } from "../../app/src/surfaces/index.ts";
 import type { Project } from "../../src/project/bundle.ts";
 import { DEFAULT_SETTINGS, settingsFrom, settingsText, type Settings } from "../../src/settings/settings.ts";
 
 // `main.ts` offers the registry's workspaces at launch, and their tabs' keys are
-// listed, and taken, from there. The Editor, always on, is the one these tests need.
-beforeEach(() => offerWorkspaces([{ id: "editor", name: "Editor", key: "1", hotkeys: EDITOR_KEY_TABLE }]));
+// listed, and taken, from there. The Editor, always on, is the one these tests need:
+// its own keys, and its surface's, at the surface's level (ADR-0046, amended 2026-12-01).
+beforeEach(() => offerWorkspaces([{ id: "editor", name: "Editor", key: "1", hotkeys: EDITOR_KEY_TABLE, surfaceHotkeys: SURFACES.map(hotkeysOf) }]));
 
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
@@ -665,7 +667,10 @@ describe("every list, as one column of pill cells", () => {
     ] as const) {
       choose(modal, section);
       await vi.waitFor(() => expect(modal.querySelectorAll(`[aria-label="${list}"] > li`).length, section).toBeGreaterThan(0));
-      const items = [...modal.querySelectorAll(`[aria-label="${list}"] > li`)];
+      // A surface's keys are a group under its name (ADR-0046, amended 2026-12-01): its cells are in a list of their own.
+      const items = [...modal.querySelectorAll(`[aria-label="${list}"] > li`)].flatMap((item) =>
+        item.classList.contains("settings__section") ? [...item.querySelectorAll(":scope > ul > li")] : [item],
+      );
       expect(items.every((item) => item.classList.contains("settings__cell")), section).toBe(true);
     }
   });

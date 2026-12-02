@@ -14,7 +14,7 @@ import type { Toolbox } from "../../app/src/shell/workspace.ts";
 import { commandById, runCommand, type CommandHost } from "../../app/src/workspaces/editor/commands.ts";
 import { openExportDialog } from "../../app/src/workspaces/editor/export-dialog.ts";
 import { openGoalsDialog } from "../../app/src/workspaces/editor/goals-dialog.ts";
-import { openTitlePageDialog } from "../../app/src/workspaces/editor/title-page-dialog.ts";
+import { openTitlePageDialog } from "../../app/src/surfaces/screenplay/title-page-dialog.ts";
 import { editorMenus } from "../../app/src/workspaces/editor/menus.ts";
 import { WEEKDAYS } from "../../src/goals/day.ts";
 import { NO_GOALS } from "../../src/goals/history.ts";

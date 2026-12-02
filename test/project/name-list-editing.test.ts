@@ -18,6 +18,7 @@ import { TextSelection } from "prosemirror-state";
 import { NAMES_FILE, type Project } from "../../src/project/bundle.ts";
 import { importProject } from "../../src/project/import.ts";
 import { manuscriptSession, readManuscript, type ManuscriptSession } from "../../src/project/manuscript-session.ts";
+import { screenplaySurface, type ScreenplayTypes } from "../../src/screenplay/surface.ts";
 import { readNamesFile } from "../../src/project/names-file.ts";
 import { openProject } from "../../src/project/open.ts";
 import { completions } from "../../src/screenplay/autocomplete.ts";
@@ -70,7 +71,7 @@ describe("in a project", () => {
 
   const SCRIPT = ["INT. KITCHEN - DAY", "", "EDWARD", "One.", "", "EDWARD", "Two.", "", "EDWARD", "Three.", "", "EDNA", "Four.", ""].join("\n");
 
-  async function open(): Promise<{ session: ManuscriptSession; reports: string[]; path: string; project: Project }> {
+  async function open(): Promise<{ session: ManuscriptSession<ScreenplayTypes>; reports: string[]; path: string; project: Project }> {
     const source = join(temporary.path, "script.fountain");
     writeFileSync(source, SCRIPT);
     const imported = await importProject(
@@ -86,6 +87,7 @@ describe("in a project", () => {
 
   function portsFor(project: Project) {
     return {
+      surface: screenplaySurface,
       filesystem: nodeFilesystem,
       project,
       report: (_text: string) => {},

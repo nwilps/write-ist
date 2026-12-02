@@ -37,19 +37,10 @@
 import { Check, createElement, type IconNode } from "lucide";
 import { TextSelection, type EditorState } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
-import {
-  activateComment,
-  activeComment,
-  DRAFT_ID,
-  finishDraft,
-  resolveComment,
-  setRemark,
-  shownComments,
-  startComment,
-  type ShownComment,
-} from "../../../../src/screenplay/comment-editing.ts";
 import { cappedRemark, REMARK_MAX } from "../../../../src/comments.ts";
-import { PAUSE_MS } from "../../../../src/screenplay/undo-grouping.ts";
+import { PAUSE_MS } from "../../../../src/editing/undo-grouping.ts";
+import type { CardComment } from "../../../../src/surface.ts";
+import { FIRST_SURFACE, type HostedSurface } from "../../surfaces/index.ts";
 import { element } from "../../toolbox/index.ts";
 import {
   connectorRoute,
@@ -110,7 +101,20 @@ export function commentCards(parts: {
   readonly page: HTMLElement;
   /** The side columns, whose panels the cards slide under. */
   readonly columns: { readonly left: HTMLElement; readonly right: HTMLElement };
+  /** The surface the Editor hosts, whose comments these are (ADR-0046). Default: the first. */
+  readonly surface?: HostedSurface;
 }): CommentCards {
+  // How comments are kept in the document is the surface's; the cards are the Editor's.
+  const {
+    activate: activateComment,
+    active: activeComment,
+    draftId: DRAFT_ID,
+    finishDraft,
+    resolve: resolveComment,
+    setRemark,
+    shown: shownComments,
+    start: startComment,
+  } = (parts.surface ?? FIRST_SURFACE).comments;
   const layer = element("div", { className: "comments" });
   layer.setAttribute("aria-label", "Comments");
   layer.setAttribute("role", "region");
@@ -168,7 +172,7 @@ export function commentCards(parts: {
     view.focus();
   };
 
-  const make = (comment: ShownComment): Card => {
+  const make = (comment: CardComment): Card => {
     const text = element("div", { className: "comment-card__text" });
     // Plain text only: a remark is a line of words in the file (ADR-0018).
     // A locked draft's is read only, so it takes no caret at all.
@@ -457,7 +461,7 @@ export function commentCards(parts: {
 }
 
 /** What draws a set of comments differently: which, where, what they say, which is lit. */
-function keyOf(shown: readonly ShownComment[]): string {
+function keyOf(shown: readonly CardComment[]): string {
   return shown.map((c) => `${c.id}\u0000${c.start}\u0000${c.end}\u0000${c.active ? 1 : 0}\u0000${c.remark}`).join("\u0001");
 }
 
@@ -468,7 +472,7 @@ type Rect = { readonly left: number; readonly right: number; readonly top: numbe
  * their last line's end, and whether anything is written before them on the
  * one or after them on the other.
  */
-function wordsOf(view: EditorView, comment: ShownComment): { first: Rect; last: Rect; startsLine: boolean; endsLine: boolean } {
+function wordsOf(view: EditorView, comment: CardComment): { first: Rect; last: Rect; startsLine: boolean; endsLine: boolean } {
   const first = view.coordsAtPos(comment.start, 1);
   const last = view.coordsAtPos(comment.end, -1);
   const doc = view.state.doc;

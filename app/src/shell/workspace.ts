@@ -132,6 +132,11 @@ export interface ListedHotkey {
    * other keys and the application's own. None means everywhere.
    */
   readonly scope?: string;
+  /**
+   * The heading Settings ▸ Hotkeys lists it under: a surface's name, for a key
+   * a surface declares (ADR-0046, amended 2026-12-01). None for every other.
+   */
+  readonly heading?: string;
 }
 
 /**
@@ -558,6 +563,17 @@ export interface WorkspaceManifest {
    * lists these from Home, before any project is open.
    */
   readonly hotkeys?: WorkspaceKeyTable;
+  /**
+   * **The keys of the surfaces it hosts** (ADR-0046, amended 2026-12-01): the
+   * Editor's surface declares its own keys — Ctrl+1…7 for the screenplay —
+   * at a level of their own in the application's one registry of keys, the
+   * surface's, not as rows of the workspace's table. Settings ▸ Hotkeys lists
+   * each under the surface's name, after the workspace's own keys, and every
+   * one is the writer's to rebind. Answered only while this workspace is on
+   * screen, so they clash only with its keys and the application's. Made with
+   * `declareSurfaceHotkeys`.
+   */
+  readonly surfaceHotkeys?: readonly WorkspaceKeyTable[];
   /** Draw it into the element given, and answer how to take it down. Everything it may use is in `toolbox`. */
   readonly mount: (into: HTMLElement, toolbox: Toolbox) => MountedWorkspace;
 }

@@ -20,6 +20,7 @@ import {
   type ManuscriptSession,
   type SessionPorts,
 } from "../../src/project/manuscript-session.ts";
+import { screenplaySurface } from "../../src/screenplay/surface.ts";
 import { openProject, type OpenedProject } from "../../src/project/open.ts";
 import { serialise } from "../../src/screenplay/serialise.ts";
 import { manuscriptOf } from "../../src/screenplay/editing.ts";
@@ -88,6 +89,7 @@ function ports(
   return {
     heard,
     ports: {
+      surface: screenplaySurface,
       filesystem: nodeFilesystem,
       project: opened.project,
       report: (text) => heard.reports.push(text),

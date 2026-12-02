@@ -1,18 +1,14 @@
 /**
- * A project's own formatting (`src/screenplay/formatting.ts`) as the paper's
- * stylesheet reads it: attributes on the manuscript, which `editor.css` draws
- * by. Only what differs from the paper's own look is said — headings bold,
- * transitions regular, two blank lines before a heading — so a project that
- * never chose carries none of them.
- *
- * The bold choices are the paper's only; the PDF's are made in Export As.
+ * A project's own formatting as the paper's stylesheet reads it: attributes on
+ * the manuscript, which `editor.css` draws by. What the choices are, and which
+ * attributes say them, is the surface's (`Surface.paper.attributes`,
+ * ADR-0046); the Editor puts them on the paper.
  */
-import type { Formatting } from "../../../../src/screenplay/formatting.ts";
+import type { HostedSurface } from "../../surfaces/index.ts";
+import { FIRST_SURFACE } from "../../surfaces/index.ts";
 
-export function formattingAttributes(formatting: Formatting): Record<string, string> {
-  return {
-    ...(formatting.boldSceneHeadings ? {} : { "data-regular-scene-headings": "" }),
-    ...(formatting.boldTransitions ? { "data-bold-transitions": "" } : {}),
-    ...(formatting.blankLinesBeforeSceneHeadings === 1 ? { "data-scene-heading-gap": "1" } : {}),
-  };
+type Formatting = HostedSurface["paper"]["defaultFormatting"];
+
+export function formattingAttributes(formatting: Formatting, surface: HostedSurface = FIRST_SURFACE): Record<string, string> {
+  return surface.paper.attributes(formatting);
 }

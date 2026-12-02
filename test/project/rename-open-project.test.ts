@@ -14,6 +14,7 @@ import { GOALS_FILE, MANUSCRIPT_FILE, type Project } from "../../src/project/bun
 import type { Filesystem } from "../../src/project/filesystem.ts";
 import { importProject } from "../../src/project/import.ts";
 import { manuscriptSession, readManuscript, type ManuscriptSession } from "../../src/project/manuscript-session.ts";
+import { screenplaySurface } from "../../src/screenplay/surface.ts";
 import { CannotRename, renameProject } from "../../src/project/rename.ts";
 import { startOfElement } from "../support/editor-positions.ts";
 import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
@@ -45,6 +46,7 @@ async function open(project: Project, filesystem: Filesystem = nodeFilesystem) {
   // The pause is never run unless a test runs it.
   const quiet: Clock = { wait: (run) => run, cancel: () => {} };
   const ports = {
+    surface: screenplaySurface,
     filesystem,
     project,
     report: (text: string) => reports.push(text),
