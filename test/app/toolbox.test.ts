@@ -21,7 +21,7 @@
  */
 // @vitest-environment jsdom
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { askToEditProjectDetails, type WorkspaceChoice } from "../../app/src/screens/project-dialogs.ts";
@@ -94,7 +94,7 @@ const reachesPast = (file: string, code?: string): string[] => {
   const hosts = own === EDITOR_FOLDER;
   return importsOf(file, code)
     .filter((target) => target.startsWith(APP) && target !== TOOLBOX && !(hosts && target === SURFACE_LIST) && !target.startsWith(own))
-    .map((target) => relative(root, target));
+    .map((target) => relative(root, target).split(sep).join("/"));
 };
 /** The earlier calls, retired in version 2 (ADR-0045, amended 2026-12-01), which reached the whole disk or every workspace. */
 const RETIRED = [
@@ -586,7 +586,7 @@ describe("place memory: one store for every workspace, the Editor's caret includ
     for (const file of [EDITOR, ...HELD]) expect(codeOf(file), relative(root, file)).not.toMatch(/PLACE_REST_MS|placeRest/);
     // Nothing opens a store of the Editor's own: there is one, opened once.
     const opens = filesIn(APP).filter((file) => /\bopenWorkspacePlaces\(|\bopenPlaces\(/.test(codeOf(file)));
-    expect(opens.map((file) => relative(root, file))).toEqual(["app/src/main.ts"]);
+    expect(opens.map((file) => relative(root, file).split(sep).join("/"))).toEqual(["app/src/main.ts"]);
   });
 
   /** Sketch's toolbox, its store watched for writes, and the clock in the test's hands. */

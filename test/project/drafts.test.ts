@@ -355,7 +355,7 @@ describe("locking", () => {
     const failing: Filesystem = {
       ...nodeFilesystem,
       writeFile: (path, bytes) =>
-        path.includes(`/${DRAFTS_FOLDER}/`) ? Promise.reject(new Error("The disk is full.")) : nodeFilesystem.writeFile(path, bytes),
+        path.split(/[\\/]/).slice(0, -1).includes(DRAFTS_FOLDER) ? Promise.reject(new Error("The disk is full.")) : nodeFilesystem.writeFile(path, bytes),
     };
     await expect(
       lockDraft(failing, project, { open: TRUNK, name: "1", bytes: encode("x"), note: "", carried: true, today: DAY }),

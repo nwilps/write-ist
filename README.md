@@ -7,8 +7,8 @@ no subscription, no cloud: none of the usual rentware. Your work is bare text si
 on your disk, and it stays readable in any text editor for centuries from now, even if Write-ist disappears tomorrow.
 
 Screenplay is the only format available right now. Other formats are coming. Write-ist is built and
-tested on **Linux**. It should also run on Windows and macOS, but nobody has tested those yet,
-so expect VERY rough edges.
+tested on **Linux**. It also builds, passes its tests and launches on **Windows**, though it has
+had far less use there. macOS is untested, so expect VERY rough edges.
 
 ![The Write-ist home screen](docs/images/home.png)
 
@@ -115,14 +115,30 @@ None of it needs a network.
 There are **no packaged releases yet**, so for now Write-ist runs from source. At least you
 know exactly what you are running.
 
-These steps are for Linux. Windows and macOS are untested.
-
-You need:
+You need, on every platform:
 
 - a [Rust toolchain](https://www.rust-lang.org/tools/install)
-- WebKitGTK 4.1 (on Debian or Ubuntu, `libwebkit2gtk-4.1-dev` and its companions; the full list
-  is in [`.github/workflows/ci.yml`](.github/workflows/ci.yml))
-- Node.js and npm
+- Node.js **22.22 or newer** (24 LTS is a safe choice) and npm. Older Node 22 releases decode
+  Windows-1252 files wrongly, and the encoding tests catch it.
+
+**On Linux**, also WebKitGTK 4.1 (on Debian or Ubuntu, `libwebkit2gtk-4.1-dev` and its
+companions; the full list is in [`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
+
+**On Windows**, also:
+
+- the [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
+  with the **Desktop development with C++** workload (Rust needs its linker), and
+- WebView2, which Windows 10 and 11 already have.
+
+From a fresh Windows machine, in PowerShell:
+
+```
+winget install OpenJS.NodeJS.LTS
+winget install Rustlang.Rustup
+winget install Microsoft.VisualStudio.2022.BuildTools --override "--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+```
+
+Then open a new terminal so the tools are on your `PATH`. macOS is untested.
 
 Then, from this folder:
 
