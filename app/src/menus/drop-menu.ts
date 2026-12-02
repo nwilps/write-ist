@@ -377,7 +377,7 @@ export function dropMenu(trigger: HTMLButtonElement, spec: MenuSpec): DropMenu {
 
   const asksFor = (event: KeyboardEvent): void => {
     if (!asksForMenu(event, spec.access) || isCapturedKey(event)) return;
-    // Only a menu on screen answers its key: not one in a workspace behind another, nor one taken off the page.
+    // Only a menu on screen answers its key: not one in a workspace behind another, nor one taken off the screen.
     if (!trigger.isConnected || trigger.closest("[hidden]") !== null) return;
     event.preventDefault();
     event.stopPropagation();

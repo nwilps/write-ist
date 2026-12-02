@@ -202,10 +202,10 @@ export function listenForKeys(scope: string, answer: KeyAnswer): () => void {
 
 /**
  * **The window's key, answered once** for the workspace on screen (`scope`),
- * as the shell hears it, on the way down, before anything on the page:
+ * as the shell hears it, on the way down, before anything else in the window:
  * nothing while a dialog has the writer's attention; else the workspace's
  * answers, in the order they were given. A press one of them used is kept from
- * the page and the webview. A zoom key no one used is kept from the webview
+ * the rest of the window and the webview. A zoom key no one used is kept from the webview
  * too, so the whole window never zooms (1a): only a workspace that answers
  * one itself (the Editor's paper) zooms anything. Answers whether the press
  * was used.

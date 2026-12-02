@@ -1,8 +1,14 @@
 # Toolbox survey — what is still outside the toolbox and the surface contract
 
-**A report, 2 December 2026, on `main` at `8547a68` (the merge of PR #174).** `TOOLBOX_VERSION` is 2;
-`SURFACE_VERSION` is 1. Nothing here is built or decided. It sorts what is left and proposes an
-order of work for Noah to approve, change or drop.
+**A report, 2 December 2026, on `main` at `8547a68` (the merge of PR #174).** `TOOLBOX_VERSION` was 2;
+`SURFACE_VERSION` is 1. It sorts what is left and proposes an order of work for Noah to approve,
+change or drop.
+
+> **Status, 2 December 2026:** steps **1–8 (1a–1h) are built**, in one pull request
+> (branch `refactor/toolbox-survey-1-8`), with Noah's decisions: one Undo and Redo for every
+> workspace; Ctrl+K a global key and the Hotkeys list contextual; the File rows in Notes and Plan;
+> Notes' Spellcheck kept on Ctrl+;. `TOOLBOX_VERSION` is now **3** (ADR-0045, amended 2026-12-02).
+> Steps 9–10 (1i) are next, in a pull request of their own. Each entry below says what was done.
 
 Read with: [ADR-0045](adr/0045-every-workspace-is-given-one-versioned-toolbox.md) (the toolbox, and
 its amendments), [ADR-0046](adr/0046-one-editor-hosts-every-surface-through-a-surface-contract.md)
@@ -42,7 +48,10 @@ ADR-0045, and nothing here builds it.
 Each of these is either built two or three times today, or tied to the screenplay where a second
 surface would need it.
 
-### 1a. The webview's zoom keys, swallowed
+### 1a. The webview's zoom keys, swallowed — **done**
+
+> **Done (step 1):** the shell keeps the zoom keys from the webview unless the workspace on screen answers one (since 1h, in the registry's `answerWindowKey`). Notes' and Plan's copies are gone; `icon` and `tokenMilliseconds` rode along into the public module.
+
 Notes and Plan each keep the same list of the window's zoom keys (Ctrl+=, Ctrl+−, Ctrl+0) and
 answer them with nothing, so the whole window does not zoom (`notes.ts` `WINDOW_ZOOM`, `plan.ts`
 `WINDOW_ZOOM`). The Editor answers the same keys with the paper's zoom. **Second user:** every
@@ -50,21 +59,30 @@ workspace that does not zoom, including any new one, which would otherwise copy 
 time or forget it. **Where it goes:** the shell swallows them unless the workspace on screen
 declares a zoom key of its own.
 
-### 1b. The right-click menu's keys
+### 1b. The right-click menu's keys — **done**
+
+> **Done (step 2):** `asksForRightClickMenu`, in the public module, used by the Editor, Notes and Plan. The three ids stay, so the writer's keys keep working.
+
 The Editor, Notes and Plan each check the Menu key and Shift+F10 by hand. Each also declares its
 own "Right-Click Menu" key (Ctrl+Alt+Enter), kept under three ids (`context-menu`,
 `notes-context-menu`, `plan-context-menu`). **Second user:** all three already, and the template's
 pattern. **Where it goes:** one helper in the toolbox's public module that says whether a press asks
 for the right-click menu. The writer's rebinding of each workspace's key must keep working.
 
-### 1c. Spelling's right-click group and its switch
+### 1c. Spelling's right-click group and its switch — **done**
+
+> **Done (step 3):** `spellingItems`, `spellcheckItem` and `SPELLCHECK_KEY` (Ctrl+;, unchanged in both workspaces), shared by the Editor and Notes.
+
 The Editor and Notes each build the same menu group: up to five suggestions, "No Suggestions",
 Add to Dictionary, and a ticked Spellcheck item, plus the Ctrl+; switch and the spellcheck pill
 (`notes.ts` `menuItems`; the Editor's `context-menu-items.ts`). The dictionary is already the
 toolbox's (`toolbox.spelling`). Only the menu and the switch are copied. **Second user:** Notes
 today, and Plan's card text if it ever gets spellcheck.
 
-### 1d. The text-editing keys and the clipboard items *(known gap)*
+### 1d. The text-editing keys and the clipboard items *(known gap)* — **done**
+
+> **Done (step 4):** `TEXT_EDITING_KEYS` and `clipboardItems`; `declareHotkeys(…, { textEditing: true })` lists Cut, Copy, Paste and Select All under a workspace, locked. Notes says so. (Notes' Undo and Redo went to 1e instead.)
+
 Notes' editing view answers Cut, Copy, Paste, Select All, Undo and Redo from a hard-coded list
 (`notes.ts` `KEYS`, and a ProseMirror keymap). They are **not rows in Settings ▸ Hotkeys**, because
 the fixed set names only the Editor's typing keys (`TYPING_KEYS`, `commands.ts`). The Editor's and
@@ -73,7 +91,10 @@ Notes already. **Where it goes:** one shared list of text-editing keys that any 
 writing area can say it uses, listed and locked in Settings under that workspace, as the Editor's
 typing keys are. The clipboard items come with it.
 
-### 1e. Undo and Redo *(known gap)*
+### 1e. Undo and Redo *(known gap)* — **done**
+
+> **Done (step 5), Noah's decision: one key for every workspace.** Undo and Redo are global keys (`GLOBAL_KEYS`), set once in Settings ▸ Hotkeys under Everywhere; each workspace answers them from its own history (`undoOrRedo`, which keeps Ctrl+Shift+Z redoing). Plan's old rebinds are carried over.
+
 Undo and Redo are built three times, each a little differently:
 - **Editor:** commands in its table (`commands.ts`, `undo`, `redo`), rebindable, with Ctrl+Shift+Z
   turned into Redo by hand (`editor.ts`).
@@ -87,7 +108,10 @@ and a card. What is copied is the command around it: its name, icon, keys, the S
 menu items. **Second user:** all three already. **Decision for Noah:** whether Undo is one key the
 writer sets once for every workspace, or one per workspace as today.
 
-### 1f. View ▸ Hotkeys (Ctrl+K) *(known gap)*
+### 1f. View ▸ Hotkeys (Ctrl+K) *(known gap)* — **done**
+
+> **Done (step 6):** Ctrl+K is a global key, answered everywhere and never shadowed; the list is the application's (`app/src/screens/hotkeys-dialog.ts`), read from the registry for the workspace on screen ("Hotkeys: Plan"), with "All Hotkeys in Settings". Settings ▸ Hotkeys groups every key under a heading. `TOOLBOX_VERSION` 3. Notes' Spellcheck stays on Ctrl+; (it was never Ctrl+K by default).
+
 The glance at the keys is the Editor's alone (`keyboard-shortcuts-dialog.ts`, the `keyboard-shortcuts`
 row in `commands.ts`). It lists the Editor's keys and the tabs' Alt keys, but not Notes' or Plan's,
 and Ctrl+K does nothing outside the Editor. The plan is for it to become **contextual** (the keys of
@@ -97,7 +121,10 @@ Plan and every future workspace. **Where it goes:** the dialog reads the one reg
 **Note:** adding Ctrl+K to the keys `declareHotkeys` refuses changes what a call refuses, so under
 ADR-0045's rule it raises `TOOLBOX_VERSION` to 3, with a dated amendment.
 
-### 1g. The application's File menu rows
+### 1g. The application's File menu rows — **done**
+
+> **Done (step 7), Noah said yes:** `FILE_ROWS` and `toolbox.menus.fileMenu`; Notes and Plan show a "File [Alt + F]" menu beside the workspace bar, so Settings is reachable without going Home.
+
 Save Project, Open Project, Edit Project Details, Settings… and Home are rows in the Editor's
 command table (`commands.ts`), so they only appear in the Editor's File menu. In Notes and Plan the
 writer reaches Edit Project Details only through the name pill, and **cannot open Settings at all**
@@ -105,7 +132,10 @@ without first going Home. **Second user:** Notes and Plan. **Where it goes:** th
 offers these rows, and any workspace that draws a menu places them. **This changes what the writer
 sees**, so it needs Noah's say before it is built.
 
-### 1h. Answering keys *(known gap)*
+### 1h. Answering keys *(known gap)* — **done**
+
+> **Done (step 8):** the registry answers the window's keys once (`answerWindowKey`, through the shell): not under a dialog, not for a key being recorded, only for the workspace on screen. Workspaces hand it an answer with `toolbox.keys.answer`; none listens to the window itself. Keys a focused writing area hears stay answered there.
+
 Every workspace still listens to the window itself, and runs the same checks before asking the
 shared list `matches`: is it on screen, is a dialog open (`document.querySelector("dialog[open]")`,
 in more than a dozen places), is Settings recording a key (`isCapturedKey`), is focus in a text field.
@@ -225,10 +255,10 @@ The five gaps found before this survey, and where each now sits:
 
 | Gap | Group | Entry |
 | --- | --- | --- |
-| Workspaces still answer their own keys after checking the shared list | 1 | 1h |
-| The Ctrl+K list is the Editor's only (planned: contextual, and a global key) | 1 | 1f |
-| Notes' text keys are not rows in Settings | 1 | 1d |
-| Undo and Redo are built three times: Editor, Plan, Notes | 1 | 1e |
+| Workspaces still answer their own keys after checking the shared list | 1 | 1h — **done** |
+| The Ctrl+K list is the Editor's only (planned: contextual, and a global key) | 1 | 1f — **done** |
+| Notes' text keys are not rows in Settings | 1 | 1d — **done** |
+| Undo and Redo are built three times: Editor, Plan, Notes | 1 | 1e — **done** |
 | Opening, saving and the ledger read Fountain directly, not through the surface contract | 1 | 1i (the safe save itself stays in group 3) |
 
 ---
@@ -238,18 +268,20 @@ The five gaps found before this survey, and where each now sits:
 One piece at a time. Each pull request leaves nothing visibly different unless it says so, and
 each passes the existing tests unchanged. In order:
 
-| # | Pull request | Size | Visible change? | Version |
-| --- | --- | --- | --- | --- |
-| 1 | **1a** Zoom keys swallowed by the shell (with the two small helpers) | Small | No | Addition |
-| 2 | **1b** One helper for the right-click menu's keys | Small | No | Addition |
-| 3 | **1c** Spelling's right-click group and switch, shared by the Editor and Notes | Small to medium | No | Addition |
-| 4 | **1d** Shared text-editing keys. Notes' keys become locked rows in Settings | Small to medium | Settings gains rows | Addition |
-| 5 | **1e** One Undo and Redo command around each workspace's own history | Medium | Possibly, if Notes' Undo becomes rebindable | Addition (after Noah's decision) |
-| 6 | **1f** View ▸ Hotkeys for whichever workspace is on screen, and Ctrl+K everywhere | Medium | Yes | `TOOLBOX_VERSION` 3, with an amendment |
-| 7 | **1g** The application's File menu rows offered to every workspace | Medium | Yes: needs Noah's say first | Addition |
-| 8 | **1h** Key answering moved into the registry | Medium to large | No | Probably an addition. Decide in its own pull request |
-| 9 | **1i, part 1** Opening, saving and the ledger through the surface's `read`, `write` and `counts` | Large | No | `SURFACE_VERSION` stays 1 if only parts are added |
-| 10 | **1i, part 2** New Project, Import, Save a Copy and the formatting choices asked of the surface | Medium | No | As above |
+Steps 1–8 were built together in one pull request (Noah, 2 December 2026); 9–10 follow in a second.
+
+| # | Pull request | Size | Visible change? | Version | Status |
+| --- | --- | --- | --- | --- | --- |
+| 1 | **1a** Zoom keys swallowed by the shell (with the two small helpers) | Small | No | Addition | Done. |
+| 2 | **1b** One helper for the right-click menu's keys | Small | No | Addition | Done. |
+| 3 | **1c** Spelling's right-click group and switch, shared by the Editor and Notes | Small to medium | No | Addition | Done. |
+| 4 | **1d** Shared text-editing keys. Notes' keys become locked rows in Settings | Small to medium | Settings gains rows | Addition | Done. |
+| 5 | **1e** One Undo and Redo command around each workspace's own history | Medium | Possibly, if Notes' Undo becomes rebindable | Addition (after Noah's decision) | Done. |
+| 6 | **1f** View ▸ Hotkeys for whichever workspace is on screen, and Ctrl+K everywhere | Medium | Yes | `TOOLBOX_VERSION` 3, with an amendment (ADR-0045, 2026-12-02) | Done. |
+| 7 | **1g** The application's File menu rows offered to every workspace | Medium | Yes: needs Noah's say first | Addition | Done. |
+| 8 | **1h** Key answering moved into the registry | Medium to large | No | Probably an addition. Decide in its own pull request | Done. |
+| 9 | **1i, part 1** Opening, saving and the ledger through the surface's `read`, `write` and `counts` | Large | No | `SURFACE_VERSION` stays 1 if only parts are added | Next |
+| 10 | **1i, part 2** New Project, Import, Save a Copy and the formatting choices asked of the surface | Medium | No | As above | Next |
 
 **Why this order:** the small key pieces come first because each removes some copied code, and
 what is left shows how large 1h really is. 1f and 1g wait until 1b to 1e have settled which keys and

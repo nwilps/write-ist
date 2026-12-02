@@ -734,7 +734,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
   // --- Keys. Heard on the way down through the registry (`toolbox.keys.answer`,
   // the toolbox survey, 1h): only while Plan is on screen, never under a
   // dialog, never a key Settings is recording. A press Plan used is kept from
-  // the page. ---
+  // the rest of the window. ---
   const keys = (event: KeyboardEvent): void => {
     if (session === undefined) return;
     if (chordMatches(SAVE_KEY, event)) {

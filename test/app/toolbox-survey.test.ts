@@ -208,7 +208,7 @@ describe("the application's File rows (1g)", () => {
 describe("key answering, in the registry (1h)", () => {
   const key = (init: KeyboardEventInit) => new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
 
-  it("asks only the workspace on screen, in the order its answers were given, and keeps a used press from the page", () => {
+  it("asks only the workspace on screen, in the order its answers were given, and keeps a used press from the rest of the window", () => {
     const heard: string[] = [];
     const stops = [
       listenForKeys("jot", (event) => (heard.push(`jot:${event.key}`), event.key === "j")),

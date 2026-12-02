@@ -363,3 +363,80 @@ template declares its key. `test/app/toolbox.test.ts` checks the version is 2 an
 carries a retired call; `test/app/hotkey-tables.test.ts` and `test/app/settings-dialog.test.ts` hold
 the rule — every key listed, the fixed set locked with its lock, every declared key rebindable — and
 `test/app/editor-declared-keys.test.ts` checks Ctrl+M through the mounted Editor.
+
+## Amended 2026-12-02: version 3 — global keys, one Undo, Ctrl+K everywhere, the File rows (Noah, YUG-16)
+
+The toolbox survey (`docs/TOOLBOX-SURVEY.md`) sorted what was still outside the toolbox. Its steps
+1a–1h are built here, in one pull request. Most are additions; one changes what a call refuses, so
+**`TOOLBOX_VERSION` is 3.**
+
+### What changes a promise (the version)
+
+**Ctrl+K, Ctrl+Z and Ctrl+Y are the application's global keys** — Hotkeys, Undo and Redo
+(`GLOBAL_KEYS`, `app/src/shell/hotkeys.ts`). `declareHotkeys` and `declareSurfaceHotkeys` refuse
+them when a table is made, as they refuse Escape and Ctrl+S. Until now a workspace could declare
+Ctrl+K (the Editor's alone) or Ctrl+Z (Plan's own Undo). That is a changed promise under the
+versioning rule, so the version is raised.
+
+**A global key is the writer's to rebind once, for every workspace**, under Everywhere in Settings ▸
+Hotkeys, and no workspace or surface may shadow it: a writer's key for a workspace's command that
+a global key now has is quietly left out (the command keeps its other keys, or its own), and
+Settings refuses a new one in its usual line ("Ctrl + K is already used by Hotkeys.").
+
+### Noah's decisions
+
+- **One Undo and one Redo** (survey 1e). One key each, set once, for every workspace. What one step
+  is stays each workspace's own history — the paper's, a note's, the grid's. Each answers them by
+  asking `undoOrRedo`, which keeps the Shift rule (Ctrl+Shift+Z redoes) in one place. Kept under
+  the ids the Editor's always were (`undo`, `redo`); a writer's key for Plan's old Undo or Redo is
+  carried over unless they had one for the Editor's, which wins (`settings.ts`, `MOVED_KEY_IDS`).
+  Notes' Undo and Redo, a fixed keymap until now, are rebindable with them.
+- **Ctrl+K everywhere, and contextual** (survey 1f). The application answers it wherever focus is,
+  in every workspace and on Home. View ▸ Hotkeys is the application's now
+  (`app/src/screens/hotkeys-dialog.ts`) and reads the one registry (`glanceAt`): the keys of the
+  workspace on screen, its surfaces', and Everywhere's, titled for the workspace ("Hotkeys: Plan"),
+  with "All Hotkeys in Settings" opening Settings ▸ Hotkeys. No list is kept by hand.
+- **Spellcheck stays on Ctrl+;**, in the Editor and in Notes. Notes' Spellcheck was never on Ctrl+K
+  by default; a Ctrl+K seen there was a writer's (or a test's) rebind, which is now quietly left out.
+- **The application's File rows in every workspace** (survey 1g). Save Project, Open Project, Edit
+  Project Details…, Settings… and Home are one list (`FILE_ROWS`); the Editor writes them as rows of
+  its table, and `toolbox.menus.fileMenu` hands any other workspace a "File [Alt + F]" menu of them,
+  which Notes and Plan place beside the workspace bar. Settings is reachable without going Home.
+
+### Additions (no version change on their own)
+
+- **The spelling group and the clipboard's items** (1c, 1d): `spellingItems`, `spellcheckItem`,
+  `SPELLCHECK_KEY`, `clipboardItems`, `TEXT_EDITING_KEYS` and `undoItems`, in the public module.
+- **`declareHotkeys(…, { textEditing: true })`** (1d): a workspace with a writing area has the
+  text-editing keys (Cut, Copy, Paste, Select All) listed under it, greyed and locked, and none of
+  its commands may be given one. Notes says so. This closes the 2026-12-01 gap "Notes' own text
+  keys are not yet rows in Settings".
+- **`toolbox.keys`**: `showHotkeys()` (1f) and `answer(act)` (1h). **`toolbox.menus.fileMenu`** (1g).
+  **`SettingsRequest.opensAt`** (`"Hotkeys"`). **`WorkspaceKeyTable.glance`**, a drawing View ▸
+  Hotkeys shows after a table's rows (the screenplay's Tab order).
+- **Headings for every key** in Settings ▸ Hotkeys: Everywhere (the application's own keys, locked,
+  and the global keys), then each workspace's, then each surface's. Rows are named plainly under
+  their heading ("Spellcheck", not "Spellcheck (Notes)"); a clash with another heading's key names
+  it ("already used by Spellcheck (Editor)").
+
+### Dispatch, done (1h)
+
+The 2026-12-01 amendment left dispatch "for when a reason comes". 1a–1g gave the reason: each
+workspace still listened to the window and made the same checks. **The registry now answers the
+window's keys once** (`answerWindowKey`, through the shell): not under a dialog, not for a key
+Settings is recording, not for an application key, and only for the workspace on screen. A
+workspace hands it an answer with `toolbox.keys.answer`; a press it used is kept from the rest of the window. The
+Editor's window keys and Plan's keys go through it, and no workspace listens to the window itself
+(a test holds that). Keys only a focused writing area hears — a note's, the paper's own — are still
+answered there, which is where they belong. The many `dialog[open]` checks before an action opens
+a dialog of its own (Search, Goals, the delete confirm) are each about that action, not about
+hearing a key, and stay.
+
+### Where the code is short of the rule, said plainly
+
+- **On Home, Ctrl+K** lists only Everywhere's keys; Home's letters are drawn on Home itself.
+- **The safe save, the ledger and opening a project** still read Fountain directly: survey steps
+  9–10 (1i), a separate pull request.
+
+`docs/WORKSPACES.md`, the template and `docs/TOOLBOX-SURVEY.md` move with this.
+`test/app/toolbox-survey.test.ts` holds each step; `test/app/toolbox.test.ts` checks the version is 3.

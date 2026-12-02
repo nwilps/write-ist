@@ -447,7 +447,7 @@ export interface Toolbox {
      * each key press, on the way down, while this workspace is on screen —
      * never under a dialog, never for a key Settings is recording, never for
      * an application key — and answers whether it used the press, which is
-     * then kept from the page. Answers how to stop; a workspace stops when it
+     * then kept from the rest of the window. Answers how to stop; a workspace stops when it
      * comes down. Keys only the focused writing area hears (a note's) stay
      * the workspace's own to answer there.
      */

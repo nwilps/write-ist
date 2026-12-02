@@ -518,3 +518,12 @@ screenplay's document; the session's `HostedTypes` names that. A second surface 
 layer to take the surface's `read` and `write` too. The Editor's and the session's words to the
 writer still say "screenplay" ("Reading your screenplay…"), and Export As's two bold switches are
 the screenplay's. Each is unchanged on screen, which this PR promised.
+
+## Amended 2026-12-02: a surface's keys in View ▸ Hotkeys (Noah, YUG-16)
+
+View ▸ Hotkeys (Ctrl+K) is the application's now and reads the one registry for whichever workspace
+is on screen (ADR-0045, amended 2026-12-02). A surface's keys are listed there as they are in
+Settings ▸ Hotkeys: under the surface's name (**Screenplay**), after the hosting workspace's own.
+The screenplay's Tab order, drawn as a loop, follows them: the Editor's manifest hands it with the
+surface's table (`WorkspaceKeyTable.glance`, an addition), read from the surface's own
+`elements.tabOrder`. Nothing is added to the surface contract; `SURFACE_VERSION` stays 1.
