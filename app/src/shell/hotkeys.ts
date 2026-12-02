@@ -25,7 +25,7 @@
  * clashes only with an application key or another key of the same workspace,
  * and Settings refuses a clash **quietly**, in a line under the command.
  */
-import { TEXT_EDITING_KEYS } from "../menus/shared-items.ts";
+import { ClipboardPaste, Copy, Scissors, type IconNode } from "lucide";
 import { chordHint, chordMatches, chordsOverlap, type Chord, type KeyPress } from "../screens/shortcuts.ts";
 import type { ListedHotkey, TakenKey, WorkspaceKeyTable } from "./workspace.ts";
 import { NEXT_WORKSPACE, PREVIOUS_WORKSPACE, workspaceChord } from "./workspace-keys.ts";
@@ -47,6 +47,29 @@ export interface OfferedWorkspace {
   /** The keys of the surfaces it hosts, each a table at the surface's level. */
   readonly surfaceHotkeys?: readonly WorkspaceKeyTable[] | undefined;
 }
+
+/**
+ * **The Spellcheck switch's key** (the toolbox survey, 1c), as a workspace
+ * declares it (`declareHotkeys`) or the Editor writes it in its table: Ctrl+;
+ * in each, kept under each workspace's own id, so a writer's key for one is
+ * still theirs.
+ */
+export const SPELLCHECK_KEY = { id: "spellcheck", label: "Spellcheck", chord: { key: ";", mod: true } } as const satisfies DeclaredHotkey;
+
+/**
+ * **The text-editing keys** (the toolbox survey, 1d): Cut, Copy, Paste and
+ * Select All. They are the webview's own — Ctrl+V reads the clipboard through
+ * the native paste — so they are of the application's fixed set: listed in
+ * Settings ▸ Hotkeys, greyed and locked, under every workspace that says it
+ * has a writing area (`declareHotkeys(…, { textEditing: true })`, and the
+ * Editor's typing keys), and never given to a command there.
+ */
+export const TEXT_EDITING_KEYS = [
+  { id: "cut", label: "Cut", icon: Scissors, chord: { key: "x", mod: true } },
+  { id: "copy", label: "Copy", icon: Copy, chord: { key: "c", mod: true } },
+  { id: "paste", label: "Paste", icon: ClipboardPaste, chord: { key: "v", mod: true } },
+  { id: "select-all", label: "Select All", chord: { key: "a", mod: true } },
+] as const satisfies readonly (DeclaredHotkey & { readonly icon?: IconNode })[];
 
 /** Escape: Home, everywhere (`LEAVE`). Never a workspace's. */
 const ESCAPE: Chord = { key: "Escape" };
@@ -108,7 +131,11 @@ export function applicationKeys(): readonly TakenKey[] {
  */
 export function ownerOf(chord: Chord, scope?: string): string | undefined {
   const mine = (id: string): boolean => scope === undefined || id === scope;
-  const held = [...applicationKeys(), ...tables.filter(({ id }) => mine(id)).flatMap(({ table }) => [...table.taken(), ...table.reserved])];
+  const held = [
+    ...applicationKeys(),
+    ...GLOBAL_KEYS.taken(),
+    ...tables.filter(({ id }) => mine(id)).flatMap(({ table }) => [...table.taken(), ...table.reserved]),
+  ];
   return held.find((each) => chordsOverlap(each.chord, chord))?.label;
 }
 
@@ -165,7 +192,27 @@ export function swallowsWindowZoom(scope: string | undefined, press: KeyPress): 
  * the tables list, so a binding a writer made before is the same binding now.
  */
 export function useKeyBindings(bindings: Readonly<Record<string, readonly Chord[]>>): void {
-  for (const { table } of tables) table.use(bindings);
+  GLOBAL_KEYS.use(bindings);
+  const kept = withoutGlobalKeys(bindings);
+  for (const { table } of tables) table.use(kept);
+}
+
+/**
+ * The writer's keys with any a global key has taken quietly left out: a key
+ * they once gave a workspace's command that is now Undo, Redo or Hotkeys
+ * everywhere. The command keeps its other keys, or its own if that was its
+ * only one. No global key is ever shadowed by a workspace's.
+ */
+function withoutGlobalKeys(bindings: Readonly<Record<string, readonly Chord[]>>): Readonly<Record<string, readonly Chord[]>> {
+  const global = GLOBAL_KEYS.taken().map((key) => key.chord);
+  const own = new Set(GLOBAL_KEYS.listed().map((row) => row.id));
+  const kept: [string, readonly Chord[]][] = [];
+  for (const [id, chords] of Object.entries(bindings)) {
+    if (own.has(id)) continue;
+    const left = chords.filter((chord) => !global.some((held) => chordsOverlap(held, chord)));
+    if (left.length > 0 || chords.length === 0) kept.push([id, left]);
+  }
+  return Object.fromEntries(kept);
 }
 
 /**
@@ -175,7 +222,7 @@ export function useKeyBindings(bindings: Readonly<Record<string, readonly Chord[
  * (the Editor's typing keys), locked.
  */
 export function listedHotkeys(): readonly ListedHotkey[] {
-  return [...applicationRows(), ...tables.flatMap(({ table }) => table.listed())];
+  return [...applicationRows(), ...GLOBAL_KEYS.listed(), ...tables.flatMap(({ table }) => table.listed())];
 }
 
 /** Keys no command may be given: the application's, everywhere; then each table's own, for its workspace. */
@@ -250,6 +297,45 @@ export function declareSurfaceHotkeys(
   const idOf = (key: DeclaredHotkey): string => key.id;
   refuseApplicationKeys(surface.name, keys, idOf);
   return declaredTable(keys, idOf, (key) => ({ label: key.label, scope: host.id, heading: surface.name }), surface.name);
+}
+
+/**
+ * **The application's global keys** (the toolbox survey, 1e): one key each,
+ * the same in every workspace, that the writer sets once in Settings ▸
+ * Hotkeys. Undo and Redo: what one step is stays each workspace's own — the
+ * paper's, a note's, the grid's — and each answers them from its own history,
+ * asking `undoOrRedo`. Kept in `settings.json` under the ids the Editor's
+ * always were (`undo`, `redo`), so a writer's key for them is still theirs.
+ * A workspace's key that is one of them now is quietly left out
+ * (`useKeyBindings`), and Settings refuses one, quietly, in a line.
+ */
+export const GLOBAL_KEYS: DeclaredHotkeys = declaredTable(
+  [
+    { id: "undo", label: "Undo", chord: { key: "z", mod: true } },
+    { id: "redo", label: "Redo", chord: { key: "y", mod: true } },
+  ],
+  (key) => key.id,
+  (key) => ({ label: key.label }),
+  "the application",
+);
+
+/** The keys a webview's writing area undoes and redoes with on its own, before the writer changes any. */
+const WEBVIEW_HISTORY: readonly Chord[] = [
+  { key: "z", mod: true },
+  { key: "y", mod: true },
+];
+
+/**
+ * **Whether a press asks for Undo or Redo**, as the writer has them now: Redo's
+ * key, or Undo's with Shift held (Ctrl+Shift+Z redoes, as it always has).
+ * `"taken-away"` when it is the webview's own Ctrl+Z or Ctrl+Y and the writer
+ * has moved Undo and Redo elsewhere: the workspace swallows it, so the
+ * webview does not undo by itself. `undefined` for any other press.
+ */
+export function undoOrRedo(press: KeyPress & { readonly shiftKey: boolean }): "undo" | "redo" | "taken-away" | undefined {
+  if (GLOBAL_KEYS.matches("redo", press)) return "redo";
+  if (GLOBAL_KEYS.matches("undo", press)) return press.shiftKey ? "redo" : "undo";
+  return WEBVIEW_HISTORY.some((chord) => chordMatches(chord, press)) ? "taken-away" : undefined;
 }
 
 /** A key a workspace declares (`declareHotkeys`): a command's name and its own key. */

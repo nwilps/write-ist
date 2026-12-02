@@ -254,6 +254,30 @@ describe("Notes", () => {
     expect(selected(into)).toBe("Editor");
   });
 
+  it("undoes on the writer's one Undo key, set for every workspace, and leaves the old Ctrl+Z doing nothing (the toolbox survey, 1e)", async () => {
+    writeNotes({ Ferry: "" });
+    const into = await openProject();
+    alt("2");
+    const view = await notesView(into);
+    vi.spyOn(view, "coordsAtPos").mockReturnValue({ left: 0, right: 0, top: 0, bottom: 0 });
+    view.dispatch(view.state.tr.insertText("one"));
+    view.dispatch(view.state.tr.setTime(Date.now() + 10_000).insertText(" two", 4));
+    useKeyBindings({ undo: [{ key: "u", alt: true }] });
+    const press = (init: KeyboardEventInit) => {
+      const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
+      view.dom.dispatchEvent(event);
+      return event;
+    };
+    // Ctrl+Z is not Undo now: swallowed, so the webview does not undo by itself either.
+    expect(press({ key: "z", ctrlKey: true }).defaultPrevented).toBe(true);
+    expect(view.state.doc.textContent).toBe("one two");
+    press({ key: "u", altKey: true });
+    expect(view.state.doc.textContent).toBe("one");
+    // Undo's key with Shift redoes, whatever the key is.
+    press({ key: "U", altKey: true, shiftKey: true });
+    expect(view.state.doc.textContent).toBe("one two");
+  });
+
   it("brings an old notes.md into the folder as Notes, once, with its caret and scroll", async () => {
     writeFileSync(join(opened.path, "notes.md"), "first line\nsecond line\nthird line");
     // Where the one notepad was left, before there were tabs.
@@ -1351,6 +1375,19 @@ describe("Plan", () => {
       press("z");
       expect(cardOf(into, "c-1").textContent).toBe("Card 1");
       expect(shown().sort()).toEqual(["c-1: Card 1", "c-2: Card 2"]);
+    });
+
+    it("undoes on the writer's one Undo key, the same as every workspace's (the toolbox survey, 1e)", async () => {
+      const into = await openPlan();
+      selectCard(into, "c-3");
+      panelOf(into, "c-3").querySelector<HTMLButtonElement>(".plan__delete")!.click();
+      expect(cardOf(into, "c-3")).toBeNull();
+      useKeyBindings({ undo: [{ key: "u", alt: true }] });
+      const board = into.querySelector<HTMLElement>(".plan__board")!;
+      board.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true, cancelable: true }));
+      expect(cardOf(into, "c-3")).toBeNull();
+      board.dispatchEvent(new KeyboardEvent("keydown", { key: "u", altKey: true, bubbles: true, cancelable: true }));
+      expect(cardOf(into, "c-3")).not.toBeNull();
     });
 
     it("takes the panel of a card made on the grid away when Undo takes the card", async () => {

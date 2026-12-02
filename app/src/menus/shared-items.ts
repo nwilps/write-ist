@@ -7,8 +7,9 @@
  *
  * In the toolbox's public module (`app/src/toolbox/index.ts`).
  */
-import { BookPlus, ClipboardPaste, Copy, Scissors, SpellCheck, type IconNode } from "lucide";
-import { chordHint, type Chord } from "../screens/shortcuts.ts";
+import { BookPlus, Redo2, SpellCheck, Undo2 } from "lucide";
+import { GLOBAL_KEYS, SPELLCHECK_KEY, TEXT_EDITING_KEYS } from "../shell/hotkeys.ts";
+import { chordHint } from "../screens/shortcuts.ts";
 import type { MenuItem } from "./drop-menu.ts";
 
 /** How many of the dictionary's suggestions a right-click menu offers. */
@@ -43,36 +44,10 @@ export async function spellingItems(word: MisspeltWord): Promise<MenuItem[]> {
   return items;
 }
 
-/**
- * **The Spellcheck switch's key**, as a workspace declares it (`declareHotkeys`)
- * or the Editor writes it in its table: Ctrl+; in each, kept under each
- * workspace's own id, so a writer's key for one is still theirs.
- */
-export const SPELLCHECK_KEY = { id: "spellcheck", label: "Spellcheck", chord: { key: ";", mod: true } } as const satisfies {
-  readonly id: string;
-  readonly label: string;
-  readonly chord: Chord;
-};
-
 /** The Spellcheck switch as a menu item: ticked while the pass is on, its hint the key as the writer has it now. */
 export function spellcheckItem(spec: { readonly hint: () => string | undefined; readonly checked: () => boolean; readonly act: () => void }): MenuItem {
   return { label: SPELLCHECK_KEY.label, icon: SpellCheck, hint: spec.hint, checked: spec.checked, act: spec.act };
 }
-
-/**
- * **The text-editing keys** (the toolbox survey, 1d): Cut, Copy, Paste and
- * Select All. They are the webview's own — Ctrl+V reads the clipboard through
- * the native paste — so they are of the application's fixed set: listed in
- * Settings ▸ Hotkeys, greyed and locked, under every workspace that says it
- * has a writing area (`declareHotkeys(…, { textEditing: true })`, and the
- * Editor's typing keys), and never given to a command there.
- */
-export const TEXT_EDITING_KEYS = [
-  { id: "cut", label: "Cut", icon: Scissors, chord: { key: "x", mod: true } },
-  { id: "copy", label: "Copy", icon: Copy, chord: { key: "c", mod: true } },
-  { id: "paste", label: "Paste", icon: ClipboardPaste, chord: { key: "v", mod: true } },
-  { id: "select-all", label: "Select All", chord: { key: "a", mod: true } },
-] as const satisfies readonly { readonly id: string; readonly label: string; readonly icon?: IconNode; readonly chord: Chord }[];
 
 /** What the clipboard's items do in one workspace, and whether each would do anything now. */
 export interface ClipboardActions {
@@ -103,4 +78,17 @@ export function clipboardItems(actions: ClipboardActions): MenuItem[] {
     ...(can[key.id] ? {} : { unavailable: true }),
     act: act[key.id],
   }));
+}
+
+/**
+ * **Undo and Redo as menu items** (the toolbox survey, 1e): their names,
+ * icons and hints — the writer's one Undo and Redo key, the same in every
+ * workspace (`GLOBAL_KEYS`). What a step is stays the workspace's: `undo` and
+ * `redo` step through its own history.
+ */
+export function undoItems(acts: { readonly undo: () => void; readonly redo: () => void }): MenuItem[] {
+  return [
+    { label: "Undo", icon: Undo2, hint: () => GLOBAL_KEYS.hint("undo"), act: acts.undo },
+    { label: "Redo", icon: Redo2, hint: () => GLOBAL_KEYS.hint("redo"), act: acts.redo },
+  ];
 }

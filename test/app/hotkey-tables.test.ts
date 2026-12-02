@@ -19,7 +19,18 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { openSettingsDialog } from "../../app/src/screens/settings.ts";
-import { applicationRows, declareHotkeys, listedHotkeys, offerWorkspaces, ownerOf, reservedKeys, useKeyBindings, type DeclaredHotkeys } from "../../app/src/shell/hotkeys.ts";
+import {
+  applicationRows,
+  declareHotkeys,
+  GLOBAL_KEYS,
+  listedHotkeys,
+  offerWorkspaces,
+  ownerOf,
+  reservedKeys,
+  undoOrRedo,
+  useKeyBindings,
+  type DeclaredHotkeys,
+} from "../../app/src/shell/hotkeys.ts";
 import { DEFAULT_SETTINGS, type Settings } from "../../src/settings/settings.ts";
 import { fakeEngine } from "../support/spell-engine.ts";
 
@@ -51,8 +62,8 @@ describe("the Editor's command table, through the shell", () => {
     const editors = listedHotkeys().filter((row) => row.scope === "editor");
     expect(editors).toEqual(shortcutCommands());
     expect(editors.map((row) => row.id)).toContain("toggle-spellcheck");
-    // After the application's own keys; first of the workspaces, as its tab is.
-    const app = applicationRows();
+    // After the application's own keys and its global keys (the toolbox survey, 1e); first of the workspaces, as its tab is.
+    const app = [...applicationRows(), ...GLOBAL_KEYS.listed()];
     expect(listedHotkeys().slice(0, app.length)).toEqual(app);
     expect(listedHotkeys().slice(app.length, app.length + editors.length)).toEqual(editors);
     expect(reservedKeys().filter((key) => key.scope === "editor")).toEqual(RESERVED_KEYS.map((key) => ({ ...key, scope: "editor" })));
@@ -90,9 +101,14 @@ describe("the Editor's command table, through the shell", () => {
     expect(fixed).toEqual(["save", "to-home", "previous-workspace", "next-workspace", "cut", "copy", "paste", "select-all"]);
     // A key other code answers (`elsewhere`) is only ever one of the fixed set.
     for (const command of COMMANDS.filter((each) => each.keys === "elsewhere")) expect(isFixed(command), command.id).toBe(true);
-    // Undo, Redo and Add Comment are the writer's now.
-    for (const id of ["undo", "redo", "add-comment"]) {
-      expect(shortcutCommands().find((row) => row.id === id), id).toMatchObject({ fixed: false, scope: "editor" });
+    // Add Comment is the writer's now; so are Undo and Redo, set once for every
+    // workspace (the toolbox survey, 1e), so no longer rows of the Editor's own.
+    expect(shortcutCommands().find((row) => row.id === "add-comment")).toMatchObject({ fixed: false, scope: "editor" });
+    for (const id of ["undo", "redo"]) {
+      expect(shortcutCommands().find((row) => row.id === id), id).toBeUndefined();
+      const row = listedHotkeys().find((each) => each.id === id)!;
+      expect(row.fixed, id).toBe(false);
+      expect(row.scope, id).toBeUndefined();
     }
     // Every listed row of the Editor's is rebindable, but the typing keys', which are all there, locked.
     const locked = shortcutCommands().filter((row) => row.fixed);
@@ -147,9 +163,8 @@ describe("Notes' and Plan's keys, declared the same way (ADR-0045, amended 2026-
       { id: "notes-typing-paste", label: "Paste (Notes)", defaults: [{ key: "v", mod: true }], fixed: true, scope: "notes" },
       { id: "notes-typing-select-all", label: "Select All (Notes)", defaults: [{ key: "a", mod: true }], fixed: true, scope: "notes" },
     ]);
+    // Plan's Undo and Redo are the application's now, one key each for every workspace (the toolbox survey, 1e).
     expect(rowsOf("plan").map((row) => [row.id, row.fixed])).toEqual([
-      ["plan-undo", false],
-      ["plan-redo", false],
       ["plan-context-menu", false],
       ["plan-open", false],
       ["plan-rename", false],
@@ -160,7 +175,7 @@ describe("Notes' and Plan's keys, declared the same way (ADR-0045, amended 2026-
     // After the Editor's, in the bar's order.
     const ids = listedHotkeys().map((row) => row.id);
     expect(ids.indexOf("toggle-spellcheck")).toBeLessThan(ids.indexOf("notes-spellcheck"));
-    expect(ids.indexOf("notes-context-menu")).toBeLessThan(ids.indexOf("plan-undo"));
+    expect(ids.indexOf("notes-context-menu")).toBeLessThan(ids.indexOf("plan-context-menu"));
   });
 
   it("answer the writer's own keys once Settings hands them in, Plan's Undo included", () => {
@@ -172,11 +187,10 @@ describe("Notes' and Plan's keys, declared the same way (ADR-0045, amended 2026-
     expect(notes.matches("spellcheck", press(";", { ctrlKey: true }))).toBe(false);
     expect(notes.matches("spellcheck", press("F7"))).toBe(true);
     expect(notes.hint("spellcheck")).toBe("[F7]");
-    // Plan's Undo, which a workspace once locked, is the writer's like any declared key.
-    const plan = WORKSPACES.find((workspace) => workspace.id === "plan")!.hotkeys as DeclaredHotkeys;
-    useKeyBindings({ "plan-undo": [{ key: "F8" }] });
-    expect(plan.matches("undo", press("F8"))).toBe(true);
-    expect(plan.matches("undo", press("z", { ctrlKey: true }))).toBe(false);
+    // Plan's Undo, which a workspace once locked, is the writer's: the one Undo, set once for every workspace (1e).
+    useKeyBindings({ undo: [{ key: "F8" }] });
+    expect(undoOrRedo({ ...press("F8"), shiftKey: false })).toBe("undo");
+    expect(undoOrRedo({ ...press("z", { ctrlKey: true }), shiftKey: false })).toBe("taken-away");
     useKeyBindings({ "notes-spellcheck": [{ key: "F7" }] });
     // Only Notes' own: the Editor's Spellcheck keeps its key.
     expect(hintOf(commandById("toggle-spellcheck")!)).toBe("[Ctrl + ;]");
@@ -252,7 +266,9 @@ describe("Settings ▸ Hotkeys from Home, as `main.ts` opens it, with every work
     const { modal } = openFromHome();
     const names = [...modal.querySelector('[aria-label="Commands and their keys"]')!.querySelectorAll(".settings__row-name")].map((name) => name.textContent);
     expect(names).toEqual(listedHotkeys().map((row) => row.label));
-    expect(names).toEqual(expect.arrayContaining(["Spellcheck", "Add Comment", "Undo", "Spellcheck (Notes)", "Undo (Plan)", "Rename Card (Plan)"]));
+    expect(names).toEqual(expect.arrayContaining(["Spellcheck", "Add Comment", "Undo", "Spellcheck (Notes)", "Rename Card (Plan)"]));
+    // One Undo, for every workspace (the toolbox survey, 1e).
+    expect(names.filter((name) => name?.startsWith("Undo"))).toEqual(["Undo"]);
     // Nothing hidden: the application's keys and the Editor's typing keys are there, locked.
     for (const label of ["Home", "Save", "Notes", "Previous Workspace", "New Element", "Next or Previous Element Type", "Bold", "Paste"]) {
       const cell = cellOf(modal, label);
@@ -263,7 +279,7 @@ describe("Settings ▸ Hotkeys from Home, as `main.ts` opens it, with every work
       expect(cell.querySelector("button"), label).toBeNull();
     }
     // A declared key is the writer's: no lock, and a chip to change it.
-    for (const label of ["Add Comment", "Undo", "Undo (Plan)", "Spellcheck (Notes)"]) {
+    for (const label of ["Add Comment", "Undo", "Spellcheck (Notes)"]) {
       const cell = cellOf(modal, label);
       expect(cell.classList.contains("settings__cell--fixed"), label).toBe(false);
       expect(cell.querySelector(".settings__lock"), label).toBeNull();

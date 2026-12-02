@@ -81,6 +81,7 @@ import {
   chordHint,
   chordMatches,
   chordsOverlap,
+  GLOBAL_KEYS,
   isApplicationKey,
   NEXT_WORKSPACE,
   PREVIOUS_WORKSPACE,
@@ -238,11 +239,12 @@ export interface Command {
    */
   readonly context?: { readonly group: string; readonly contextual?: true };
   /**
-   * Its keys are a surface's (ADR-0046, amended 2026-12-01): declared at the
-   * surface's level of the registry, and the writer's keys for it read from
-   * there. Never set on one of the Editor's own.
+   * Its keys are declared at another level of the registry, and the writer's
+   * keys for it read from there: a surface's (ADR-0046, amended 2026-12-01),
+   * or the application's global keys (`GLOBAL_KEYS`: Undo and Redo, the
+   * toolbox survey, 1e). Never listed as a row of the Editor's own.
    */
-  readonly surfaceKeys?: DeclaredHotkeys;
+  readonly declaredKeys?: DeclaredHotkeys;
   /** For an item that is on or off. */
   readonly checked?: (host: CommandHost) => boolean;
   /**
@@ -283,7 +285,7 @@ function fromSurface(command: SurfaceCommand, keys: DeclaredHotkeys): Command {
   return {
     id: command.id,
     label: command.label,
-    ...(command.chord === undefined ? {} : { chord: command.chord, surfaceKeys: keys }),
+    ...(command.chord === undefined ? {} : { chord: command.chord, declaredKeys: keys }),
     ...(command.context === undefined ? {} : { context: command.context }),
     ...(available === undefined
       ? {}
@@ -318,11 +320,13 @@ const ownCommands = (surface: HostedSurface): readonly Command[] => [
   // Escape is the shell's: it answers it on every screen (`LEAVE`).
   { id: "to-home", label: "Home", icon: House, chord: { key: "Escape" }, keys: "elsewhere", menu: { name: "File", group: "leave" }, run: (host) => host.toHome() },
 
-  // Edit. Undo and Redo are the writer's to rebind, so the Editor answers them,
-  // before the screenplay surface's own keymap (`editing.ts`) would; they run
-  // the same commands. Ctrl+Shift+Z, Undo's key with Shift, redoes (`editor.ts`).
-  { id: "undo", label: "Undo", icon: Undo2, chord: { key: "z", mod: true }, menu: { name: "Edit", group: "undo" }, run: (host) => host.undo() },
-  { id: "redo", label: "Redo", icon: Redo2, chord: { key: "y", mod: true }, menu: { name: "Edit", group: "undo" }, run: (host) => host.redo() },
+  // Edit. Undo and Redo are the application's global keys (`GLOBAL_KEYS`, the
+  // toolbox survey, 1e): one key each, the writer's to rebind once, for every
+  // workspace. The Editor answers them from the paper's own history, before
+  // the screenplay surface's own keymap (`editing.ts`) would; they run the
+  // same commands. Ctrl+Shift+Z, Undo's key with Shift, redoes (`editor.ts`).
+  { id: "undo", label: "Undo", icon: Undo2, ...globalKey("undo"), menu: { name: "Edit", group: "undo" }, run: (host) => host.undo() },
+  { id: "redo", label: "Redo", icon: Redo2, ...globalKey("redo"), menu: { name: "Edit", group: "undo" }, run: (host) => host.redo() },
   // The title page is the surface's (an extra hook, ADR-0046); its two items are offered where it has one.
   ...(surface.hooks.titlePage === undefined
     ? []
@@ -417,6 +421,11 @@ const ownCommands = (surface: HostedSurface): readonly Command[] => [
   },
 
 ];
+
+/** One of the application's global keys, as a row of this table: its own key, and the writer's read from the registry. */
+function globalKey(id: string): Pick<Command, "chord" | "declaredKeys"> {
+  return { chord: GLOBAL_KEYS.listed().find((row) => row.id === id)!.defaults[0]!, declaredKeys: GLOBAL_KEYS };
+}
 
 /** One of the toolbox's text-editing keys, as a row of this table: its id, name, icon and key. */
 function textKey(id: (typeof TEXT_EDITING_KEYS)[number]["id"]): Pick<Command, "id" | "label" | "icon" | "chord"> {
@@ -526,7 +535,7 @@ export function isRebindable(command: Command): boolean {
 
 /** Every key that asks for it now: the writer's, where they changed them, else its own. */
 export function chordsOf(command: Command): readonly Chord[] {
-  if (command.surfaceKeys !== undefined) return command.surfaceKeys.chordsOf(command.id);
+  if (command.declaredKeys !== undefined) return command.declaredKeys.chordsOf(command.id);
   return (isRebindable(command) ? writersKeys[command.id] : undefined) ?? defaultChords(command);
 }
 
@@ -603,7 +612,7 @@ export function shortcutCommands(): readonly ListedHotkey[] {
 function listedCommands(): readonly ListedHotkey[] {
   // Answered only while the Editor is on screen: another workspace may have the same key.
   // A surface's keys are its own table's (`hotkeysOf`), listed under its name.
-  const commands = COMMANDS.filter((command) => isRebindable(command) && command.surfaceKeys === undefined).map((command) => ({
+  const commands = COMMANDS.filter((command) => isRebindable(command) && command.declaredKeys === undefined).map((command) => ({
     id: command.id,
     label: command.label,
     defaults: defaultChords(command),
@@ -629,7 +638,7 @@ export const EDITOR_KEY_TABLE: WorkspaceKeyTable = {
 
 /** Every key the table and the writer have given its commands, and the typing keys. */
 export function takenKeys(): readonly { readonly label: string; readonly chord: Chord }[] {
-  const own = COMMANDS.filter((command) => command.surfaceKeys === undefined);
+  const own = COMMANDS.filter((command) => command.declaredKeys === undefined);
   return [...own.flatMap((command) => chordsOf(command).map((chord) => ({ label: command.label, chord }))), ...RESERVED_KEYS];
 }
 

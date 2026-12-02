@@ -76,6 +76,12 @@ export { dropMenu } from "../menus/drop-menu.ts";
  * (`declareHotkeys`), and every one it declares is the writer's to rebind.
  */
 export { isApplicationKey, SAVE_KEY, workspaceRows, type HotkeyRow } from "../shell/hotkeys.ts";
+/**
+ * The application's global keys (the toolbox survey, 1e): Undo and Redo, one
+ * key each for every workspace, set once by the writer. A workspace answers
+ * them from its own history, asking `undoOrRedo`; the hints are `GLOBAL_KEYS.hint`.
+ */
+export { GLOBAL_KEYS, undoOrRedo } from "../shell/hotkeys.ts";
 export { NEXT_WORKSPACE, PREVIOUS_WORKSPACE } from "../shell/workspace-keys.ts";
 /** A list with no scrollbar, its chevrons saying there is more above or below, as Open Project's and the Scenes panel's. */
 export { scrollWindow } from "../screens/scroll-window.ts";
@@ -102,12 +108,12 @@ export {
   clipboardItems,
   MAX_SUGGESTIONS,
   spellcheckItem,
-  SPELLCHECK_KEY,
   spellingItems,
-  TEXT_EDITING_KEYS,
+  undoItems,
   type ClipboardActions,
   type MisspeltWord,
 } from "../menus/shared-items.ts";
+export { SPELLCHECK_KEY, TEXT_EDITING_KEYS } from "../shell/hotkeys.ts";
 /** An error's own words, for the end of a sentence about the writer's file; and trouble said in a dialog, under its fields. */
 export { message, trouble } from "../screens/trouble.ts";
 

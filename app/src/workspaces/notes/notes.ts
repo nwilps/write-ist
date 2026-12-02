@@ -49,10 +49,8 @@ import {
   FileText,
   Folder,
   Plus,
-  Redo2,
   StickyNote,
   Trash2,
-  Undo2,
   X,
   type IconNode,
 } from "lucide";
@@ -74,7 +72,6 @@ import { MOST_OPEN_NOTES, tabsToReopen } from "../../../../src/notes/tabs.ts";
 import { sliceOf, textOfSlice } from "../../../../src/notes/text.ts";
 import {
   asksForRightClickMenu,
-  chordHint,
   chordMatches,
   clipboardItems,
   declareHotkeys,
@@ -85,6 +82,8 @@ import {
   spellcheckItem,
   SPELLCHECK_KEY,
   spellingItems,
+  undoItems,
+  undoOrRedo,
   type ContextMenu,
   type FileSaveState,
   type MenuEntry,
@@ -258,7 +257,7 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     view.dispatch(view.state.tr.setSelection(new AllSelection(view.state.doc)));
     view.focus();
   };
-  const undoOrRedo = (which: "undo" | "redo"): void => {
+  const stepHistory = (which: "undo" | "redo"): void => {
     const writing = active?.session;
     if (writing === undefined) return;
     writing[which]();
@@ -307,10 +306,7 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
         selected: view !== undefined && !view.state.selection.empty,
       }),
     );
-    groups.push([
-      { label: "Undo", icon: Undo2, hint: chordHint({ key: "z", mod: true }), act: () => undoOrRedo("undo") },
-      { label: "Redo", icon: Redo2, hint: chordHint({ key: "y", mod: true }), act: () => undoOrRedo("redo") },
-    ]);
+    groups.push(undoItems({ undo: () => stepHistory("undo"), redo: () => stepHistory("redo") }));
     if (writing?.spelling.available() === true) {
       groups.push([
         spellcheckItem({
@@ -370,9 +366,6 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
       },
       plugins: [
         keymap({
-          "Mod-z": () => (undoOrRedo("undo"), true),
-          "Mod-y": () => (undoOrRedo("redo"), true),
-          "Shift-Mod-z": () => (undoOrRedo("redo"), true),
           // A notepad's Tab types a tab.
           Tab: (state, dispatch) => (dispatch?.(state.tr.insertText("\t")), true),
         }),
@@ -387,6 +380,13 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
         if (chordMatches(SAVE_KEY, event)) {
           event.preventDefault();
           save();
+          return true;
+        }
+        // Undo and Redo are the application's, one key each everywhere; the steps are this note's own.
+        const history = undoOrRedo(event);
+        if (history !== undefined) {
+          event.preventDefault();
+          if (history !== "taken-away") stepHistory(history);
           return true;
         }
         if (NOTES_KEYS.matches("spellcheck", event)) {

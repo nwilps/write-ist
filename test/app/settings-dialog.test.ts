@@ -1072,9 +1072,10 @@ describe("Hotkeys", () => {
     const { modal } = openKeys();
     press("ArrowRight");
     const first = document.activeElement as HTMLElement;
-    expect(first.closest(".settings__cell")!.querySelector(".settings__row-name")!.textContent).toBe("Export As…");
+    // The first key the writer may change is Undo, the first of the global keys, set once for every workspace (the toolbox survey, 1e).
+    expect(first.closest(".settings__cell")!.querySelector(".settings__row-name")!.textContent).toBe("Undo");
     press("ArrowRight");
-    expect(document.activeElement).toBe(button(modal, "Add a key for Export As…"));
+    expect(document.activeElement).toBe(button(modal, "Remove Ctrl + Z from Undo"));
   });
 });
 

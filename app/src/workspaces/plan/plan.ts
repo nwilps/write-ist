@@ -70,6 +70,7 @@ import {
   message,
   SAVE_KEY,
   tokenMilliseconds,
+  undoOrRedo,
   type ContextMenu,
   type MenuEntry,
   type MountedWorkspace,
@@ -109,14 +110,14 @@ const PALETTE_COLUMNS = 3;
 /**
  * The keys Plan answers itself and declares (ADR-0045, amended 2026-12-01):
  * listed in Settings ▸ Hotkeys under its name, from Home too, and every one
- * is the writer's to rebind there, Undo and Redo included. Save is not Plan's
- * to declare: Ctrl+S is the application's (`SAVE_KEY`), the same in every
- * workspace, and Plan answers it with the safe save. Plan asks
+ * is the writer's to rebind there. Undo and Redo are not Plan's to declare:
+ * they are the application's global keys (`GLOBAL_KEYS`), one key each for
+ * every workspace, and Plan answers them from its own history (the toolbox
+ * survey, 1e). Nor is Save: Ctrl+S is the application's (`SAVE_KEY`), the
+ * same in every workspace, and Plan answers it with the safe save. Plan asks
  * `PLAN_KEYS.matches` as it answers a press.
  */
 const PLAN_KEYS = declareHotkeys({ id: "plan", name: "Plan" }, [
-  { id: "undo", label: "Undo", chord: { key: "z", mod: true } },
-  { id: "redo", label: "Redo", chord: { key: "y", mod: true } },
   { id: "context-menu", label: "Right-Click Menu", chord: { key: "Enter", mod: true, alt: true } },
   // Enter opens the card under the outline, or makes one on an empty square; F2 renames, as a note's tab does.
   { id: "open", label: "Open Card", chord: { key: "Enter" } },
@@ -749,8 +750,10 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
       event.preventDefault();
       if (act()) changed();
     };
-    if (PLAN_KEYS.matches("undo", event)) return step(() => (event.shiftKey ? writing.redo() : writing.undo()));
-    if (PLAN_KEYS.matches("redo", event)) return step(writing.redo);
+    // Undo and Redo are the application's, the writer's one key each; the steps are the grid's own.
+    const history = undoOrRedo(event);
+    if (history === "taken-away") return void event.preventDefault();
+    if (history !== undefined) return step(history === "undo" ? writing.undo : writing.redo);
     // The grid's own keys are the grid's: not an open card's buttons, which have Enter and the arrows of their own.
     if (!(target === null || target === document.body || board.contains(target))) return;
     const layout = writing.layout();

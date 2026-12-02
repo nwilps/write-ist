@@ -8,15 +8,19 @@
  * No files, no corpus: the pieces are read directly.
  */
 import { describe, expect, it, vi } from "vitest";
+import { clipboardItems, MAX_SUGGESTIONS, spellcheckItem, spellingItems, undoItems } from "../../app/src/menus/shared-items.ts";
 import {
-  clipboardItems,
-  MAX_SUGGESTIONS,
-  spellcheckItem,
+  declareHotkeys,
+  GLOBAL_KEYS,
+  listedHotkeys,
+  offerWorkspaces,
+  ownerOf,
   SPELLCHECK_KEY,
-  spellingItems,
   TEXT_EDITING_KEYS,
-} from "../../app/src/menus/shared-items.ts";
-import { declareHotkeys } from "../../app/src/shell/hotkeys.ts";
+  undoOrRedo,
+  useKeyBindings,
+} from "../../app/src/shell/hotkeys.ts";
+import { settingsFrom } from "../../src/settings/settings.ts";
 import { hintNow, type MenuItem } from "../../app/src/menus/drop-menu.ts";
 
 const labels = (items: readonly MenuItem[]): string[] => items.map((item) => item.label);
@@ -89,5 +93,80 @@ describe("the text-editing keys and the clipboard's items (1d)", () => {
     ).toThrow(/Ctrl \+ C.*text-editing key/);
     // Without a writing area, the keys are the workspace's to give.
     expect(declareHotkeys({ id: "jot", name: "Jot" }, [{ id: "go", label: "Go", chord: { key: "c", mod: true } }]).listed()).toHaveLength(1);
+  });
+});
+
+describe("one Undo and one Redo, for every workspace (1e)", () => {
+  const press = (key: string, more: { ctrlKey?: boolean; shiftKey?: boolean } = {}) => ({
+    key,
+    ctrlKey: false,
+    altKey: false,
+    metaKey: false,
+    shiftKey: false,
+    ...more,
+  });
+
+  it("are Ctrl+Z and Ctrl+Y, and Ctrl+Shift+Z still redoes", () => {
+    useKeyBindings({});
+    expect(undoOrRedo(press("z", { ctrlKey: true }))).toBe("undo");
+    expect(undoOrRedo(press("y", { ctrlKey: true }))).toBe("redo");
+    expect(undoOrRedo(press("Z", { ctrlKey: true, shiftKey: true }))).toBe("redo");
+    expect(undoOrRedo(press("z"))).toBeUndefined();
+    expect(undoOrRedo(press("s", { ctrlKey: true }))).toBeUndefined();
+  });
+
+  it("are set once, under the ids the Editor's always were, and every workspace hears the writer's key", () => {
+    try {
+      useKeyBindings({ undo: [{ key: "F9" }] });
+      expect(undoOrRedo(press("F9"))).toBe("undo");
+      expect(undoOrRedo(press("F9", { shiftKey: true }))).toBe("redo");
+      // The webview's own Ctrl+Z is swallowed, so nothing undoes by itself.
+      expect(undoOrRedo(press("z", { ctrlKey: true }))).toBe("taken-away");
+      expect(GLOBAL_KEYS.hint("undo")).toBe("[F9]");
+      expect(undoItems({ undo: vi.fn(), redo: vi.fn() }).map((item) => hintNow(item))).toEqual(["[F9]", "[Ctrl + Y]"]);
+    } finally {
+      useKeyBindings({});
+    }
+  });
+
+  it("are listed once in Settings ▸ Hotkeys, rebindable, and no workspace lists one of its own", () => {
+    offerWorkspaces([]);
+    const rows = listedHotkeys().filter((row) => ["Undo", "Redo"].includes(row.label.replace(/ \(.*\)$/, "")));
+    expect(rows.map((row) => [row.id, row.fixed, row.scope])).toEqual([
+      ["undo", false, undefined],
+      ["redo", false, undefined],
+    ]);
+  });
+
+  it("are held everywhere: no workspace's key may be one", () => {
+    expect(ownerOf({ key: "z", mod: true }, "plan")).toBe("Undo");
+    expect(ownerOf({ key: "y", mod: true }, "notes")).toBe("Redo");
+  });
+
+  it("quietly leave out a workspace's key that one of them has taken", () => {
+    const table = declareHotkeys({ id: "jot", name: "Jot" }, [
+      { id: "go", label: "Go", chord: { key: "g", mod: true } },
+      { id: "stop", label: "Stop", chord: { key: "t", mod: true } },
+    ]);
+    offerWorkspaces([{ id: "jot", name: "Jot", key: "9", hotkeys: table }]);
+    try {
+      useKeyBindings({ "jot-go": [{ key: "z", mod: true }], "jot-stop": [{ key: "y", mod: true }, { key: "F4" }] });
+      // Go's only key was Undo's: it has its own again. Stop keeps the one that was not Redo's.
+      expect(table.chordsOf("go")).toEqual([{ key: "g", mod: true }]);
+      expect(table.chordsOf("stop")).toEqual([{ key: "F4" }]);
+    } finally {
+      useKeyBindings({});
+      offerWorkspaces([]);
+    }
+  });
+
+  it("take the writer's keys for Plan's old Undo and Redo, unless they had one for the Editor's", () => {
+    expect(settingsFrom({ keyBindings: { "plan-undo": [{ key: "F8", alt: true }], "plan-redo": [{ key: "F7", alt: true }] } }).keyBindings).toEqual({
+      undo: [{ key: "F8", alt: true }],
+      redo: [{ key: "F7", alt: true }],
+    });
+    expect(settingsFrom({ keyBindings: { "plan-undo": [{ key: "F8", alt: true }], undo: [{ key: "F9", alt: true }] } }).keyBindings).toEqual({
+      undo: [{ key: "F9", alt: true }],
+    });
   });
 });
