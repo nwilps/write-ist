@@ -4,18 +4,19 @@
  * The foot of one sheet, the strip of desk, and the head of the next with its
  * page number — and, where a speech crosses, `(MORE)` and `CHARACTER (CONT'D)`.
  * All of it is text on the page and none of it is in the document: this is the
- * DOM of a widget decoration (`src/screenplay/sheets.ts`), which copy, cut,
- * Select All and the serialiser never see.
+ * DOM of a widget decoration (the surface's `paper.seams`), which copy, cut,
+ * Select All and the serialiser never see. Drawing the seam is the Editor's;
+ * what is in it — `(MORE)` and `(CONT'D)` — is the surface's (ADR-0046).
  *
  * How it looks is `app/src/style/sheets.css`; this builds the parts.
  */
-import type { SheetBreak } from "../../../../src/screenplay/sheets.ts";
+import type { Seam } from "../../../../src/surface.ts";
 import { element } from "../../toolbox/index.ts";
 
 /** `(CONT'D)` as the layout ends the cue with it. */
 const CONTD = "(CONT'D)";
 
-export function drawSheetBreak(seam: SheetBreak): HTMLElement {
+export function drawSheetBreak(seam: Seam): HTMLElement {
   const parts: HTMLElement[] = [];
 
   if (seam.more) {

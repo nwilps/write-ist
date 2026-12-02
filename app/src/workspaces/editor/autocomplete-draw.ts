@@ -10,7 +10,7 @@
  * How it looks is `app/src/style/autocomplete.css`; this builds the parts, and
  * `placeOffer` lines the list up once it is on the paper.
  */
-import type { Coords, Drawing } from "../../../../src/screenplay/autocomplete.ts";
+import type { OfferDrawing as Drawing, WindowCoords as Coords } from "../../../../src/surface.ts";
 import { scrollerOf } from "./caret-margin.ts";
 import { element } from "../../toolbox/index.ts";
 

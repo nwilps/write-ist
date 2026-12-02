@@ -28,7 +28,7 @@ import type { Node as EditorNode } from "prosemirror-model";
 import type { Command, EditorState, Plugin, Selection, Transaction } from "prosemirror-state";
 import type { DecorationSet, EditorView, NodeViewConstructor } from "prosemirror-view";
 import type { CommentSyntax } from "./comments.ts";
-import type { NamedKind, NamedThings } from "./names/named-things.ts";
+import type { ByHand, NamedKind, NamedThings } from "./names/named-things.ts";
 import type { ExportFormat } from "./project/export-formats.ts";
 
 /** The surface contract's version. 1 since 2026-12-01 (ADR-0046, PR 3). */
@@ -47,8 +47,8 @@ export interface SurfaceTypes {
   readonly formatting: unknown;
   readonly layout: PaperLayout;
   readonly names: NamedThings<string>;
-  /** What the writer added to and removed from the lists by hand, as the names file keeps it. */
-  readonly byHand: unknown;
+  /** The ids of the kinds of named thing it tracks: `character`, `location`. */
+  readonly kind: string;
   readonly spellcheck: SurfaceSpellcheck;
 }
 
@@ -111,6 +111,10 @@ export interface SurfaceElementType {
 export interface Seam {
   /** The 1-based page that begins after the seam; 0 for a sheet with no number. */
   readonly page: number;
+  /** The manuscript element the seam falls in, or before (blank lines not counted). */
+  readonly elementIndex: number;
+  /** Offset into that element's text where the next sheet's text begins; 0 between elements. */
+  readonly offset: number;
   /** Rows of the sheet below its last line, which the seam fills to reach the sheet's foot. */
   readonly rowsLeft: number;
   /** A speech is closed at the foot (`(MORE)`). */
@@ -208,7 +212,7 @@ export interface CardComment {
 }
 
 /** A named thing's kind, as the surface declares it: what the toolbox keeps, and what the Editor's menu item and dialog call it. */
-export interface SurfaceNameKind extends NamedKind {
+export interface SurfaceNameKind<K extends string = string> extends NamedKind<K> {
   /** The menu item and the dialog's title: `Character List`. */
   readonly title: string;
   /** One of them, in the dialog's words: `character`. */
@@ -324,13 +328,13 @@ export interface Surface<Types extends SurfaceTypes = SurfaceTypes> {
   // --- Named things ---------------------------------------------------------
   readonly names: {
     /** Its kinds (ADR-0046): what the toolbox's lists keep, and what the Edit menu and the dialog call each. */
-    readonly kinds: readonly SurfaceNameKind[];
+    readonly kinds: readonly SurfaceNameKind<Types["kind"]>[];
     /** What the writer did by hand when there is no names file to say: nothing. */
-    readonly nothingByHand: Types["byHand"];
+    readonly nothingByHand: ByHand<Types["kind"]>;
     /** The lists, read afresh from a document and what the writer did by hand. */
-    listsOf(doc: EditorNode, byHand: Types["byHand"]): Types["names"];
+    listsOf(doc: EditorNode, byHand: ByHand<Types["kind"]>): Types["names"];
     /** What the writer did by hand, as the lists hold it — the only copy there is — for the names file. */
-    byHandOf(lists: Types["names"]): Types["byHand"];
+    byHandOf(lists: Types["names"]): ByHand<Types["kind"]>;
     /** Bring the lists up to date across an edit, by the elements it changed. */
     sync(lists: Types["names"], before: EditorNode, after: EditorNode): void;
     /**

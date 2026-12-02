@@ -82,7 +82,8 @@ export interface HostedTypes {
   readonly formatting: ReturnType<typeof formattingOf>;
   readonly layout: PaperLayout;
   readonly names: NamedThings<string>;
-  readonly byHand: ListsByHand;
+  /** The kinds the names file keeps. */
+  readonly kind: Exclude<keyof ListsByHand, "removed">;
   readonly spellcheck: SurfaceSpellcheck;
 }
 

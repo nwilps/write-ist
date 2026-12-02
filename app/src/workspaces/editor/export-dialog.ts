@@ -17,8 +17,13 @@
  * writer can change it and try again. The formats are
  * `src/project/export-formats.ts`'s; this draws them and listens.
  */
-import type { ExportFormat } from "../../../../src/project/export-formats.ts";
-import { pageRangeProblem, type PageRange, type PdfEmphasis } from "../../../../src/screenplay/pdf-pages.ts";
+import type { ExportFormat, ExportWrite } from "../../../../src/project/export-formats.ts";
+import { FIRST_SURFACE, type HostedSurface } from "../../surfaces/index.ts";
+
+/** Pages chosen, first and last. */
+type PageRange = NonNullable<ExportWrite["range"]>;
+/** Which types this export prints bold, for a format set in type. */
+type PdfEmphasis = NonNullable<ExportWrite["emphasis"]>;
 import { rowArrow } from "./goals-dialog.ts";
 import { chevron, dialogAction, dialogKeys, dialogSelect, type DialogToggle, dialogToggle, element, enterSubmits, field, message, trouble } from "../../toolbox/index.ts";
 
@@ -35,6 +40,8 @@ export interface ExportDialogOptions {
   /** For a failure that arrives once the dialog has gone. */
   readonly report: (words: string) => void;
   readonly closed: () => void;
+  /** What is wrong with a page range, in the writer's words: the surface's (ADR-0046). Default: the first surface's. */
+  readonly rangeProblem?: HostedSurface["exports"]["rangeProblem"];
 }
 
 export function openExportDialog(into: HTMLElement, options: ExportDialogOptions): HTMLDialogElement {
@@ -158,7 +165,7 @@ export function openExportDialog(into: HTMLElement, options: ExportDialogOptions
     let pageRange: PageRange | undefined;
     if (wantsRange()) {
       pageRange = { from: typed(from), to: typed(to) };
-      const wrong = pageRangeProblem(pageRange, options.pageCount());
+      const wrong = (options.rangeProblem ?? FIRST_SURFACE.exports.rangeProblem)(pageRange, options.pageCount());
       if (wrong !== undefined) {
         problem.replaceChildren(trouble(wrong));
         return;

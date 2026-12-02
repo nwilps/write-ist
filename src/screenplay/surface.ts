@@ -19,7 +19,7 @@ import { SCREENPLAY_COMMENTS } from "../comments.ts";
 import { MANUSCRIPT_FILE } from "../project/bundle.ts";
 import { EXPORT_FORMATS } from "../project/export-formats.ts";
 import { FORMATS } from "../project/marker.ts";
-import { NOTHING_BY_HAND, SCREENPLAY_NAME_KINDS, type ListsByHand } from "../project/names-file.ts";
+import { NOTHING_BY_HAND, SCREENPLAY_NAME_KINDS } from "../project/names-file.ts";
 import { SURFACE_VERSION, type Surface, type SurfaceCommand, type SurfaceNameKind } from "../surface.ts";
 import { caretPlaceFrom, caretPlaceOf, selectionAtPlace } from "./caret-place.ts";
 import { pasteInto } from "./clipboard.ts";
@@ -50,7 +50,7 @@ import { NUMBERED_TYPES, removePageBreak, setElementType, TAB_CYCLE } from "./el
 import { DEFAULT_FORMATTING, type Formatting } from "./formatting.ts";
 import { exportScreenplay, importScreenplay } from "./import.ts";
 import { layout, type Layout } from "./layout.ts";
-import { nameOf, type NameLists } from "./names.ts";
+import { nameOf, type NameKind, type NameLists } from "./names.ts";
 import { namesOf, syncNames } from "./names-sync.ts";
 import { manuscriptElementAt } from "./numbering.ts";
 import { canRemovePageBreak, placeOnBreak } from "./page-break-editing.ts";
@@ -69,7 +69,7 @@ export interface ScreenplayTypes {
   readonly formatting: Formatting;
   readonly layout: Layout;
   readonly names: NameLists;
-  readonly byHand: ListsByHand;
+  readonly kind: NameKind;
   readonly spellcheck: Spellcheck;
 }
 
@@ -117,7 +117,7 @@ const COMMANDS: readonly SurfaceCommand[] = [
 ];
 
 /** The named things it tracks: character and location, as `names.txt` has always kept them. */
-const NAME_KINDS: readonly SurfaceNameKind[] = SCREENPLAY_NAME_KINDS.map((kind) => ({
+const NAME_KINDS: readonly SurfaceNameKind<NameKind>[] = SCREENPLAY_NAME_KINDS.map((kind) => ({
   ...kind,
   title: kind.id === "character" ? "Character List" : "Location List",
   noun: kind.id,
