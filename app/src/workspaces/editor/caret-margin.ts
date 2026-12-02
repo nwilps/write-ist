@@ -176,12 +176,22 @@ export function caretRect(view: EditorView): CaretRect {
 
 /** The nearest element around the manuscript that scrolls, if any does. */
 export function scrollerOf(manuscript: HTMLElement): HTMLElement | undefined {
+  // Remembered while it still holds the paper: asking every ancestor's
+  // computed style on every keystroke was a tenth of a keystroke's cost
+  // (2026-12-02).
+  const kept = scrollers.get(manuscript);
+  if (kept !== undefined && kept.contains(manuscript)) return kept;
   const view = manuscript.ownerDocument.defaultView;
   for (let at = manuscript.parentElement; at !== null && view !== null; at = at.parentElement) {
-    if (/auto|scroll/.test(view.getComputedStyle(at).overflowY)) return at;
+    if (/auto|scroll/.test(view.getComputedStyle(at).overflowY)) {
+      scrollers.set(manuscript, at);
+      return at;
+    }
   }
   return undefined;
 }
+
+const scrollers = new WeakMap<HTMLElement, HTMLElement>();
 
 /**
  * Keep the caret's line where it sits in the window while `change` redraws

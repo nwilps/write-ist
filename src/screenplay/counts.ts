@@ -26,11 +26,27 @@ export function countsText(page: number, totalPages: number, words: number): str
 export function wordsIn(doc: EditorNode): number {
   let total = 0;
   doc.forEach((node) => {
-    if (node.type.name === "title_line") return;
-    if (node.attrs["omitted"] === true) return;
-    const text = node.textContent.trim();
-    if (text === "") return;
-    total += text.split(/\s+/).length;
+    total += wordsOfLine(node);
   });
   return total;
+}
+
+/**
+ * One line's words, remembered by the line: nodes never change, so a line a
+ * keystroke did not touch is the same node and its count is looked up, not
+ * counted again — the whole script was split into words on every keystroke
+ * (2026-12-02; `docs/STANDARDS.md`, *Measure the measurer*).
+ */
+const counted = new WeakMap<EditorNode, number>();
+
+function wordsOfLine(node: EditorNode): number {
+  const kept = counted.get(node);
+  if (kept !== undefined) return kept;
+  let words = 0;
+  if (node.type.name !== "title_line" && node.attrs["omitted"] !== true) {
+    const text = node.textContent.trim();
+    if (text !== "") words = text.split(/\s+/).length;
+  }
+  counted.set(node, words);
+  return words;
 }

@@ -53,6 +53,7 @@
 import { PenLine } from "lucide";
 import { Selection, TextSelection } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
+import { KeyRepeatPacer } from "../../../../src/editing/key-repeat.ts";
 import { exportScript } from "../../../../src/project/export-formats.ts";
 import { GOALS_FILE, MANUSCRIPT_FILE } from "../../../../src/project/bundle.ts";
 import { chosenPlaceDisk } from "../../../../src/project/workspace-files.ts";
@@ -219,6 +220,60 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
   );
 
   const readOnly = (): boolean => desk.readOnly();
+
+  /** Draw the paper again from its session: the layout caught up with the text. */
+  const redrawPaper = (writing: ManuscriptSession): void => {
+    if (view === undefined || session !== writing) return;
+    view.updateState(writing.state);
+    shown(writing);
+  };
+  /**
+   * **A held key** (pre-MVP trust fixes, 2026-12-02): whether one is held now,
+   * the repeats it is behind on dropped (`KeyRepeatPacer`), and the paper laid
+   * out and the caret kept on screen once a frame while it is.
+   */
+  const keys = (() => {
+    const pacer = new KeyRepeatPacer();
+    let frameAsked = false;
+    let caretAsked: EditorView | undefined;
+    const askFrame = (): void => {
+      if (frameAsked) return;
+      frameAsked = true;
+      nextFrame(() => {
+        frameAsked = false;
+        pacer.frame();
+      });
+    };
+    const held = {
+      repeating: false,
+      down: (event: KeyboardEvent): boolean => {
+        held.repeating = event.repeat;
+        if (pacer.drop(event, performance.now())) {
+          event.preventDefault();
+          return true;
+        }
+        if (event.repeat) askFrame();
+        return false;
+      },
+      up: (writing: ManuscriptSession): boolean => {
+        held.repeating = false;
+        if (writing.settle()) redrawPaper(writing);
+        return false;
+      },
+      caretSoon: (editor: EditorView): boolean => {
+        if (caretAsked === undefined) {
+          nextFrame(() => {
+            const asked = caretAsked;
+            caretAsked = undefined;
+            if (asked !== undefined && asked === view) scrollCaretIntoView(asked);
+          });
+        }
+        caretAsked = editor;
+        return true;
+      },
+    };
+    return held;
+  })();
   /** Whether the next draft put on the paper is the one the project opens on. */
   let firstPaper = true;
 
@@ -720,6 +775,15 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
         formatting,
         readOnly: locked,
         namesFile,
+        // While a key is held the paper is laid out once a frame, not once a
+        // press (`held-keys`, 2026-12-02); then drawn again.
+        settleLater: {
+          now: () => keys.repeating,
+          soon: (settle) =>
+            nextFrame(() => {
+              if (settle() && session === writing) redrawPaper(writing);
+            }),
+        },
         reloaded: (spellingWasOn) => {
           view?.updateState(writing.state);
           if (spellingWasOn && view !== undefined) writing.spellcheck.setOn(view, true);
@@ -757,6 +821,14 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
       // and ProseMirror draws the paper again over anything the webview put
       // in it.
       ...(locked ? REFUSE_INPUT : {}),
+      handleDOMEvents: {
+        ...(locked ? REFUSE_INPUT.handleDOMEvents : {}),
+        // A held key: a repeat the paper is behind on is dropped, never a
+        // press (`src/editing/key-repeat.ts`); let go, the paper is laid out.
+        keydown: (_editor, event) => keys.down(event),
+        keyup: () => keys.up(writing),
+        blur: () => keys.up(writing),
+      },
       dispatchTransaction: (transaction) => {
         writing.apply(transaction);
         view?.updateState(writing.state);
@@ -786,7 +858,8 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
         return true;
       },
       decorations: () => writing.seams,
-      handleScrollToSelection: scrollCaretIntoView,
+      // While a key is held, once a frame: each measure of the caret is a layout of the paper.
+      handleScrollToSelection: (editor) => (keys.repeating ? keys.caretSoon(editor) : scrollCaretIntoView(editor)),
       // The title page is in the document and not on the paper. A forced
       // page break's `===` is, faintly, and the seam to a new sheet after it.
       nodeViews: surface.paper.nodeViews,
@@ -979,6 +1052,12 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
       return true;
     },
   };
+}
+
+/** Run `act` before the next frame is drawn: at once in a window with no frames (a test's). */
+function nextFrame(act: () => void): void {
+  if (typeof window.requestAnimationFrame === "function") window.requestAnimationFrame(act);
+  else setTimeout(act, 0);
 }
 
 /** Every way of writing into the paper the webview has, refused, for a locked draft. */
