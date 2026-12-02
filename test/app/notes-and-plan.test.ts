@@ -1659,4 +1659,43 @@ describe("the application's File menu in Notes and Plan (the toolbox survey, 1g)
     [...into.querySelectorAll<HTMLButtonElement>(".drop-menu__item")].find((item) => item.textContent!.startsWith("Home"))!.click();
     expect(homes).toBe(1);
   });
+
+  // Noah's hand test of #176: the menu opened, and the keys walked it, but the
+  // pointer went straight through it — the workspace bar lets clicks through to
+  // the paper (`pointer-events: none`), and the list, inside the bar, inherited
+  // that. With the app's own stylesheets, as `main.ts` loads them, every item
+  // must take the pointer, and a click — pointer down, up, click — must run it.
+  it("takes the pointer: every item can be pointed at, and a click on one runs it", async () => {
+    const style = join(import.meta.dirname, "..", "..", "app", "src", "style");
+    const main = readFileSync(join(import.meta.dirname, "..", "..", "app", "src", "main.ts"), "utf8");
+    const sheets = [...main.matchAll(/import "\.\/style\/([\w-]+\.css)";/g)].map((found) => found[1]!);
+    expect(sheets).toContain("menus.css");
+    const loaded = document.createElement("style");
+    loaded.textContent = sheets.map((sheet) => readFileSync(join(style, sheet), "utf8")).join("\n");
+    document.head.append(loaded);
+    try {
+      const into = await openProject();
+      for (const key of ["2", "3"]) {
+        alt(key);
+        await vi.waitFor(() => expect(fileButton(into)).not.toBeNull());
+        const button = fileButton(into)!;
+        expect(getComputedStyle(button).pointerEvents).not.toBe("none");
+        button.click();
+        const items = [...into.querySelectorAll<HTMLButtonElement>(".workspace-bar__beside .drop-menu:not([hidden]) .drop-menu__item")];
+        expect(items).toHaveLength(5);
+        const list = items[0]!.closest<HTMLElement>(".drop-menu")!;
+        for (const each of [list, ...items]) expect(getComputedStyle(each).pointerEvents, each.textContent!).not.toBe("none");
+      }
+      // A whole click, as the pointer makes it: the menu's outside-click watch must not close it first.
+      const home = [...into.querySelectorAll<HTMLButtonElement>(".drop-menu:not([hidden]) .drop-menu__item")].find((item) => item.textContent!.startsWith("Home"))!;
+      home.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true }));
+      home.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+      home.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, cancelable: true }));
+      home.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, cancelable: true }));
+      home.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+      expect(homes).toBe(1);
+    } finally {
+      loaded.remove();
+    }
+  });
 });

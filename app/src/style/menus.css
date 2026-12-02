@@ -43,6 +43,10 @@
   font-size: var(--size-label);
   line-height: var(--leading-label);
   color: var(--colour-muted);
+  /* A menu always takes the pointer, whatever it hangs from: the workspace bar
+     lets clicks through to the paper, and a File menu inside it inherited
+     that, so the pointer went straight through its items (Noah's hand test, PR 176). */
+  pointer-events: auto;
 }
 
 .drop-menu[hidden] {
