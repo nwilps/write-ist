@@ -19,7 +19,7 @@ pub mod key_log;
 pub mod spelling;
 
 use std::collections::HashMap;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, OpenOptions};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -82,7 +82,7 @@ fn commit(landed: &Landed, temporary: &Path, path: &Path, sequence: u64) -> std:
 
     #[cfg(unix)]
     if let Some(folder) = path.parent() {
-        File::open(folder)?.sync_all()?;
+        fs::File::open(folder)?.sync_all()?;
     }
 
     landed.insert(path.to_path_buf(), sequence);
