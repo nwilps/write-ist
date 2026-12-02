@@ -80,7 +80,7 @@ import { formattingAttributes } from "./paper-formatting.ts";
 import { openNameListDialog } from "./name-list-dialog.ts";
 import { drawSheetBreak } from "./sheet-break.ts";
 import { caretFromMargins } from "./margin-click.ts";
-import { caretScrolling, centrePaper, holdCaretWhile, measureCaretRoom, scrollCaretIntoView, scrollerOf } from "./caret-margin.ts";
+import { caretScrolling, centrePaper, holdCaretWhile, measureCaretRoom, scrollCaretIntoView, scrollerOf, stopGlide } from "./caret-margin.ts";
 import { centreCaretLine } from "./caret-centre.ts";
 import {
   drawPaperZoom,
@@ -219,6 +219,8 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
   );
 
   const readOnly = (): boolean => desk.readOnly();
+  /** Whether the next draft put on the paper is the one the project opens on. */
+  let firstPaper = true;
 
   // View ▸ Zoom: the paper drawn at the level this run of the app last left it
   // (`paper-zoom.ts`), its size measured from the window as it is now, and
@@ -485,11 +487,28 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
   // toolbox waits for the writer to rest and writes only a place that moved,
   // so a draft only glanced at is given no place of its own. What a place in a
   // screenplay is, is the surface's (`Surface.caretPlace`).
-  /** Where the caret is in the draft on the paper now, as the toolbox keeps it. */
+  /**
+   * How far the window is scrolled down the paper, at the paper's own size
+   * (unzoomed), so the draft opens again on the same lines at any zoom: read
+   * while the paper is laid out, and kept from the last scroll while it is
+   * not — WebKit reads a hidden scroll as 0 (2026-12-02). `undefined` with no
+   * window to scroll.
+   */
+  let paperScroll: number | undefined;
+  const scrollNow = (): number | undefined => {
+    const scroller = scrollerOf(page);
+    if (scroller !== undefined && !hidden && page.closest("[hidden]") === null && view !== undefined) {
+      paperScroll = Math.max(0, Math.round(scroller.scrollTop / scale));
+    }
+    return paperScroll;
+  };
+  /** Where the caret is in the draft on the paper now, and the paper's scroll, as the toolbox keeps them. */
   const placeOnPaper = (): WorkspacePlace | undefined => {
     if (session === undefined) return undefined;
     const place = surface.caretPlace.of(session.state.doc, session.state.selection.head);
-    return place === undefined ? undefined : { ...place };
+    if (place === undefined) return undefined;
+    const scroll = scrollNow();
+    return scroll === undefined ? { ...place } : { ...place, scroll };
   };
   /** The file of the draft on the paper: its place's item. */
   const itemOnPaper = (): string | undefined => {
@@ -590,6 +609,11 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     centrePaper(page, scroller);
     // The cards scroll with the script: which are under the panels now.
     cards?.slide();
+    // Scrolling is moving too: where the writer is reading is kept, as a caret's move is.
+    if (!hidden && session !== undefined) {
+      scrollNow();
+      restPlace();
+    }
   };
   document.addEventListener("scroll", holdCentred, true);
 
@@ -636,14 +660,14 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     const file = fileOnPaper(target);
     let read: Awaited<ReturnType<typeof readManuscript>>;
     let details: ProjectDetails;
-    let place: SurfaceCaretPlace | undefined;
+    let kept: WorkspacePlace | undefined;
     try {
-      [read, details, place] = await Promise.all([
+      [read, details, kept] = await Promise.all([
         readManuscript(disk, toolbox.project, surface, toolbox.report, file, namesFile),
         // The project's own formatting (`details.md`); never throws.
         toolbox.details.read(),
-        // Where the caret was left in this draft; nothing when it never was. Never throws.
-        toolbox.memory.recall(file).then(surface.caretPlace.from),
+        // Where the caret was left in this draft, and the scroll; nothing when it never was. Never throws.
+        toolbox.memory.recall(file),
       ]);
     } catch (error) {
       reading.remove();
@@ -660,7 +684,8 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     // Closed while the file was being read. A view mounted now would be a
     // view nobody takes down.
     if (gone) return undefined;
-    return () => mountPaper(target, read, details, place);
+    const scroll = kept?.["scroll"];
+    return () => mountPaper(target, read, details, surface.caretPlace.from(kept), typeof scroll === "number" ? scroll : undefined);
   };
 
   /** Put a draft that has been read on the paper. The desk already says it is the one showing. */
@@ -669,6 +694,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     read: Awaited<ReturnType<typeof readManuscript>>,
     details: ProjectDetails,
     place: SurfaceCaretPlace | undefined,
+    scroll: number | undefined,
   ): void => {
     const file = fileOnPaper(target);
     formatting = formattingOf(details);
@@ -711,8 +737,14 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     const start = surface.caretPlace.select(writing.state.doc, { element: 0, offset: 0, elements: 0 });
     const opensAt = resumed ?? start;
     if (opensAt !== undefined) writing.apply(writing.state.tr.setSelection(opensAt));
-    const opened = surface.caretPlace.of(writing.state.doc, writing.state.selection.head);
-    toolbox.memory.openedAt(opened === undefined ? undefined : { ...opened }, file);
+    // The scroll goes back with the caret only: a caret that is not where it was opens centred.
+    const opensScrolled = resumed !== undefined ? scroll : undefined;
+    paperScroll = opensScrolled;
+    // Which draft is on the paper, so the project opens on it again, open or
+    // locked (2026-12-02): kept when the writer moves to it, never on opening.
+    if (firstPaper) toolbox.memory.openedAt({ paper: file });
+    else void toolbox.memory.keep({ paper: file });
+    firstPaper = false;
 
     // #48 / #49 — page count from the model, never the DOM. Open and reload
     // take a full paginate; each edit re-packs from the affected page onward.
@@ -785,8 +817,17 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     // (`caret-centre.ts`); at the top of the script, with the usual room.
     // Asked for directly: ProseMirror's `scrollIntoView` does nothing for a
     // view without focus.
-    if (resumed !== undefined) centreCaretLine(editing, { smooth: false });
+    // Where the writer left the window, when that was kept: the same lines,
+    // at the zoom it is now (2026-12-02). Otherwise the caret's line centred.
+    const scroller = scrollerOf(page);
+    if (opensScrolled !== undefined && scroller !== undefined) {
+      stopGlide(scroller);
+      scroller.scrollTop = opensScrolled * scale;
+    }
+    else if (resumed !== undefined) centreCaretLine(editing, { smooth: false });
     else scrollCaretIntoView(editing);
+    // Where it opened, caret and scroll, so a draft only looked at is given no place of its own.
+    toolbox.memory.openedAt(placeOnPaper(), file);
     panels.attach(view);
     commentLayer.attach(view, locked);
     drawLockedPill();
@@ -853,9 +894,14 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     );
   };
 
-  // The open draft the writer was last in (`drafts.md`); the trunk's when
-  // there is no saying — a project made before drafts has only that one.
-  void desk.start();
+  // The draft the writer left on the paper, open or locked, as the place
+  // memory keeps it; else the open draft they were last in (`drafts.md`); the
+  // trunk's when there is no saying — a project made before drafts has only
+  // that one (2026-12-02).
+  void toolbox.memory.recall().then((kept) => {
+    const left = kept?.["paper"];
+    return desk.start(typeof left === "string" ? left : undefined);
+  });
 
   return {
     focus: () => view?.focus(),

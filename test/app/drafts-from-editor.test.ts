@@ -937,6 +937,7 @@ describe("the caret when a draft goes on the paper (amended 2026-11-29)", () => 
   beforeEach(() => {
     places = openWorkspacePlaces(nodeFilesystem, join(temporary.path, "app data"));
   });
+  afterEach(() => document.head.querySelector("style[data-column]")?.remove());
   const placesFile = (): string => {
     const path = join(temporary.path, "app data", WORKSPACE_PLACES_FILE);
     return existsSync(path) ? readFileSync(path, "utf8") : "";
@@ -993,16 +994,87 @@ describe("the caret when a draft goes on the paper (amended 2026-11-29)", () => 
     expect(caretNow()).toEqual({ element: 3, offset: 2, elements: 4 });
     expect(document.activeElement).toBe(view().dom);
 
-    // One line each in app data, the Editor's, each draft named by its file: the trunk's and the locked draft's.
+    // One line each in app data, the Editor's, each draft named by its file: the trunk's and the locked draft's;
+    // and the Editor's own, which draft is on the paper, so the project opens on it again (2026-12-02).
     await returnToLive(into);
     expect(placesFile().split("\n").filter(Boolean).sort()).toEqual([
       'id-ferry\teditor\t"drafts/1.fountain"\telement=3\toffset=2\telements=4',
       'id-ferry\teditor\t"manuscript.fountain"\telement=1\toffset=5\telements=4',
+      'id-ferry\teditor\tpaper="manuscript.fountain"',
     ]);
     // Nothing of it in the bundle, and no second store beside it.
     expect(existsSync(at(WORKSPACE_PLACES_FILE))).toBe(false);
     expect(existsSync(at(EARLIER_PLACES_FILE))).toBe(false);
     expect(existsSync(join(temporary.path, "app data", EARLIER_PLACES_FILE))).toBe(false);
+  });
+
+  /** The window's column scrolls, as the stylesheet makes it; jsdom has to be told, from before the paper is up. */
+  const scrolling = (into: HTMLElement): HTMLElement => {
+    if (document.head.querySelector("style[data-column]") === null) {
+      document.head.append(Object.assign(document.createElement("style"), { textContent: ".shell__view { overflow-y: auto; }" }));
+      document.head.lastElementChild!.setAttribute("data-column", "");
+    }
+    return into.querySelector<HTMLElement>(".shell__view")!;
+  };
+  const scrollTo = (column: HTMLElement, top: number): void => {
+    column.scrollTop = top;
+    column.dispatchEvent(new Event("scroll"));
+  };
+  async function closeAndReopen(): Promise<HTMLElement> {
+    expect(await shell!.unmount()).toBe(true);
+    shell = undefined;
+    document.body.replaceChildren();
+    const before = view();
+    const into = await editing({ places });
+    await vi.waitFor(() => expect(view()).not.toBe(before));
+    return into;
+  }
+
+  /**
+   * **Reopening puts the writer exactly where they left** (pre-MVP trust
+   * fixes, 2026-12-02): the same draft — here a locked one, read — the same
+   * caret, and the same scroll. It used to open on the open draft written in,
+   * whatever was on the paper. Reading writes nothing in the project.
+   */
+  it("reopens on the locked draft left on the paper, read-only, at its caret and its scroll", async () => {
+    let into = await editing({ places });
+    await lockAs(into, "first");
+    await readDraft1(into);
+    caretTo(3, 2);
+    scrollTo(scrolling(into), 340);
+    const index = read(DRAFTS_INDEX);
+    const manuscript = read(MANUSCRIPT_FILE);
+
+    into = await closeAndReopen();
+    const column = scrolling(into);
+    await vi.waitFor(() => expect(lockedCard(into) ?? into.querySelector(".manuscript--locked")).not.toBeNull());
+    expect(view().dom.classList.contains("manuscript--locked")).toBe(true);
+    expect(view().dom.getAttribute("aria-readonly")).toBe("true");
+    expect(caretNow()).toEqual({ element: 3, offset: 2, elements: 4 });
+    expect(Math.abs(column.scrollTop - 340)).toBeLessThanOrEqual(1);
+    // Read, never changed: nothing typed reaches it, and nothing in the project was written.
+    type("Not here.");
+    expect(text()).not.toContain("Not here.");
+    expect(read(DRAFTS_INDEX)).toBe(index);
+    expect(read(MANUSCRIPT_FILE)).toBe(manuscript);
+
+    // Back to the open draft: the next opening is on it, where it was.
+    caretTo(0, 0);
+    await returnToLive(into);
+    caretTo(1, 3);
+    into = await closeAndReopen();
+    expect(view().dom.classList.contains("manuscript--locked")).toBe(false);
+    expect(caretNow()).toEqual({ element: 1, offset: 3, elements: 4 });
+  });
+
+  it("opens the open draft written in when the draft left on the paper has gone", async () => {
+    await editing({ places });
+    await places.remember("id-ferry", "editor", { paper: "drafts/9.fountain" });
+    caretTo(1, 3);
+    await closeAndReopen();
+    expect(view().dom.classList.contains("manuscript--locked")).toBe(false);
+    expect(caretNow()).toEqual({ element: 1, offset: 3, elements: 4 });
+    expect(reports).toEqual([]);
   });
 
   it("reads the older places file, from before drafts, as the trunk's place, and never copies it into a locked draft", async () => {

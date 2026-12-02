@@ -440,3 +440,13 @@ hearing a key, and stay.
 
 `docs/WORKSPACES.md`, the template and `docs/TOOLBOX-SURVEY.md` move with this.
 `test/app/toolbox-survey.test.ts` holds each step; `test/app/toolbox.test.ts` checks the version is 3.
+
+## Amended 2026-12-02: a workspace is told it is leaving while it is still on screen
+
+The shell hid a workspace's host and then called its `hide`. WebKit lays nothing out inside a
+hidden element, so a scroll read in `hide` was 0: Notes kept 0 as the note's scroll, and reopening
+a project — or only switching back to Notes — brought the caret back and not the scroll. `hide` is
+now called first, with the workspace still laid out, and the host hidden after. A workspace should
+still keep the scroll it tracks rather than trust a read made while hidden (Notes and the Editor
+both do). `toolbox.spelling.whenChanged` is added (no version change): the dictionary says when a
+word is added or taken out anywhere, so a pass that keeps verdicts can ask again.
