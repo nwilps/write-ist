@@ -450,3 +450,10 @@ now called first, with the workspace still laid out, and the host hidden after. 
 still keep the scroll it tracks rather than trust a read made while hidden (Notes and the Editor
 both do). `toolbox.spelling.whenChanged` is added (no version change): the dictionary says when a
 word is added or taken out anywhere, so a pass that keeps verdicts can ask again.
+
+**And it keeps its layout while it is out of sight** (same day). The shell hid a workspace with
+`display: none`, which throws away the layout of everything in it; coming back to the Editor on a
+long manuscript laid out every line and every seam again, at once — 96 ms to the first frame in
+Chrome on an invented 1,700-element script, 406 ms at a quarter of the speed. A hidden workspace now
+takes no room, is not drawn, reached or restyled (`content-visibility: hidden`, height 0), and keeps
+its layout: 30 ms and 75 ms. The `hidden` attribute still says which workspaces are out of sight.
