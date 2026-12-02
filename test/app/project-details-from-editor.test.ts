@@ -138,6 +138,11 @@ const tabs = (into: HTMLElement) =>
 const selectedTab = (into: HTMLElement) =>
   [...into.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((tab) => tab.getAttribute("aria-selected") === "true")?.textContent;
 
+/**
+ * A File menu's item, in the workspace on screen: every workspace has the
+ * application's File rows now (the toolbox survey, 1g), and the workspace bar
+ * comes before the workspaces, so the one beside it is found first.
+ */
 function fileItem(into: HTMLElement, label: string): HTMLButtonElement {
   const items = [...into.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
   return items.find((item) => item.textContent === label)!;
@@ -151,8 +156,11 @@ function rightClick(target: Element): MouseEvent {
 
 /** File ▸ Edit Project Details…, and wait for it: it reads the project's folder first. */
 async function openDetails(into: HTMLElement): Promise<HTMLDialogElement> {
-  fileItem(into, "Edit Project Details…").click();
-  await vi.waitFor(() => expect(dialog()).not.toBeNull());
+  // Asked again until it opens: a workspace still reading its file (Plan) does not open it yet, as with the name pill.
+  await vi.waitFor(() => {
+    if (dialog() === null) fileItem(into, "Edit Project Details…").click();
+    expect(dialog()).not.toBeNull();
+  });
   return dialog()!;
 }
 

@@ -37,6 +37,7 @@ export function testShell(given: TestShell): ShellCalls {
     details: given.details ?? { edit: () => {}, whenAsked: quiet, whenChanged: quiet },
     openSettings: given.openSettings ?? (() => {}),
     keys: given.keys ?? { showHotkeys: () => {} },
+    askDetails: given.askDetails ?? (() => {}),
     window: given.window ?? { whenSwitchedAway: quiet, whenSwitchedBack: quiet },
     leave: given.leave ?? { toProjects: () => {}, toHome: () => {} },
     ledger: given.ledger ?? (() => undefined),

@@ -1600,3 +1600,63 @@ describe("Ctrl+K, the application's own, in every workspace (the toolbox survey,
     expect(into.contains(settingsAsked[0]!.into)).toBe(true);
   });
 });
+
+describe("the application's File menu in Notes and Plan (the toolbox survey, 1g)", () => {
+  const fileButton = (into: HTMLElement) => into.querySelector<HTMLButtonElement>(".workspace-bar__beside .file-menu");
+  const shownItems = (into: HTMLElement) =>
+    [...into.querySelectorAll<HTMLElement>(".workspace-bar__beside .drop-menu:not([hidden]) .drop-menu__item")].map((item) =>
+      item.textContent!.replace(/\[.*\]$/, ""),
+    );
+
+  it("sits just right of the workspace bar in Notes and Plan, never in the Editor, which has its own", async () => {
+    const into = await openProject();
+    expect(fileButton(into)).toBeNull();
+    for (const key of ["2", "3"]) {
+      alt(key);
+      await vi.waitFor(() => expect(fileButton(into)).not.toBeNull());
+      expect(fileButton(into)!.textContent).toBe("File[Alt + F]");
+    }
+    alt("1");
+    expect(fileButton(into)).toBeNull();
+  });
+
+  it("opens on Alt+F with the Editor's File rows — and only the menu on screen opens", async () => {
+    const into = await openProject();
+    alt("3");
+    await vi.waitFor(() => expect(fileButton(into)).not.toBeNull());
+    alt("f");
+    expect(shownItems(into)).toEqual(["Save Project", "Open Project", "Edit Project Details…", "Settings…", "Home"]);
+    // The Editor's File menu, behind Plan, stays shut.
+    expect(into.querySelectorAll(".drop-menu:not([hidden])")).toHaveLength(1);
+  });
+
+  it("opens Settings over the workspace from Settings…, with no trip Home", async () => {
+    const into = await openProject();
+    alt("2");
+    await vi.waitFor(() => expect(fileButton(into)).not.toBeNull());
+    fileButton(into)!.click();
+    [...into.querySelectorAll<HTMLButtonElement>(".drop-menu__item")].find((item) => item.textContent === "Settings…")!.click();
+    expect(settingsAsked).toHaveLength(1);
+    expect(settingsAsked[0]!.opensAt).toBeUndefined();
+    expect(homes).toBe(0);
+  });
+
+  it("opens Edit Project Details from Plan, as the name pill would", async () => {
+    const into = await openProject();
+    alt("3");
+    await vi.waitFor(() => expect(fileButton(into)).not.toBeNull());
+    await vi.waitFor(() => expect(into.querySelector(".plan__board")).not.toBeNull());
+    fileButton(into)!.click();
+    [...into.querySelectorAll<HTMLButtonElement>(".drop-menu__item")].find((item) => item.textContent === "Edit Project Details…")!.click();
+    await vi.waitFor(() => expect(document.querySelector("dialog[open]")).not.toBeNull());
+  });
+
+  it("goes Home from Home, as Escape does", async () => {
+    const into = await openProject();
+    alt("2");
+    await vi.waitFor(() => expect(fileButton(into)).not.toBeNull());
+    fileButton(into)!.click();
+    [...into.querySelectorAll<HTMLButtonElement>(".drop-menu__item")].find((item) => item.textContent!.startsWith("Home"))!.click();
+    expect(homes).toBe(1);
+  });
+});

@@ -64,6 +64,16 @@ export interface SettingsRequest {
   readonly opensAt?: "Hotkeys";
 }
 
+/** What a workspace says of its File menu (`toolbox.menus.fileMenu`). */
+export interface FileMenuSpec {
+  /** Save Project: save the workspace's work now. */
+  readonly save: () => void;
+  /** Where Settings and Edit Project Details go over: the workspace's element. */
+  readonly into: HTMLElement;
+  /** Settings closed: take the keys back. */
+  readonly closed: () => void;
+}
+
 /** Where a workspace's work stands against the disk. */
 export type SaveState = "saved" | "unsaved" | "saving";
 
@@ -367,6 +377,15 @@ export interface Toolbox {
      * Answers it, to dispose of. Added 2026-12-01 (ADR-0046).
      */
     readonly drop: (trigger: HTMLButtonElement, spec: MenuSpec) => DropMenu;
+    /**
+     * **The application's File menu** (the toolbox survey, 1g): Save Project,
+     * Open Project, Edit Project Details…, Settings… and Home, the rows the
+     * Editor's File menu has, on a "File" button that Alt+F opens. The
+     * workspace places its `anchor` (beside the workspace bar, say, with
+     * `pills.setBesideBar`) and says how it saves; the rest is the
+     * application's. Added 2026-12-02.
+     */
+    readonly fileMenu: (spec: FileMenuSpec) => DropMenu;
     /** A menu-like thing of the workspace's own (a picker) is open: any other closes. */
     readonly claim: (menu: { readonly close: (returnFocus?: boolean) => void }) => void;
     /** …and is closed again. */

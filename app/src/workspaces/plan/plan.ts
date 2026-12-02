@@ -817,6 +817,16 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
   };
   window.addEventListener("keydown", keys, true);
 
+  // The application's File menu (the toolbox survey, 1g), just right of the
+  // workspace bar: Save Project, Open Project, Edit Project Details…,
+  // Settings… and Home, as the Editor's File menu has them.
+  const fileMenu = toolbox.menus.fileMenu({
+    save: () => void session?.save(),
+    into,
+    closed: () => board.focus({ preventScroll: true }),
+  });
+  toolbox.pills.setBesideBar(fileMenu.anchor);
+
   // File ▸ Edit Project Details is the name pill's, here as in the Editor.
   const stopListeningForDetails = toolbox.details.whenAsked(() => {
     if (session === undefined || into.querySelector("dialog[open]") !== null) return;
@@ -899,6 +909,8 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     for (const panel of panels.values()) panel.closePalette();
     stopListeningForDetails();
     stopListeningForTarget();
+    fileMenu.dispose();
+    toolbox.pills.setBesideBar(undefined);
     menu?.close(false);
   };
 
@@ -907,6 +919,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     hide: () => {
       hidden = true;
       menu?.close(false);
+      fileMenu.close(false);
       for (const panel of panels.values()) panel.closePalette();
       // A title being typed is kept, as a click away would keep it.
       (surface.querySelector(".plan__title-edit") as HTMLInputElement | null)?.blur();

@@ -343,6 +343,12 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
   const quietMenu = (event: MouseEvent): void => event.preventDefault();
   bar.addEventListener("contextmenu", quietMenu);
 
+  // The application's File menu (the toolbox survey, 1g), just right of the
+  // workspace bar: Save Project, Open Project, Edit Project Details…,
+  // Settings… and Home, as the Editor's File menu has them.
+  const fileMenu = toolbox.menus.fileMenu({ save, into, closed: () => focus() });
+  toolbox.pills.setBesideBar(fileMenu.anchor);
+
   // File ▸ Edit Project Details is the name pill's, here as in the Editor.
   const stopListeningForDetails = toolbox.details.whenAsked(() => {
     if (!ready || into.querySelector("dialog[open]") !== null) return;
@@ -872,6 +878,8 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     pad.removeEventListener("scroll", scrolled);
     bar.removeEventListener("contextmenu", quietMenu);
     stopListeningForDetails();
+    fileMenu.dispose();
+    toolbox.pills.setBesideBar(undefined);
     contextMenu?.close(false);
     folderList?.close(false);
     view?.destroy();
@@ -885,6 +893,7 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
       hidden = true;
       contextMenu?.close(false);
       folderList?.close(false);
+      fileMenu.close(false);
       // A name being typed is kept, as a click away would keep it.
       (bar.querySelector(".notes-tab__rename") as HTMLInputElement | null)?.blur();
       for (const note of open) void note.session.save();

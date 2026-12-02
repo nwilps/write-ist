@@ -302,6 +302,7 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
     },
     openSettings: screen.openSettings,
     keys: { showHotkeys: () => void showHotkeys(record) },
+    askDetails: () => record.detailsAsked.forEach((act) => act()),
     window: { whenSwitchedAway: screen.whenSwitchedAway, whenSwitchedBack: screen.whenSwitchedBack },
     leave: { toProjects: screen.onClose, toHome: screen.onHome },
     ledger: screen.ledger,

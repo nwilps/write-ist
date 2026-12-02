@@ -56,18 +56,13 @@ import {
   Eye,
   FileOutput,
   FileText,
-  FolderOpen,
-  House,
   Keyboard,
   ListTree,
   Lock,
   MapPin,
   MessageSquareText,
-  Pencil,
   Redo2,
-  Save,
   Search,
-  Settings,
   SpellCheck,
   Target,
   Undo2,
@@ -81,6 +76,7 @@ import {
   chordHint,
   chordMatches,
   chordsOverlap,
+  fileRow,
   GLOBAL_KEYS,
   isApplicationKey,
   NEXT_WORKSPACE,
@@ -91,6 +87,7 @@ import {
   type Chord,
   type KeyPress,
   type DeclaredHotkeys,
+  type FileRow,
   type ListedHotkey,
   type WorkspaceKeyTable,
 } from "../../toolbox/index.ts";
@@ -309,18 +306,21 @@ function fromSurface(command: SurfaceCommand, keys: DeclaredHotkeys): Command {
 /** The Editor's own commands, for a surface: its kinds of named thing, and its title page if it has one. */
 const ownCommands = (surface: HostedSurface): readonly Command[] => [
   // File
-  { id: "save", label: "Save Project", icon: Save, chord: { key: "s", mod: true }, menu: { name: "File", group: "save" }, run: (host) => host.save() },
+  // Save Project, Open Project, Edit Project Details…, Settings… and Home are the
+  // application's File rows (`FILE_ROWS`, the toolbox survey, 1g), offered in
+  // every workspace's File menu; here they are rows of the Editor's own, between its own.
+  { ...fromFileRow("save"), run: (host) => host.save() },
   { id: "export-as", label: "Export As…", icon: FileOutput, menu: { name: "File", group: "save" }, run: (host) => host.exportAs() },
   // Drafts (ADR-0002): from the File menu only, with no pill on the desk (Noah).
   { id: "lock-draft", label: "Lock this Draft…", icon: Lock, menu: { name: "File", group: "drafts" }, run: (host) => host.lockDraft() },
   { id: "draft-tree", label: "Draft Tree…", icon: ListTree, menu: { name: "File", group: "drafts" }, run: (host) => host.draftTree() },
-  { id: "to-projects", label: "Open Project", icon: FolderOpen, menu: { name: "File", group: "project" }, run: (host) => host.toProjects() },
-  { id: "edit-project-details", label: "Edit Project Details…", icon: Pencil, menu: { name: "File", group: "project" }, run: (host) => host.editProjectDetails() },
+  { ...fromFileRow("to-projects"), run: (host) => host.toProjects() },
+  { ...fromFileRow("edit-project-details"), run: (host) => host.editProjectDetails() },
   // No key, by Noah's choice: Home's [s] and this item open it. (Ctrl+, is the
   // usual one, and here it is Previous Scene's.)
-  { id: "settings", label: "Settings…", icon: Settings, keyless: true, menu: { name: "File", group: "settings" }, run: (host) => host.openSettings() },
+  { ...fromFileRow("settings"), keyless: true, run: (host) => host.openSettings() },
   // Escape is the shell's: it answers it on every screen (`LEAVE`).
-  { id: "to-home", label: "Home", icon: House, chord: { key: "Escape" }, keys: "elsewhere", menu: { name: "File", group: "leave" }, run: (host) => host.toHome() },
+  { ...fromFileRow("to-home"), keys: "elsewhere", run: (host) => host.toHome() },
 
   // Edit. Undo and Redo are the application's global keys (`GLOBAL_KEYS`, the
   // toolbox survey, 1e): one key each, the writer's to rebind once, for every
@@ -425,6 +425,12 @@ const ownCommands = (surface: HostedSurface): readonly Command[] => [
   },
 
 ];
+
+/** One of the application's File rows, as a row of this table: its id, name, icon, key and group in File. */
+function fromFileRow(id: FileRow["id"]): Pick<Command, "id" | "label" | "icon" | "chord" | "menu"> {
+  const row = fileRow(id);
+  return { id: row.id, label: row.label, icon: row.icon, ...(row.chord === undefined ? {} : { chord: row.chord }), menu: { name: "File", group: row.group } };
+}
 
 /** One of the application's global keys, as a row of this table: its own key, and the writer's read from the registry. */
 function globalKey(id: string): Pick<Command, "chord" | "declaredKeys"> {

@@ -19,6 +19,7 @@
 export {
   TOOLBOX_VERSION,
   type DetailsRequest,
+  type FileMenuSpec,
   type GoalPill,
   type JumpRange,
   type MountedWorkspace,
@@ -83,6 +84,13 @@ export { isApplicationKey, SAVE_KEY, workspaceRows, type HotkeyRow } from "../sh
  * them from its own history, asking `undoOrRedo`; the hints are `GLOBAL_KEYS.hint`.
  */
 export { GLOBAL_KEYS, undoOrRedo } from "../shell/hotkeys.ts";
+/**
+ * The application's File rows (the toolbox survey, 1g): Save Project, Open
+ * Project, Edit Project Details…, Settings… and Home. Most workspaces are
+ * handed a File menu of them (`toolbox.menus.fileMenu`); the Editor writes
+ * them as rows of its own table.
+ */
+export { FILE_ROWS, fileRow, type FileRow } from "../menus/file-rows.ts";
 export { NEXT_WORKSPACE, PREVIOUS_WORKSPACE } from "../shell/workspace-keys.ts";
 /** A list with no scrollbar, its chevrons saying there is more above or below, as Open Project's and the Scenes panel's. */
 export { scrollWindow } from "../screens/scroll-window.ts";
