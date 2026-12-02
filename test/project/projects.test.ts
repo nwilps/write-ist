@@ -135,6 +135,26 @@ describe("listing the default location", () => {
     expect((await listed()).map((project) => project.marker.name)).toEqual(["Alpha", "Bravo", "Charlie"]);
   });
 
+  it("counts writing in Notes or Plan as an edit, and nothing else beside them (2026-12-02)", async () => {
+    const at = (path: string, file: string, when: string): void => utimesSync(join(path, file), new Date(when), new Date(when));
+    // Alpha's manuscript is old, but a note was written today; Bravo's plan was written yesterday;
+    // Charlie's manuscript is newer than Alpha's and Bravo's, and older than their notes and plan.
+    const alpha = folder("Alpha", { [MARKER_FILE]: markerFor("Alpha", "id-1"), [MANUSCRIPT_FILE]: "A room.\n" });
+    mkdirSync(join(alpha, "notes"));
+    writeFileSync(join(alpha, "notes", "Ideas.md"), "A ferry, at night.\n");
+    at(alpha, MANUSCRIPT_FILE, "2026-03-01T10:00:00Z");
+    at(alpha, "notes/Ideas.md", "2026-12-02T09:00:00Z");
+    const bravo = folder("Bravo", { [MARKER_FILE]: markerFor("Bravo", "id-2"), [MANUSCRIPT_FILE]: "A room.\n", "plan.md": "# Plan\n" });
+    at(bravo, MANUSCRIPT_FILE, "2026-03-02T10:00:00Z");
+    at(bravo, "plan.md", "2026-12-01T09:00:00Z");
+    const charlie = folder("Charlie", { [MARKER_FILE]: markerFor("Charlie", "id-3"), [MANUSCRIPT_FILE]: "A room.\n", "goals.md": "x\n" });
+    at(charlie, MANUSCRIPT_FILE, "2026-11-30T10:00:00Z");
+    // A file that is not the writing — the goals — is not an edit.
+    at(charlie, "goals.md", "2026-12-02T10:00:00Z");
+
+    expect((await listed()).map((project) => project.marker.name)).toEqual(["Alpha", "Bravo", "Charlie"]);
+  });
+
   it("orders projects edited at the same moment by name without case", async () => {
     const when = new Date("2026-11-01T12:00:00Z");
     for (const [name, id] of [["charlie", "id-3"], ["Alpha", "id-1"], ["bravo", "id-2"]] as const) {
