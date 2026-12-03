@@ -54,6 +54,8 @@ import { PenLine } from "lucide";
 import { Selection, TextSelection } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { KeyRepeatPacer } from "../../../../src/editing/key-repeat.ts";
+import { drawAttributesInPlace } from "../../../../src/editing/document-attributes.ts";
+import { keyLogCost, keyLogDropped, keyLogEdit, keyLogOn } from "../../../../src/editing/key-timing.ts";
 import { exportScript } from "../../../../src/project/export-formats.ts";
 import { GOALS_FILE, MANUSCRIPT_FILE } from "../../../../src/project/bundle.ts";
 import { chosenPlaceDisk } from "../../../../src/project/workspace-files.ts";
@@ -229,43 +231,84 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
   };
   /**
    * **A held key** (pre-MVP trust fixes, 2026-12-02): whether one is held now,
-   * the repeats it is behind on dropped (`KeyRepeatPacer`), and the paper laid
-   * out and the caret kept on screen once a frame while it is.
+   * the repeats it is behind on dropped (`KeyRepeatPacer`), and, while it is,
+   * the caret kept on screen once a frame and the rest — the paper laid out,
+   * the panels and the comment cards drawn — caught up a few times a second
+   * rather than at every keystroke. Let go, everything catches up at once.
    */
   const keys = (() => {
     const pacer = new KeyRepeatPacer();
     let frameAsked = false;
     let caretAsked: EditorView | undefined;
+    /** The panels and cards have not been drawn for the latest state. */
+    let owed = false;
+    let catchUpTimer: ReturnType<typeof setTimeout> | undefined;
+    let caughtUpAt = Number.NEGATIVE_INFINITY;
     const askFrame = (): void => {
       if (frameAsked) return;
       frameAsked = true;
       nextFrame(() => {
         frameAsked = false;
-        pacer.frame();
+        pacer.frame(performance.now());
       });
     };
+    /** Everything a held key put off, now: the paper laid out, and the panels and cards drawn. */
+    const catchUp = (writing: ManuscriptSession): void => {
+      clearTimeout(catchUpTimer);
+      catchUpTimer = undefined;
+      caughtUpAt = performance.now();
+      const from = keyLogOn() ? caughtUpAt : 0;
+      if (writing.settle()) redrawPaper(writing);
+      else if (owed && session === writing) shown(writing);
+      owed = false;
+      if (from !== 0) keyLogCost("settle", performance.now() - from);
+    };
     const held = {
-      repeating: false,
+      holding: (): boolean => pacer.holding,
       down: (event: KeyboardEvent): boolean => {
-        held.repeating = event.repeat;
         if (pacer.drop(event, performance.now())) {
+          keyLogDropped(event);
           event.preventDefault();
           return true;
         }
-        if (event.repeat) askFrame();
+        if (pacer.holding) askFrame();
         return false;
       },
-      up: (writing: ManuscriptSession): boolean => {
-        held.repeating = false;
-        if (writing.settle()) redrawPaper(writing);
+      /** The webview's own typing of a press that was dropped is dropped with it. */
+      input: (event: InputEvent): boolean => {
+        if (!pacer.input(event, performance.now())) return false;
+        keyLogDropped(event);
+        event.preventDefault();
+        return true;
+      },
+      up: (event: KeyboardEvent, writing: ManuscriptSession): boolean => {
+        pacer.release(event.code);
+        if (!pacer.holding) catchUp(writing);
         return false;
+      },
+      away: (writing: ManuscriptSession): boolean => {
+        pacer.reset();
+        catchUp(writing);
+        return false;
+      },
+      /** An edit while a key is held: the panels and cards wait for the catch-up. */
+      owe: (): void => {
+        owed = true;
+      },
+      /** Catch up soon: no sooner than `HELD_CATCH_UP_MS` after the last, and in a frame. */
+      later: (writing: ManuscriptSession): void => {
+        if (catchUpTimer !== undefined) return;
+        const wait = Math.max(0, caughtUpAt + HELD_CATCH_UP_MS - performance.now());
+        catchUpTimer = setTimeout(() => nextFrame(() => session === writing && catchUpTimer !== undefined && catchUp(writing)), wait);
       },
       caretSoon: (editor: EditorView): boolean => {
         if (caretAsked === undefined) {
           nextFrame(() => {
             const asked = caretAsked;
             caretAsked = undefined;
+            const from = keyLogOn() ? performance.now() : 0;
             if (asked !== undefined && asked === view) scrollCaretIntoView(asked);
+            if (from !== 0) keyLogCost("caret", performance.now() - from);
           });
         }
         caretAsked = editor;
@@ -775,14 +818,11 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
         formatting,
         readOnly: locked,
         namesFile,
-        // While a key is held the paper is laid out once a frame, not once a
-        // press (`keys`, 2026-12-02); then drawn again.
+        // While a key is held the paper is laid out a few times a second, not
+        // once a press (`keys`, 2026-12-02); then drawn again.
         settleLater: {
-          now: () => keys.repeating,
-          soon: (settle) =>
-            nextFrame(() => {
-              if (settle() && session === writing) redrawPaper(writing);
-            }),
+          now: () => keys.holding(),
+          soon: () => keys.later(writing),
         },
         reloaded: (spellingWasOn) => {
           view?.updateState(writing.state);
@@ -826,13 +866,20 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
         // A held key: a repeat the paper is behind on is dropped, never a
         // press (`src/editing/key-repeat.ts`); let go, the paper is laid out.
         keydown: (_editor, event) => keys.down(event),
-        keyup: () => keys.up(writing),
-        blur: () => keys.up(writing),
+        keyup: (_editor, event) => keys.up(event, writing),
+        blur: () => keys.away(writing),
+        ...(locked ? {} : { beforeinput: (_editor: EditorView, event: Event) => event instanceof InputEvent && keys.input(event) }),
       },
       dispatchTransaction: (transaction) => {
+        const from = keyLogOn() ? performance.now() : 0;
         writing.apply(transaction);
         view?.updateState(writing.state);
-        shown(writing);
+        // While a key is held the panels and cards are drawn a few times a second (`keys`).
+        if (keys.holding() && transaction.docChanged) {
+          keys.owe();
+          keys.later(writing);
+        } else shown(writing);
+        if (from !== 0) keyLogEdit(performance.now() - from);
         if (transaction.docChanged || transaction.selectionSet) restPlace();
       },
       // The explicit save ADR-0028 pairs with autosave, and the other keys
@@ -859,7 +906,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
       },
       decorations: () => writing.seams,
       // While a key is held, once a frame: each measure of the caret is a layout of the paper.
-      handleScrollToSelection: (editor) => (keys.repeating ? keys.caretSoon(editor) : scrollCaretIntoView(editor)),
+      handleScrollToSelection: (editor) => (keys.holding() ? keys.caretSoon(editor) : scrollCaretIntoView(editor)),
       // The title page is in the document and not on the paper. A forced
       // page break's `===` is, faintly, and the seam to a new sheet after it.
       nodeViews: surface.paper.nodeViews,
@@ -875,6 +922,8 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
         ...formattingAttributes(formatting, surface),
       },
     });
+    // Moving a comment's ends draws only what moved, not the whole paper again (`document-attributes.ts`).
+    drawAttributesInPlace(view);
     // Typing and the arrows keep the caret clear of the fades (`caret-margin.ts`).
     const editing = view;
     // Measured again when the zoom is redrawn, which a resize does too.
@@ -1061,6 +1110,13 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     },
   };
 }
+
+/**
+ * While a key is held, how often the paper is laid out and the panels and
+ * cards drawn: a few times a second, so that the keys are not queued behind
+ * them (`keys`). Let go, at once.
+ */
+const HELD_CATCH_UP_MS = 150;
 
 /** Run `act` before the next frame is drawn; soon, in a window that draws none (a test's). */
 function nextFrame(act: () => void): void {

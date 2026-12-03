@@ -5,18 +5,30 @@
  * The defect, on Omarchy with a very fast repeat rate: hold a key, let go,
  * and the typing or deleting runs on, sometimes for seconds. Each repeat cost
  * the editor more than the system took to send the next, the repeats queued,
- * and the queue played out after the release, which waits behind them.
+ * and the queue played out after the release, which waits behind them. The
+ * first answer trusted each repeat to say it was one and when it was sent;
+ * measured in the real application in WebKitGTK, that held on X11, and Noah's
+ * Wayland ran on as before. So each system is played here as it may behave:
+ * repeats that say so and carry their time, repeats that say neither, and
+ * input with no key press before it at all.
  *
  * Two halves are checked here with no window. The pacer, on a simulated queue:
  * the system sends repeats at its rate whatever the editor does, the editor
- * takes them one at a time, and the release is the last thing in the queue.
- * And the session, on a large invented script: while a key is held, a
- * keystroke does not lay the paper out, and the layout it catches up to is
- * the one a full layout gives.
+ * takes them one at a time, a frame is drawn between them whenever one is due
+ * (as a browser does, after each slow keystroke), and the release is the last
+ * thing in the queue. And the session, on a large invented script: while a
+ * key is held, a keystroke does not lay the paper out, and the layout it
+ * catches up to is the one a full layout gives.
  */
 import { TextSelection } from "prosemirror-state";
 import { describe, expect, it } from "vitest";
-import { KeyRepeatPacer, STALE_REPEAT_MS, type KeyPressTimed } from "../../src/editing/key-repeat.ts";
+import {
+  HELD_WITHIN_MS,
+  KeyRepeatPacer,
+  REPEATS_PER_FRAME,
+  STALE_REPEAT_MS,
+  type KeyPressTimed,
+} from "../../src/editing/key-repeat.ts";
 import type { Filesystem } from "../../src/project/filesystem.ts";
 import { manuscriptSession } from "../../src/project/manuscript-session.ts";
 import { FORMAT_VERSION } from "../../src/project/marker.ts";
@@ -40,6 +52,8 @@ interface Held {
   readonly dropMs?: number;
   /** Whether the system dates each repeat when it sends it, or stamps them all with the first press's time. */
   readonly dated?: boolean;
+  /** Whether each repeat says it is one (`repeat`), or says nothing (GTK's own repeats on Wayland may not). */
+  readonly flagged?: boolean;
   /** How long the system waits before the first repeat. */
   readonly delayMs?: number;
 }
@@ -49,11 +63,13 @@ interface Played {
   readonly runOnMs: number;
   /** Keystrokes taken, the first press included. */
   readonly taken: number;
-  /** Presses that were not repeats and were dropped: must be none. */
+  /** The first press, dropped: must never be. */
   readonly pressesDropped: number;
   /** The most keystrokes ever waiting at once. */
   readonly longestQueue: number;
 }
+
+const SYSTEM_CLOCK = 1000;
 
 /**
  * One key held and let go: the system sends a press at 0, repeats from
@@ -63,9 +79,11 @@ interface Played {
  */
 function hold(held: Held, pacer?: KeyRepeatPacer): Played {
   const delay = held.delayMs ?? 300;
-  const sent: { at: number; press: KeyPressTimed | "release" }[] = [{ at: 0, press: { key: "a", repeat: false, timeStamp: 0 } }];
+  // The system's clock is not the page's: it stands a second ahead here.
+  const stamp = (at: number): number => SYSTEM_CLOCK + (held.dated === false ? 0 : at);
+  const sent: { at: number; press: KeyPressTimed | "release" }[] = [{ at: 0, press: { key: "a", code: "KeyA", repeat: false, timeStamp: stamp(0) } }];
   for (let at = delay; at < held.holdMs; at += 1000 / held.rate) {
-    sent.push({ at, press: { key: "a", repeat: true, timeStamp: held.dated === false ? 0 : at } });
+    sent.push({ at, press: { key: "a", code: "KeyA", repeat: held.flagged !== false, timeStamp: stamp(at) } });
   }
   sent.push({ at: held.holdMs, press: "release" });
 
@@ -79,12 +97,15 @@ function hold(held: Held, pacer?: KeyRepeatPacer): Played {
     now = Math.max(now, at);
     longestQueue = Math.max(longestQueue, sent.slice(index).filter((each) => each.at <= now).length);
     while (nextFrame <= now) {
-      pacer?.frame();
+      pacer?.frame(nextFrame);
       nextFrame += 1000 / 60;
     }
-    if (press === "release") break;
+    if (press === "release") {
+      pacer?.release("KeyA");
+      break;
+    }
     const dropped = pacer?.drop(press, now) ?? false;
-    if (dropped && !press.repeat) pressesDropped += 1;
+    if (dropped && index === 0) pressesDropped += 1;
     if (dropped) {
       now += held.dropMs ?? 0.2;
       continue;
@@ -132,18 +153,123 @@ describe("a held key, on a system that dates its repeats", () => {
   });
 });
 
-describe("a held key, on a system that stamps every repeat with the first press's time", () => {
-  it("takes at most three repeats between frames, and drops none it keeps up with", () => {
-    const keepingUp = hold({ rate: 100, holdMs: 2000, costMs: 4, dated: false }, new KeyRepeatPacer());
-    expect(keepingUp.taken).toBe(1 + Math.ceil((2000 - 300) / 10));
+describe("a held key, on a system whose repeats say nothing of themselves", () => {
+  // GTK's own repeats on Wayland: whether each says it is a repeat, and
+  // whether it carries its own time, is not to be relied on. Noah's ran on.
+  const systems = [
+    { name: "repeats not marked as repeats", flagged: false, dated: true },
+    { name: "repeats stamped with the first press's time", flagged: true, dated: false },
+    { name: "neither marked nor dated", flagged: false, dated: false },
+  ];
+  for (const system of systems) {
+    for (const rate of [40, 100]) {
+      for (const costMs of [25, 60]) {
+        it(`${system.name}: stops on release at ${rate} a second, ${costMs} ms a keystroke`, () => {
+          const played = hold({ rate, holdMs: 2000, costMs, ...system }, new KeyRepeatPacer());
+          // At worst the keystroke being typed when the key was let go, and the drain behind it.
+          expect(played.runOnMs).toBeLessThanOrEqual(costMs + STALE_REPEAT_MS);
+          expect(played.pressesDropped).toBe(0);
+          // It still repeats, as fast as the editor can.
+          expect(played.taken).toBeGreaterThan((1700 / (costMs * 2 + 1000 / rate)) * 0.5);
+        });
+      }
+    }
+    it(`${system.name}: ran on for seconds without the pacer — the defect as Noah had it`, () => {
+      expect(hold({ rate: 40, holdMs: 2000, costMs: 60, ...system }).runOnMs).toBeGreaterThan(1500);
+    });
+  }
 
+  it("drops none, but the one that learns the system's pace, from a system it keeps up with", () => {
     const pacer = new KeyRepeatPacer();
-    pacer.drop({ key: "a", repeat: false, timeStamp: 0 }, 0);
-    pacer.frame();
-    const taken = Array.from({ length: 6 }, () => !pacer.drop({ key: "a", repeat: true, timeStamp: 0 }, 400)).filter(Boolean);
-    expect(taken).toHaveLength(3);
-    pacer.frame();
-    expect(pacer.drop({ key: "a", repeat: true, timeStamp: 0 }, 420)).toBe(false);
+    const sent = 1 + Math.ceil((2000 - 300) / 25);
+    const first = hold({ rate: 40, holdMs: 2000, costMs: 4, flagged: false, dated: false }, pacer);
+    expect(first.taken).toBeGreaterThanOrEqual(sent - 1);
+    // Learnt once, kept: the next hold loses nothing.
+    expect(hold({ rate: 40, holdMs: 2000, costMs: 4, flagged: false, dated: false }, pacer).taken).toBe(sent);
+  });
+
+  it(`takes at most ${REPEATS_PER_FRAME} repeats between two frames`, () => {
+    const pacer = new KeyRepeatPacer();
+    pacer.drop({ key: "a", code: "KeyA", repeat: false, timeStamp: 0 }, 0);
+    pacer.frame(10);
+    const taken = Array.from({ length: 6 }, (_, i) => !pacer.drop({ key: "a", code: "KeyA", repeat: true, timeStamp: 0 }, 300 + i * 10)).filter(Boolean);
+    expect(taken.length).toBeLessThanOrEqual(REPEATS_PER_FRAME);
+  });
+});
+
+describe("what is never dropped", () => {
+  const press = (code: string, at: number, repeat = false): KeyPressTimed => ({ key: code.slice(-1).toLowerCase(), code, repeat, timeStamp: at });
+
+  it("a key pressed twice quickly — a doubled letter — even with a held key's repeats around it", () => {
+    const pacer = new KeyRepeatPacer();
+    // Backspace held and repeating, the editor far behind.
+    pacer.drop(press("Backspace", 0), 0);
+    for (let at = 300; at < 400; at += 10) pacer.drop(press("Backspace", at, true), at + 500);
+    pacer.release("Backspace");
+    // "ll", 30 ms apart, in the same frame as all of that.
+    expect(pacer.drop(press("KeyL", 410), 910)).toBe(false);
+    pacer.release("KeyL");
+    expect(pacer.drop(press("KeyL", 440), 911)).toBe(false);
+  });
+
+  it("a roll from one key to the next, the next down before the last is up", () => {
+    const pacer = new KeyRepeatPacer();
+    const word = ["KeyT", "KeyH", "KeyE", "Space", "KeyE", "KeyN", "KeyD"];
+    word.forEach((code, i) => {
+      expect(pacer.drop(press(code, i * 6), i * 6 + 1)).toBe(false);
+      if (i > 0) pacer.release(word[i - 1]);
+    });
+  });
+
+  it("a press of a key whose release was never heard, once it is not plausibly held", () => {
+    const pacer = new KeyRepeatPacer();
+    pacer.drop(press("KeyS", 0), 0);
+    // No release: macOS sends none for a key pressed with Command.
+    pacer.frame(1);
+    expect(pacer.drop(press("KeyS", HELD_WITHIN_MS + 1), HELD_WITHIN_MS + 1)).toBe(false);
+  });
+
+  it("a press an input method has, or one inside a composition, held or not", () => {
+    const pacer = new KeyRepeatPacer();
+    for (let at = 0; at < 40; at++) {
+      expect(pacer.drop({ key: "Process", code: "KeyA", repeat: at > 0, timeStamp: 0 }, at * 3 + 900)).toBe(false);
+      expect(pacer.drop({ key: "a", code: "KeyA", repeat: true, timeStamp: 0, isComposing: true }, at * 3 + 901)).toBe(false);
+    }
+    expect(pacer.input({ inputType: "insertCompositionText", isComposing: true }, 1000)).toBe(false);
+    expect(pacer.input({ inputType: "insertText", isComposing: true }, 1000)).toBe(false);
+  });
+});
+
+describe("what is dropped besides", () => {
+  it("a repeat still waiting when the key's release was heard", () => {
+    const pacer = new KeyRepeatPacer();
+    pacer.drop({ key: "a", code: "KeyA", repeat: false, timeStamp: 0 }, 0);
+    pacer.release("KeyA");
+    expect(pacer.drop({ key: "a", code: "KeyA", repeat: true, timeStamp: 300 }, 301)).toBe(true);
+    expect(pacer.holding).toBe(false);
+    // And then a fresh press of it is typed.
+    expect(pacer.drop({ key: "a", code: "KeyA", repeat: false, timeStamp: 500 }, 501)).toBe(false);
+  });
+
+  it("the webview's typing of a press that was dropped, should it come anyway", () => {
+    const pacer = new KeyRepeatPacer();
+    pacer.drop({ key: "a", code: "KeyA", repeat: false, timeStamp: 0 }, 0);
+    expect(pacer.input({ inputType: "insertText" }, 1)).toBe(false);
+    pacer.release("KeyA");
+    expect(pacer.drop({ key: "a", code: "KeyA", repeat: true, timeStamp: 300 }, 301)).toBe(true);
+    expect(pacer.input({ inputType: "insertText" }, 302)).toBe(true);
+    // Only that one: a paste after it is the writer's.
+    expect(pacer.input({ inputType: "insertFromPaste" }, 303)).toBe(false);
+  });
+
+  it(`input with no key press before it, past ${REPEATS_PER_FRAME} a frame, and never a paste or a composition`, () => {
+    const pacer = new KeyRepeatPacer();
+    const typed = Array.from({ length: 8 }, (_, i) => !pacer.input({ inputType: "deleteContentBackward" }, 100 + i));
+    expect(typed.filter(Boolean)).toHaveLength(REPEATS_PER_FRAME);
+    expect(pacer.input({ inputType: "insertFromPaste" }, 110)).toBe(false);
+    expect(pacer.input({ inputType: "insertText", isComposing: true }, 110)).toBe(false);
+    pacer.frame(117);
+    expect(pacer.input({ inputType: "deleteContentBackward" }, 118)).toBe(false);
   });
 });
 

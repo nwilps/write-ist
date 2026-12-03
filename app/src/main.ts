@@ -70,6 +70,7 @@ import { FIRST_SURFACE, surfaceFor } from "./surfaces/index.ts";
 import { answerKey, isCapturedKey, type Gesture, type KeyPress } from "./screens/shortcuts.ts";
 import { message } from "./screens/trouble.ts";
 import { mountShell, type MountedShell } from "./shell/shell.ts";
+import { startKeyLog } from "./key-log.ts";
 import { WORKSPACES } from "./workspaces/registry.ts";
 import type { Project } from "../../src/project/bundle.ts";
 import { openLedger } from "../../src/project/ledger.ts";
@@ -115,6 +116,9 @@ let importing = false;
 /** A project on its way closed: its last save is still running. */
 let closing = false;
 let trouble: string | undefined;
+
+// A diagnostic, off unless `WRITE_IST_KEY_LOG` asked for it (`key-log.ts`).
+void startKeyLog();
 
 /** The writer's days (ADR-0017). Created once; opened at launch, closed on quit. */
 let ledger: ReturnType<typeof openLedger> | undefined;
