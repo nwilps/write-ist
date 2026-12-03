@@ -195,6 +195,19 @@ export interface KeyGlance {
   readonly rows: number;
 }
 
+/**
+ * The draft pill: which draft is on the paper (pre-MVP polish, 2026-12-03).
+ * A locked one is drawn with a lock; an open one with a question mark, as the
+ * name its next lock will take is not yet a draft's.
+ */
+export interface DraftPill {
+  /** What it says: `Draft 1.1`. */
+  readonly text: string;
+  readonly locked: boolean;
+  /** What a screen reader hears: `Locked draft: Draft 1.1`. */
+  readonly label: string;
+}
+
 /** A goal for the Goal pill: what it says, and the hooks the stylesheet colours it by. */
 export interface GoalPill {
   readonly text: string;
@@ -320,6 +333,14 @@ export interface Toolbox {
     readonly setGoal: (pill: GoalPill | undefined) => void;
     /** The writer pressed the counts pill or the Goal pill. Answers how to stop listening. */
     readonly whenGoalsAsked: (act: () => void) => () => void;
+    /**
+     * The draft pill, bottom left between the project's name and the Goal
+     * pill, or hide it with `undefined`: which draft is on the paper. Added
+     * 2026-12-03; an addition, so `TOOLBOX_VERSION` stays 3.
+     */
+    readonly setDraft: (pill: DraftPill | undefined) => void;
+    /** The writer pressed the draft pill. Answers how to stop listening. Added 2026-12-03. */
+    readonly whenDraftAsked: (act: () => void) => () => void;
     /** The save pill. A workspace that opens its files through `files` need not call this. */
     readonly setSaved: (state: SaveState) => void;
     /** The spellcheck pill: shown while this workspace's spellcheck is on. */

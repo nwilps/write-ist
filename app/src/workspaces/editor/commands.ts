@@ -323,7 +323,7 @@ const ownCommands = (surface: HostedSurface): readonly Command[] => [
   // every workspace's File menu; here they are rows of the Editor's own, between its own.
   { ...fromFileRow("save"), run: (host) => host.save() },
   { id: "export-as", label: "Export As…", icon: FileOutput, menu: { name: "File", group: "save" }, run: (host) => host.exportAs() },
-  // Drafts (ADR-0002): from the File menu only, with no pill on the desk (Noah).
+  // Drafts (ADR-0002): from the File menu; the draft pill at the foot says which is on the paper (2026-12-03).
   { id: "lock-draft", label: "Lock this Draft…", icon: Lock, menu: { name: "File", group: "drafts" }, run: (host) => host.lockDraft() },
   { id: "draft-tree", label: "Draft Tree…", icon: ListTree, menu: { name: "File", group: "drafts" }, run: (host) => host.draftTree() },
   { ...fromFileRow("to-projects"), run: (host) => host.toProjects() },

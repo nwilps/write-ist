@@ -309,3 +309,23 @@ same scroll.
 - **Each draft's place gains its scroll**, at the paper's own size, so it opens on the same lines at
   any zoom. A draft whose caret is no longer where it was opens with the caret's line centred, as
   before.
+
+## Amended 2026-12-03: a draft pill at the foot, on every draft (pre-MVP polish)
+
+Noah's list: *"A way to see which Draft you are in at a glance???"* The 2026-11-29 amendment said
+an open draft has no pill, because it has no name until it is locked. It now has one, at the foot of
+the desk between the project's name and the Goal pill, on every draft:
+
+- **A locked draft**: Lucide's Lock and its name, `Draft 1.1`. The floating pill beside the
+  workspace bar stays as it was: it carries the two ways on (Return to live, Branch from here); the
+  foot's pill only says where the writer is.
+- **An open draft**: Lucide's CircleQuestionMark and **the name its lock will take** if the writer
+  locks it and changes nothing — the revision when Lock this Draft… offers a choice, the one name
+  when it does not. One function says that name (`lockNameByDefault`, `drafts.ts`), and the dialog
+  starts on the choice it names, so the pill and the lock cannot disagree
+  (`test/app/draft-pill.test.ts` checks it through the real dialog, branches, older names and
+  `2aa` included). The question mark says it is not yet a draft's name.
+- **Pressing it opens the Draft Tree**, as pressing the name pill opens Edit Project Details and the
+  Goal pill opens Goals.
+- **It reads `drafts/` and `drafts.md`, and writes nothing.** It is said again when a draft goes on
+  the paper and after a lock.

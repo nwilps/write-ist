@@ -47,6 +47,8 @@ export function testShell(given: TestShell): ShellCalls {
       setStatus: () => {},
       setGoal: () => {},
       whenGoalsAsked: quiet,
+      setDraft: () => {},
+      whenDraftAsked: quiet,
       setSaved: () => {},
       setSpellcheck: () => {},
       setBesideBar: () => {},

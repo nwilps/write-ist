@@ -424,6 +424,21 @@ button.pill:focus-visible {
   }
 }
 
+/*
+ * The draft pill (pre-MVP polish, 2026-12-03): the draft on the paper, an
+ * icon and its name, in the pills' own look and spacing — a lock for a
+ * locked draft, a question mark for an open one.
+ */
+.pill--draft {
+  gap: var(--space-tight);
+}
+
+.pill__draft-icon {
+  flex: none;
+  width: var(--size-icon);
+  height: var(--size-icon);
+}
+
 .pill__icon {
   width: var(--size-icon-large);
   height: var(--size-icon-large);

@@ -23,7 +23,7 @@
  * versioned object it reaches the application through, built here for it and
  * scoped to it, and put away when it comes down.
  */
-import { createElement, Save, SaveCheck, SpellCheck, type IconNode } from "lucide";
+import { CircleQuestionMark, createElement, Lock, Save, SaveCheck, SpellCheck, type IconNode } from "lucide";
 import type { Project } from "../../../src/project/bundle.ts";
 import type { Filesystem } from "../../../src/project/filesystem.ts";
 import type { Ledger } from "../../../src/project/ledger.ts";
@@ -42,6 +42,7 @@ import { buildToolbox, type ProjectShared, type ShellCalls } from "./toolbox.ts"
 import { namePill } from "./name-pill.ts";
 import type {
   DetailsRequest,
+  DraftPill,
   MountedWorkspace,
   SaveState,
   SettingsRequest,
@@ -128,6 +129,7 @@ export interface MountedShell {
 interface Pills {
   status: string;
   goal: { readonly text: string; readonly kind: string; readonly state: string } | undefined;
+  draft: DraftPill | undefined;
   saved: SaveState;
   spellcheck: boolean;
   /** Its pill beside the workspace bar (`pills.setBesideBar`), if it has one. */
@@ -144,6 +146,7 @@ interface Hosted {
   dispose: () => void;
   readonly pills: Pills;
   readonly goalsAsked: Set<() => void>;
+  readonly draftAsked: Set<() => void>;
   readonly detailsAsked: Set<() => void>;
   readonly detailsChanged: Set<(details: ProjectDetails) => void>;
   /** Where the window was scrolled to when it was last left. */
@@ -172,6 +175,10 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
   // Pressing the counts or the Goal pill asks the workspace for its goals.
   const counts = element("button", { className: "pill pill--counts", type: "button", hidden: true });
   const goal = element("button", { className: "pill pill--goal", type: "button", hidden: true });
+  // Which draft is on the paper (pre-MVP polish, 2026-12-03): a lock and its
+  // name for a locked one, a question mark and the name its lock will take
+  // for an open one. A button, as its neighbours are: it opens the Draft Tree.
+  const draft = draftPill();
   const saved = savePill();
   // Spellcheck is off when a project opens, so its pill starts hidden. It says
   // only that the pass is on: a status, like the save pill, not a switch.
@@ -220,6 +227,7 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
       goal.dataset["kind"] = pill.kind;
       goal.dataset["state"] = pill.state;
     }
+    draft.set(record.pills.draft);
     saved.set(record.pills.saved);
     spelling.hidden = !record.pills.spellcheck;
     bar.setBeside(record.pills.beside);
@@ -228,6 +236,7 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
   // A press on a pill is the on-screen workspace's to answer.
   counts.addEventListener("click", () => active?.goalsAsked.forEach((act) => act()));
   goal.addEventListener("click", () => active?.goalsAsked.forEach((act) => act()));
+  draft.pill.addEventListener("click", () => active?.draftAsked.forEach((act) => act()));
   projectName.addEventListener("click", () => active?.detailsAsked.forEach((act) => act()));
 
   /**
@@ -262,6 +271,14 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
       whenGoalsAsked: (act) => {
         record.goalsAsked.add(act);
         return () => void record.goalsAsked.delete(act);
+      },
+      setDraft: (pill) => {
+        record.pills.draft = pill;
+        if (onScreen(record)) draft.set(pill);
+      },
+      whenDraftAsked: (act) => {
+        record.draftAsked.add(act);
+        return () => void record.draftAsked.delete(act);
       },
       setSaved: (state) => {
         record.pills.saved = state;
@@ -334,8 +351,9 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
       host: element("div", { className: "workspace" }),
       mounted: undefined,
       dispose: () => {},
-      pills: { status: "", goal: undefined, saved: "saved", spellcheck: false, beside: undefined },
+      pills: { status: "", goal: undefined, draft: undefined, saved: "saved", spellcheck: false, beside: undefined },
       goalsAsked: new Set(),
+      draftAsked: new Set(),
       detailsAsked: new Set(),
       detailsChanged: new Set(),
       scroll: 0,
@@ -459,6 +477,7 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
       ...fades,
       element("div", { className: "pills pills--left" }, [
         projectName,
+        draft.pill,
         goal,
       ]),
       element("div", { className: "pills pills--right" }, [spelling, counts, saved.pill]),
@@ -559,6 +578,27 @@ function savePill(): { readonly pill: HTMLElement; readonly set: (state: SaveSta
     pill.replaceChildren(icon);
   };
   set("saved");
+  return { pill, set };
+}
+
+/**
+ * The draft pill: one icon and the draft's name, as the workspace says it —
+ * Lucide's Lock for a locked draft, CircleQuestionMark for an open one — and
+ * hidden while the workspace says none. Its words for a screen reader are the
+ * workspace's too.
+ */
+function draftPill(): { readonly pill: HTMLButtonElement; readonly set: (draft: DraftPill | undefined) => void } {
+  const name = element("span", { className: "pill__draft-name" });
+  const pill = element("button", { className: "pill pill--draft", type: "button", hidden: true });
+  const icons = { locked: icon(Lock, "pill__draft-icon"), open: icon(CircleQuestionMark, "pill__draft-icon") };
+  const set = (draft: DraftPill | undefined): void => {
+    pill.hidden = draft === undefined;
+    if (draft === undefined) return;
+    pill.dataset["draft"] = draft.locked ? "locked" : "open";
+    pill.setAttribute("aria-label", draft.label);
+    name.textContent = draft.text;
+    pill.replaceChildren(draft.locked ? icons.locked : icons.open, name);
+  };
   return { pill, set };
 }
 

@@ -34,7 +34,10 @@ _Avoid_: snapshot, version, pass, copy, Draft as the name of a workspace (that i
 A draft that is written in and has not been locked: the trunk's (`manuscript.fountain`) or a
 branch's (`manuscript 2a.fountain`). It stays open until the writer locks it, and locking does
 not close it — the locked copy is taken aside and the writer goes on in the same open draft.
-Before its first lock it is called by the name that lock will give it (Draft 1, Draft 2b).
+Before its first lock it is called by the name that lock will give it (Draft 1, Draft 2b). The
+**draft pill** at the foot of the desk names the draft on the paper: a locked one with a lock, an
+open one with a question mark and the name its next lock takes by default (ADR-0002, amended
+2026-12-03).
 _Avoid_: in-progress draft (one of several now), working copy, current draft
 
 **Trunk**:

@@ -64,6 +64,7 @@ import { draftDesk, fileOnPaper, type OnPaper } from "../../../../src/project/dr
 import { openLockDialog } from "./lock-dialog.ts";
 import { openDraftTree } from "./draft-tree-dialog.ts";
 import { lockedDraftPill } from "./locked-pill.ts";
+import { draftPillFor } from "./draft-pill.ts";
 import type { CourierPrimeFaces } from "../../../../src/pdf/render.ts";
 import {
   manuscriptSession,
@@ -754,6 +755,36 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
   };
 
   /**
+   * The draft pill at the foot (`draft-pill.ts`): the draft on the paper, and
+   * for an open one the name its lock will take, read from the drafts on
+   * disk — only read, never written — whenever a draft goes on the paper or
+   * one is locked. Until that read lands the pill keeps what it said; a read
+   * that fails hides it rather than guess.
+   */
+  const drawDraftPill = (): void => {
+    const showing = desk.showing();
+    if (showing === undefined) {
+      toolbox.pills.setDraft(undefined);
+      return;
+    }
+    void readDrafts(disk, toolbox.project).then(
+      (drafts) => {
+        if (!gone && desk.showing() === showing) toolbox.pills.setDraft(draftPillFor(showing, drafts));
+      },
+      () => {
+        if (!gone && desk.showing() === showing) toolbox.pills.setDraft(undefined);
+      },
+    );
+  };
+  const stopListeningForDraft = toolbox.pills.whenDraftAsked(() => openTree());
+  /** Lock, and the pill then says the name the next lock will take. */
+  const lockAndSay: typeof desk.lock = async (choice) => {
+    const wrong = await desk.lock(choice);
+    if (wrong === undefined) drawDraftPill();
+    return wrong;
+  };
+
+  /**
    * Read a draft for the paper: an open one to write in, or a locked one to
    * read. Answers how to put it there, which the desk does at once; or
    * `undefined` when it would not read — the writer has been told, and nothing
@@ -958,6 +989,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     panels.attach(view);
     commentLayer.attach(view, locked);
     drawLockedPill();
+    drawDraftPill();
     shown(writing);
     writing.showCounts();
     writing.showGoal();
@@ -994,7 +1026,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
       (drafts) => {
         const now = desk.showing();
         if (gone || now?.kind !== "open" || now.open !== open || into.querySelector("dialog[open]") !== null) return;
-        openLockDialog(into, { names: lockNames(drafts, open), lock: desk.lock, closed: () => view?.focus() });
+        openLockDialog(into, { names: lockNames(drafts, open), lock: lockAndSay, closed: () => view?.focus() });
       },
       (error: unknown) => toolbox.report(`Write-ist could not read this project's drafts. ${message(error)}`),
     );
@@ -1070,6 +1102,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
         toolbox.memory.stop();
         clearInterval(goalClock);
         stopListeningForGoals();
+        stopListeningForDraft();
         stopListeningForDetails();
         stopSharingNames();
         stopFillingJumpTo();
@@ -1098,6 +1131,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
       document.removeEventListener("scroll", holdCentred, true);
       clearInterval(goalClock);
       stopListeningForGoals();
+      stopListeningForDraft();
       stopListeningForDetails();
       stopSharingNames();
       stopFillingJumpTo();

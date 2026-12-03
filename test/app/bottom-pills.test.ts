@@ -148,6 +148,29 @@ describe("the bottom pills", () => {
     });
   });
 
+  it("show the workspace's draft pill between the name and the Goal pill, hidden until it says one, and tell it when pressed", () => {
+    const { into, context } = shell();
+    const pill = into.querySelector<HTMLButtonElement>(".pills--left .pill--draft")!;
+    expect(pill.hidden).toBe(true);
+    expect(pill.previousElementSibling?.classList.contains("pill--project")).toBe(true);
+    expect(pill.nextElementSibling?.classList.contains("pill--goal")).toBe(true);
+    context().pills.setDraft({ text: "Draft 1.1", locked: false, label: "Open draft, to be locked as Draft 1.1" });
+    expect(pill.hidden).toBe(false);
+    expect(pill.textContent).toBe("Draft 1.1");
+    expect(pill.dataset["draft"]).toBe("open");
+    expect(pill.getAttribute("aria-label")).toBe("Open draft, to be locked as Draft 1.1");
+    expect(pill.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+    context().pills.setDraft({ text: "Draft 2", locked: true, label: "Locked draft: Draft 2" });
+    expect(pill.dataset["draft"]).toBe("locked");
+    expect(pill.querySelectorAll("svg")).toHaveLength(1);
+    const pressed = vi.fn();
+    context().pills.whenDraftAsked(pressed);
+    pill.click();
+    expect(pressed).toHaveBeenCalledOnce();
+    context().pills.setDraft(undefined);
+    expect(pill.hidden).toBe(true);
+  });
+
   it("show the workspace's counts at the right, and hide the pill until there are some", () => {
     const { into, context } = shell();
     const counts = into.querySelector<HTMLElement>(".pills--right .pill--counts")!;

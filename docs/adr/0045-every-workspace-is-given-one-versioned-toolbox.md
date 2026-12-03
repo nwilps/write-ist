@@ -492,3 +492,12 @@ every dialog built from the toolbox's pieces has it without asking:
 otherwise be left under a fade. Only the caret moves; the words do not. They are ordinary rows, so
 they are listed in Settings ▸ Hotkeys and View ▸ Hotkeys and can be given other keys.
 Ctrl+Shift+Up and Ctrl+Shift+Down stay the webview's selection keys (`Command.notWithShift`).
+
+## Amended 2026-12-03: the draft pill (pre-MVP polish)
+
+Additions only, so `TOOLBOX_VERSION` stays 3:
+
+- `pills.setDraft(pill | undefined)` and `pills.whenDraftAsked(act)`: the draft pill at the foot,
+  between the project's name and the Goal pill (ADR-0002, amended 2026-12-03). The shell draws it —
+  a lock or a question mark, and the text the workspace gives — and hides it while the workspace
+  says none.
