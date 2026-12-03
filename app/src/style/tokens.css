@@ -282,6 +282,32 @@
   --duration-saving: 3s;
   /** One pulse of the saving icon, bright to dim and back: one a second. */
   --duration-save-pulse: calc(var(--duration-saving) / 3);
+  /**
+   * The project's name pill (`name-pill.ts`, pre-MVP polish, 2026-12-03): **the
+   * one constant for its cap**, in characters of the interface's monospaced
+   * face (Noah's list said 25; 18 keeps it clear of the Goal and draft pills
+   * on a narrow window). A name longer than that fades out over the last
+   * `--size-project-pill-fade` of the pill, and while the pointer or the keys
+   * are on it slides to its end and back once every
+   * `--duration-project-pill-scroll`.
+   */
+  --count-project-pill-chars: 18;
+  /** One character of the interface's face. */
+  --size-character: 1ch;
+  --size-project-pill-fade: 16px;
+  --duration-project-pill-scroll: 9s;
+  --image-project-pill-fade: linear-gradient(
+    to right,
+    black calc(100% - var(--size-project-pill-fade)),
+    transparent
+  );
+  --image-project-pill-fade-both: linear-gradient(
+    to right,
+    transparent,
+    black var(--size-project-pill-fade),
+    black calc(100% - var(--size-project-pill-fade)),
+    transparent
+  );
   --space-tab-gap: 32px;
   /**
    * The paper fading off under the window's top and bottom edges: bands as

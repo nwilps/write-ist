@@ -66,6 +66,88 @@ describe("the bottom pills", () => {
     expect(into.querySelector(".pills--left .pill--project")?.textContent).toBe("Big Fish");
   });
 
+  describe("the name pill, capped (pre-MVP polish, 2026-12-03)", () => {
+    const tokens = readFileSync(join(style, "tokens.css"), "utf8");
+    const pillOf = (into: HTMLElement): HTMLButtonElement => into.querySelector<HTMLButtonElement>(".pill--project")!;
+    /** Make the name wider than its room, as a long name is in the window. */
+    const overflowing = (pill: HTMLElement, by: number): void => {
+      const name = pill.querySelector<HTMLElement>(".pill__name")!;
+      const text = pill.querySelector<HTMLElement>(".pill__name-text")!;
+      Object.defineProperty(name, "clientWidth", { configurable: true, value: 144 });
+      Object.defineProperty(text, "scrollWidth", { configurable: true, value: 144 + by });
+    };
+    afterEach(() => void Reflect.deleteProperty(window, "matchMedia"));
+
+    it("is at most one constant's characters wide, about 18, and never grows past it", () => {
+      expect(/--count-project-pill-chars:\s*(\d+);/.exec(tokens)![1]).toBe("18");
+      const pill = rule(".pill--project");
+      expect(pill).toMatch(/max-width: calc\(var\(--count-project-pill-chars\) \* var\(--size-character\) \+ var\(--space-roomy\) \* 2\)/);
+      expect(tokens).toContain("--size-character: 1ch;");
+      const name = rule(".pill__name");
+      expect(name).toContain("overflow: hidden");
+      expect(name).toContain("min-width: 0");
+      // The name inside never wraps and never pushes: it slides under the fade.
+      expect(rule(".pill__name-text")).toContain("display: inline-block");
+    });
+
+    it("fades the end of a name that does not fit, with tokens", () => {
+      const faded = rule('.pill--project[data-overflowing="true"] .pill__name');
+      expect(faded).toContain("mask-image: var(--image-project-pill-fade)");
+      expect(faded).toContain("-webkit-mask-image: var(--image-project-pill-fade)");
+      expect(tokens).toMatch(/--image-project-pill-fade:\s*linear-gradient\(\s*to right,\s*black calc\(100% - var\(--size-project-pill-fade\)\),\s*transparent\s*\)/);
+    });
+
+    it("keeps the whole name for a screen reader, as its name, with no system tooltip", () => {
+      const { into } = shell();
+      const pill = pillOf(into);
+      expect(pill.textContent).toBe("Big Fish");
+      expect(pill.getAttribute("aria-label")).toBe("Big Fish");
+      expect(pill.hasAttribute("title")).toBe(false);
+    });
+
+    it("slides a long name to its end and back while the pointer or the keys are on it, and only then", () => {
+      const { into } = shell();
+      const pill = pillOf(into);
+      overflowing(pill, 60);
+      window.dispatchEvent(new Event("resize"));
+      expect(pill.dataset["overflowing"]).toBe("true");
+      expect(pill.dataset["scrolling"]).toBeUndefined();
+      pill.dispatchEvent(new MouseEvent("mouseenter"));
+      expect(pill.dataset["scrolling"]).toBe("true");
+      expect(pill.style.getPropertyValue("--project-pill-shift")).toBe("-60px");
+      pill.dispatchEvent(new MouseEvent("mouseleave"));
+      expect(pill.dataset["scrolling"]).toBeUndefined();
+      // Only the measured shift is set from code; the look is the stylesheet's.
+      expect(pill.style.length).toBeLessThanOrEqual(1);
+      pill.dispatchEvent(new FocusEvent("focus"));
+      expect(pill.dataset["scrolling"]).toBe("true");
+      pill.dispatchEvent(new FocusEvent("blur"));
+      expect(pill.dataset["scrolling"]).toBeUndefined();
+      // Over and back, at the start again, and round: slowly, by a token.
+      const scrolling = rule('.pill--project[data-scrolling="true"] .pill__name-text');
+      expect(scrolling).toContain("animation: project-pill-scroll var(--duration-project-pill-scroll) ease-in-out infinite");
+      expect(editor).toMatch(/@keyframes project-pill-scroll \{[\s\S]*translateX\(var\(--project-pill-shift\)\)/);
+    });
+
+    it("leaves a name that fits alone, and does not move at all for a writer who asked for less motion", () => {
+      const { into } = shell();
+      const pill = pillOf(into);
+      pill.dispatchEvent(new MouseEvent("mouseenter"));
+      expect(pill.dataset["overflowing"]).toBeUndefined();
+      expect(pill.dataset["scrolling"]).toBeUndefined();
+      pill.dispatchEvent(new MouseEvent("mouseleave"));
+      Object.defineProperty(window, "matchMedia", {
+        configurable: true,
+        value: (query: string) => ({ matches: query.includes("prefers-reduced-motion"), addEventListener: () => {}, removeEventListener: () => {} }),
+      });
+      overflowing(pill, 60);
+      pill.dispatchEvent(new MouseEvent("mouseenter"));
+      expect(pill.dataset["overflowing"]).toBe("true");
+      expect(pill.dataset["scrolling"]).toBeUndefined();
+      expect(editor).toMatch(/@media \(prefers-reduced-motion: reduce\) \{[^@]*\.pill--project\[data-scrolling="true"\] \.pill__name-text \{\s*animation: none;/);
+    });
+  });
+
   it("show the workspace's counts at the right, and hide the pill until there are some", () => {
     const { into, context } = shell();
     const counts = into.querySelector<HTMLElement>(".pills--right .pill--counts")!;

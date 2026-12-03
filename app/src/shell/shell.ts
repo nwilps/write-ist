@@ -39,6 +39,7 @@ import { icon, tokenMilliseconds } from "../screens/drawn.ts";
 import { answerWindowKey, GLOBAL_KEYS, HOTKEYS_KEY, listenForKeys, offerWorkspaces } from "./hotkeys.ts";
 import { toggleHotkeysDialog } from "../screens/hotkeys-dialog.ts";
 import { buildToolbox, type ProjectShared, type ShellCalls } from "./toolbox.ts";
+import { namePill } from "./name-pill.ts";
 import type {
   DetailsRequest,
   MountedWorkspace,
@@ -184,11 +185,9 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
   // The project's name is which work they are in, and a click on it opens
   // Edit Project Details (Noah): a button, so Enter and Space open it too.
   // Right-click opens nothing; there is only the one thing to do here.
-  const projectName = element("button", {
-    className: "pill pill--project",
-    type: "button",
-    textContent: project.marker.name,
-  });
+  // Capped, a long name fading at the edge (`name-pill.ts`).
+  const namePillDrawn = namePill(project.marker.name);
+  const projectName = namePillDrawn.element;
 
   /**
    * **Every workspace that has been put up, by id.** One is on screen; the
@@ -292,7 +291,7 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
           carryOut: carryOutAround(record, request.carryOut),
           renamed: (now) => {
             project = now;
-            projectName.textContent = now.marker.name;
+            namePillDrawn.rename(now.marker.name);
           },
           detailsChanged: (details) => {
             bar.show(details.workspaces);
@@ -491,6 +490,7 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
     }
     window.removeEventListener("keydown", askedForTab, true);
     bar.dispose();
+    namePillDrawn.dispose();
     return true;
   };
   return { gestures, unmount, report, showWorkspaces: bar.show };
