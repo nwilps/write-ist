@@ -6,7 +6,7 @@ full reference underneath for when you need it.
 
 The rules behind it are [ADR-0045](adr/0045-every-workspace-is-given-one-versioned-toolbox.md)
 (the toolbox, and its amendments: one place store, 2026-11-30; the Editor on the toolbox, and then
-version 2 and one rule for keys, 2026-12-01) and
+version 2 and one rule for keys, 2026-12-01; then version 3, global keys, and its 2026-12-02 additions) and
 [ADR-0005](adr/0005-surfaces-are-engines-formats-are-manifests.md) (surfaces, formats and
 workspaces, and its 2026-12-01 amendment: surfaces built by hand are welcome). Where this guide and the code disagree, the code is right and this guide is a bug.
 
@@ -420,8 +420,13 @@ if (toolbox.spelling.available) {
   const fixes = await toolbox.spelling.suggest("nihgt");
   await toolbox.spelling.addWord("Quimby");                   // true if it was new
   await toolbox.spelling.removeWord("Quimby");                // an undone add: true if it was the writer's
+  const stop = toolbox.spelling.whenChanged((word) => recheck(word)); // added or taken out, anywhere
 }
 ```
+
+**If you keep verdicts, listen** (added 2026-12-02): a word can be added or taken out in Settings ▸
+Dictionary or in another workspace while yours is open, and `whenChanged` says which, so ask about
+it again and redraw. Call what it answers when your workspace comes down.
 
 When `available` is false there is no dictionary, and the other calls answer nothing. Show the
 spellcheck pill while yours is on: `toolbox.pills.setSpellcheck(true)`.
@@ -911,4 +916,4 @@ application. Still to come, each its own decision (ADR-0045, *Not yet*):
   toolbox. Today only a test stops a workspace in this repository importing past it.
 - **Install and signing** — how a writer adds one, knows who made it, and takes it out cleanly.
 
-None of these should change a call. A workspace written against version 2 should run in each.
+None of these should change a call. A workspace written against version 3 should run in each.

@@ -357,6 +357,73 @@ describe("Notes", () => {
     expect(into.querySelector<HTMLElement>(".notes")!.scrollTop).toBe(340);
   });
 
+  /**
+   * WebKit lays nothing out inside a hidden workspace, so a scroll read
+   * there is 0. The shell hid Notes before telling it, Notes read its scroll
+   * then, and kept 0: the caret came back on reopening, the scroll did not
+   * (pre-MVP trust fixes, 2026-12-02).
+   */
+  it("keeps a note's scroll through a switch to the Editor and a close, as WebKit reads a hidden pad", async () => {
+    writeNotes({ Beta: "first line\nsecond line\nthird line" });
+    let into = await openProject();
+    alt("2");
+    await notesView(into);
+    await vi.waitFor(() => expect(frontNote(into)).toBe("Beta"));
+    const asWebKit = (pad: HTMLElement): void => {
+      let held = 0;
+      Object.defineProperty(pad, "scrollTop", {
+        configurable: true,
+        get: () => (pad.closest("[hidden]") === null ? held : 0),
+        set: (top: number) => {
+          if (pad.closest("[hidden]") === null) held = top;
+        },
+      });
+    };
+    asWebKit(into.querySelector<HTMLElement>(".notes")!);
+    const pad = into.querySelector<HTMLElement>(".notes")!;
+    pad.scrollTop = 340;
+    pad.dispatchEvent(new Event("scroll"));
+    // Away to the Editor, back, and away again before closing.
+    alt("1");
+    alt("2");
+    expect(pad.scrollTop).toBe(340);
+    alt("1");
+    await closeProject();
+    const kept = readFileSync(join(temporary.path, "app-data", "workspace-places.txt"), "utf8");
+    expect(kept).toMatch(/id-paper-boats\tnotes\t"Beta"\t.*scroll=340\n/);
+
+    views.all.length = 0;
+    into = await openProject();
+    alt("2");
+    await notesView(into);
+    await vi.waitFor(() => expect(into.querySelector<HTMLElement>(".notes")!.scrollTop).toBe(340));
+  });
+
+  /**
+   * Left in the hidden paper, the window's selection made the browser lay the
+   * whole script out again the moment Notes took focus — switching to Notes,
+   * 95 -> 120 ms at 4x CPU throttle in Chrome on 1,700 invented elements, once
+   * a hidden workspace kept its layout (pre-MVP trust fixes, 2026-12-02).
+   */
+  it("lets go of the window's selection in the Editor on the way to Notes, and the caret is where it was on the way back", async () => {
+    const into = await openProject();
+    const paper = into.querySelector<HTMLElement>(".ProseMirror")!;
+    const editor = (views.all as EditorView[]).find((view) => view.dom === paper)!;
+    await vi.waitFor(() => expect(editor.state.doc.textContent).toContain("Paper Boats"));
+    typeAtEnd(editor, " under the pier");
+    editor.focus();
+    expect(paper.contains(document.getSelection()!.anchorNode)).toBe(true);
+    const caret = editor.state.selection.head;
+
+    alt("2");
+    const anchor = document.getSelection()!.anchorNode;
+    expect(anchor === null || !paper.contains(anchor)).toBe(true);
+
+    alt("1");
+    expect(editor.state.selection.head).toBe(caret);
+    expect(paper.contains(document.getSelection()!.anchorNode)).toBe(true);
+  });
+
   it("closes a tab with ×, saving it and keeping its file; with the last closed, waits quietly", async () => {
     writeNotes({ Ideas: "" });
     const into = await openProject();

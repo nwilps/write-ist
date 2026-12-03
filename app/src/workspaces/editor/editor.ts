@@ -53,6 +53,9 @@
 import { PenLine } from "lucide";
 import { Selection, TextSelection } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
+import { KeyRepeatPacer } from "../../../../src/editing/key-repeat.ts";
+import { drawAttributesInPlace } from "../../../../src/editing/document-attributes.ts";
+import { keyLogCost, keyLogEdit, keyLogNote, keyLogOn } from "../../../../src/editing/key-timing.ts";
 import { exportScript } from "../../../../src/project/export-formats.ts";
 import { GOALS_FILE, MANUSCRIPT_FILE } from "../../../../src/project/bundle.ts";
 import { chosenPlaceDisk } from "../../../../src/project/workspace-files.ts";
@@ -80,7 +83,7 @@ import { formattingAttributes } from "./paper-formatting.ts";
 import { openNameListDialog } from "./name-list-dialog.ts";
 import { drawSheetBreak } from "./sheet-break.ts";
 import { caretFromMargins } from "./margin-click.ts";
-import { caretScrolling, centrePaper, holdCaretWhile, measureCaretRoom, scrollCaretIntoView, scrollerOf } from "./caret-margin.ts";
+import { caretScrolling, centrePaper, holdCaretWhile, measureCaretRoom, scrollCaretIntoView, scrollerOf, stopGlide } from "./caret-margin.ts";
 import { centreCaretLine } from "./caret-centre.ts";
 import {
   drawPaperZoom,
@@ -219,6 +222,109 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
   );
 
   const readOnly = (): boolean => desk.readOnly();
+
+  /** Draw the paper again from its session: the layout caught up with the text. */
+  const redrawPaper = (writing: ManuscriptSession): void => {
+    if (view === undefined || session !== writing) return;
+    view.updateState(writing.state);
+    shown(writing);
+  };
+  /**
+   * **A held key** (pre-MVP trust fixes, 2026-12-02): whether one is held now,
+   * the repeats it is behind on dropped (`KeyRepeatPacer`), and, while it is,
+   * the caret kept on screen once a frame and the rest — the paper laid out,
+   * the panels and the comment cards drawn — caught up a few times a second
+   * rather than at every keystroke. Let go, everything catches up at once.
+   */
+  const keys = (() => {
+    const pacer = new KeyRepeatPacer();
+    let frameAsked = false;
+    let caretAsked: EditorView | undefined;
+    /** The panels and cards have not been drawn for the latest state. */
+    let owed = false;
+    let catchUpTimer: ReturnType<typeof setTimeout> | undefined;
+    let caughtUpAt = Number.NEGATIVE_INFINITY;
+    const askFrame = (): void => {
+      if (frameAsked) return;
+      frameAsked = true;
+      nextFrame(() => {
+        frameAsked = false;
+        pacer.frame(performance.now());
+      });
+    };
+    /** Everything a held key put off, now: the paper laid out, and the panels and cards drawn. */
+    const catchUp = (writing: ManuscriptSession): void => {
+      clearTimeout(catchUpTimer);
+      catchUpTimer = undefined;
+      caughtUpAt = performance.now();
+      const from = keyLogOn() ? caughtUpAt : 0;
+      if (writing.settle()) redrawPaper(writing);
+      else if (owed && session === writing) shown(writing);
+      owed = false;
+      if (from !== 0) keyLogCost("settle", performance.now() - from);
+    };
+    const held = {
+      holding: (): boolean => pacer.holding,
+      down: (event: KeyboardEvent): boolean => {
+        const now = performance.now();
+        const dropped = pacer.drop(event, now);
+        if (keyLogOn()) keyLogNote(event, pacer.last);
+        if (dropped) {
+          event.preventDefault();
+          return true;
+        }
+        if (pacer.holding) askFrame();
+        return false;
+      },
+      /** The webview's own typing of a press that was dropped is dropped with it. */
+      input: (event: InputEvent): boolean => {
+        if (!pacer.input(event, performance.now())) return false;
+        if (keyLogOn()) keyLogNote(event, { dropped: "pace" });
+        event.preventDefault();
+        return true;
+      },
+      up: (event: KeyboardEvent, writing: ManuscriptSession): boolean => {
+        // A repeat's own release (Wayland), dated with the press: the key is still down.
+        if (!pacer.release(event.code, event.timeStamp, performance.now())) {
+          if (keyLogOn()) keyLogNote(event, { repeat: true });
+          return false;
+        }
+        if (!pacer.holding) catchUp(writing);
+        return false;
+      },
+      away: (writing: ManuscriptSession): boolean => {
+        pacer.reset();
+        catchUp(writing);
+        return false;
+      },
+      /** An edit while a key is held: the panels and cards wait for the catch-up. */
+      owe: (): void => {
+        owed = true;
+      },
+      /** Catch up soon: no sooner than `HELD_CATCH_UP_MS` after the last, and in a frame. */
+      later: (writing: ManuscriptSession): void => {
+        if (catchUpTimer !== undefined) return;
+        const wait = Math.max(0, caughtUpAt + HELD_CATCH_UP_MS - performance.now());
+        catchUpTimer = setTimeout(() => nextFrame(() => session === writing && catchUpTimer !== undefined && catchUp(writing)), wait);
+      },
+      caretSoon: (editor: EditorView): boolean => {
+        if (caretAsked === undefined) {
+          nextFrame(() => {
+            const asked = caretAsked;
+            caretAsked = undefined;
+            const from = keyLogOn() ? performance.now() : 0;
+            if (asked !== undefined && asked === view) scrollCaretIntoView(asked);
+            if (from !== 0) keyLogCost("caret", performance.now() - from);
+          });
+        }
+        caretAsked = editor;
+        return true;
+      },
+    };
+    return held;
+  })();
+  /** Whether the next draft put on the paper is the one the project opens on. */
+  let firstPaper = true;
 
   // View ▸ Zoom: the paper drawn at the level this run of the app last left it
   // (`paper-zoom.ts`), its size measured from the window as it is now, and
@@ -447,10 +553,16 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
       title: named.title,
       noun: named.noun,
       names: () => toolbox.names.lists()?.list(kind) ?? [],
-      add: (name) => writing.addName(kind, name),
-      remove: (name) => writing.removeName(kind, name),
+      // The paper is drawn again at once, so an offer showing is the list's as it is now.
+      add: (name) => redrawn(writing.addName(kind, name)),
+      remove: (name) => redrawn(writing.removeName(kind, name)),
       closed: () => view?.focus(),
     });
+  };
+  /** Draw the paper again from the state as it is — a list it reads changed, not the script. */
+  const redrawn = <T>(answer: T): T => {
+    view?.dispatch(view.state.tr.setMeta("addToHistory", false));
+    return answer;
   };
   // View ▸ Hotkeys: the application's glance, for whichever workspace is on
   // screen, the same as Ctrl+K opens and closes wherever focus is (the toolbox survey, 1f).
@@ -479,11 +591,28 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
   // toolbox waits for the writer to rest and writes only a place that moved,
   // so a draft only glanced at is given no place of its own. What a place in a
   // screenplay is, is the surface's (`Surface.caretPlace`).
-  /** Where the caret is in the draft on the paper now, as the toolbox keeps it. */
+  /**
+   * How far the window is scrolled down the paper, at the paper's own size
+   * (unzoomed), so the draft opens again on the same lines at any zoom: read
+   * while the paper is laid out, and kept from the last scroll while it is
+   * not — WebKit reads a hidden scroll as 0 (2026-12-02). `undefined` with no
+   * window to scroll.
+   */
+  let paperScroll: number | undefined;
+  const scrollNow = (): number | undefined => {
+    const scroller = scrollerOf(page);
+    if (scroller !== undefined && !hidden && page.closest("[hidden]") === null && view !== undefined) {
+      paperScroll = Math.max(0, Math.round(scroller.scrollTop / scale));
+    }
+    return paperScroll;
+  };
+  /** Where the caret is in the draft on the paper now, and the paper's scroll, as the toolbox keeps them. */
   const placeOnPaper = (): WorkspacePlace | undefined => {
     if (session === undefined) return undefined;
     const place = surface.caretPlace.of(session.state.doc, session.state.selection.head);
-    return place === undefined ? undefined : { ...place };
+    if (place === undefined) return undefined;
+    const scroll = scrollNow();
+    return scroll === undefined ? { ...place } : { ...place, scroll };
   };
   /** The file of the draft on the paper: its place's item. */
   const itemOnPaper = (): string | undefined => {
@@ -584,6 +713,11 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     centrePaper(page, scroller);
     // The cards scroll with the script: which are under the panels now.
     cards?.slide();
+    // Scrolling is moving too: where the writer is reading is kept, as a caret's move is.
+    if (!hidden && session !== undefined) {
+      scrollNow();
+      restPlace();
+    }
   };
   document.addEventListener("scroll", holdCentred, true);
 
@@ -630,14 +764,14 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     const file = fileOnPaper(target);
     let read: Awaited<ReturnType<typeof readManuscript>>;
     let details: ProjectDetails;
-    let place: SurfaceCaretPlace | undefined;
+    let kept: WorkspacePlace | undefined;
     try {
-      [read, details, place] = await Promise.all([
+      [read, details, kept] = await Promise.all([
         readManuscript(disk, toolbox.project, surface, toolbox.report, file, namesFile),
         // The project's own formatting (`details.md`); never throws.
         toolbox.details.read(),
-        // Where the caret was left in this draft; nothing when it never was. Never throws.
-        toolbox.memory.recall(file).then(surface.caretPlace.from),
+        // Where the caret was left in this draft, and the scroll; nothing when it never was. Never throws.
+        toolbox.memory.recall(file),
       ]);
     } catch (error) {
       reading.remove();
@@ -654,7 +788,8 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     // Closed while the file was being read. A view mounted now would be a
     // view nobody takes down.
     if (gone) return undefined;
-    return () => mountPaper(target, read, details, place);
+    const scroll = kept?.["scroll"];
+    return () => mountPaper(target, read, details, surface.caretPlace.from(kept), typeof scroll === "number" ? scroll : undefined);
   };
 
   /** Put a draft that has been read on the paper. The desk already says it is the one showing. */
@@ -663,6 +798,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     read: Awaited<ReturnType<typeof readManuscript>>,
     details: ProjectDetails,
     place: SurfaceCaretPlace | undefined,
+    scroll: number | undefined,
   ): void => {
     const file = fileOnPaper(target);
     formatting = formattingOf(details);
@@ -688,6 +824,12 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
         formatting,
         readOnly: locked,
         namesFile,
+        // While a key is held the paper is laid out a few times a second, not
+        // once a press (`keys`, 2026-12-02); then drawn again.
+        settleLater: {
+          now: () => keys.holding(),
+          soon: () => keys.later(writing),
+        },
         reloaded: (spellingWasOn) => {
           view?.updateState(writing.state);
           if (spellingWasOn && view !== undefined) writing.spellcheck.setOn(view, true);
@@ -705,8 +847,14 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     const start = surface.caretPlace.select(writing.state.doc, { element: 0, offset: 0, elements: 0 });
     const opensAt = resumed ?? start;
     if (opensAt !== undefined) writing.apply(writing.state.tr.setSelection(opensAt));
-    const opened = surface.caretPlace.of(writing.state.doc, writing.state.selection.head);
-    toolbox.memory.openedAt(opened === undefined ? undefined : { ...opened }, file);
+    // The scroll goes back with the caret only: a caret that is not where it was opens centred.
+    const opensScrolled = resumed !== undefined ? scroll : undefined;
+    paperScroll = opensScrolled;
+    // Which draft is on the paper, so the project opens on it again, open or
+    // locked (2026-12-02): kept when the writer moves to it, never on opening.
+    if (firstPaper) toolbox.memory.openedAt({ paper: file });
+    else void toolbox.memory.keep({ paper: file });
+    firstPaper = false;
 
     // #48 / #49 — page count from the model, never the DOM. Open and reload
     // take a full paginate; each edit re-packs from the affected page onward.
@@ -719,10 +867,25 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
       // and ProseMirror draws the paper again over anything the webview put
       // in it.
       ...(locked ? REFUSE_INPUT : {}),
+      handleDOMEvents: {
+        ...(locked ? REFUSE_INPUT.handleDOMEvents : {}),
+        // A held key: a repeat the paper is behind on is dropped, never a
+        // press (`src/editing/key-repeat.ts`); let go, the paper is laid out.
+        keydown: (_editor, event) => keys.down(event),
+        keyup: (_editor, event) => keys.up(event, writing),
+        blur: () => keys.away(writing),
+        ...(locked ? {} : { beforeinput: (_editor: EditorView, event: Event) => event instanceof InputEvent && keys.input(event) }),
+      },
       dispatchTransaction: (transaction) => {
+        const from = keyLogOn() ? performance.now() : 0;
         writing.apply(transaction);
         view?.updateState(writing.state);
-        shown(writing);
+        // While a key is held the panels and cards are drawn a few times a second (`keys`).
+        if (keys.holding() && transaction.docChanged) {
+          keys.owe();
+          keys.later(writing);
+        } else shown(writing);
+        if (from !== 0) keyLogEdit(performance.now() - from);
         if (transaction.docChanged || transaction.selectionSet) restPlace();
       },
       // The explicit save ADR-0028 pairs with autosave, and the other keys
@@ -748,7 +911,8 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
         return true;
       },
       decorations: () => writing.seams,
-      handleScrollToSelection: scrollCaretIntoView,
+      // While a key is held, once a frame: each measure of the caret is a layout of the paper.
+      handleScrollToSelection: (editor) => (keys.holding() ? keys.caretSoon(editor) : scrollCaretIntoView(editor)),
       // The title page is in the document and not on the paper. A forced
       // page break's `===` is, faintly, and the seam to a new sheet after it.
       nodeViews: surface.paper.nodeViews,
@@ -764,6 +928,8 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
         ...formattingAttributes(formatting, surface),
       },
     });
+    // Moving a comment's ends draws only what moved, not the whole paper again (`document-attributes.ts`).
+    drawAttributesInPlace(view);
     // Typing and the arrows keep the caret clear of the fades (`caret-margin.ts`).
     const editing = view;
     // Measured again when the zoom is redrawn, which a resize does too.
@@ -779,8 +945,16 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     // (`caret-centre.ts`); at the top of the script, with the usual room.
     // Asked for directly: ProseMirror's `scrollIntoView` does nothing for a
     // view without focus.
-    if (resumed !== undefined) centreCaretLine(editing, { smooth: false });
+    // Where the writer left the window, when that was kept: the same lines,
+    // at the zoom it is now (2026-12-02). Otherwise the caret's line centred.
+    const scroller = scrollerOf(page);
+    if (opensScrolled !== undefined && scroller !== undefined) {
+      stopGlide(scroller);
+      scroller.scrollTop = opensScrolled * scale;
+    } else if (resumed !== undefined) centreCaretLine(editing, { smooth: false });
     else scrollCaretIntoView(editing);
+    // Where it opened, caret and scroll, so a draft only looked at is given no place of its own.
+    toolbox.memory.openedAt(placeOnPaper(), file);
     panels.attach(view);
     commentLayer.attach(view, locked);
     drawLockedPill();
@@ -847,9 +1021,14 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     );
   };
 
-  // The open draft the writer was last in (`drafts.md`); the trunk's when
-  // there is no saying — a project made before drafts has only that one.
-  void desk.start();
+  // The draft the writer left on the paper, open or locked, as the place
+  // memory keeps it; else the open draft they were last in (`drafts.md`); the
+  // trunk's when there is no saying — a project made before drafts has only
+  // that one (2026-12-02).
+  void toolbox.memory.recall().then((kept) => {
+    const left = kept?.["paper"];
+    return desk.start(typeof left === "string" ? left : undefined);
+  });
 
   return {
     focus: () => view?.focus(),
@@ -863,6 +1042,15 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
       commentLayer.flush();
       void session?.save();
       void keepPlace();
+      // The window's selection let go of the hidden paper. Left in it, the next
+      // workspace taking focus made the browser lay the whole hidden script out
+      // again to move it — switching to Notes, 95 -> 120 ms at 4x throttle
+      // once a hidden workspace kept its layout (2026-12-02). The caret is the
+      // session's, not the window's: `focus` on the way back puts it back.
+      const selection = page.ownerDocument.getSelection();
+      if (selection !== null && view !== undefined && selection.anchorNode !== null && view.dom.contains(selection.anchorNode)) {
+        selection.removeAllRanges();
+      }
     },
     show: () => {
       hidden = false;
@@ -927,6 +1115,19 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
       return true;
     },
   };
+}
+
+/**
+ * While a key is held, how often the paper is laid out and the panels and
+ * cards drawn: a few times a second, so that the keys are not queued behind
+ * them (`keys`). Let go, at once.
+ */
+const HELD_CATCH_UP_MS = 150;
+
+/** Run `act` before the next frame is drawn; soon, in a window that draws none (a test's). */
+function nextFrame(act: () => void): void {
+  if (typeof window.requestAnimationFrame === "function") window.requestAnimationFrame(act);
+  else setTimeout(act, 0);
 }
 
 /** Every way of writing into the paper the webview has, refused, for a locked draft. */

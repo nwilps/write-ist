@@ -69,8 +69,18 @@ export function sheetDecorations(
   laid: Layout,
   draw: (seam: SheetBreak) => HTMLElement,
 ): DecorationSet {
+  const widgets = sheetWidgets(doc, laid, draw);
+  return widgets.length === 0 ? DecorationSet.empty : DecorationSet.create(doc, widgets);
+}
+
+/** The seams' widgets, one before each sheet after the first. */
+function sheetWidgets(
+  doc: EditorNode,
+  laid: Layout,
+  draw: (seam: SheetBreak) => HTMLElement,
+): Decoration[] {
   const breaks = sheetBreaks(laid);
-  if (breaks.length === 0) return DecorationSet.empty;
+  if (breaks.length === 0) return [];
   const widgets: Decoration[] = [];
   for (const seam of breaks) {
     const start = startOfManuscriptElement(doc, manuscriptIndex(seam.elementIndex));
@@ -87,20 +97,36 @@ export function sheetDecorations(
       }),
     );
   }
-  return DecorationSet.create(doc, widgets);
+  return widgets;
 }
 
 /**
  * Everything the paper is drawn with that is not the document: the seams
  * between sheets, and the pairs of dual dialogue set in their columns.
+ *
+ * **`previous`, already moved through the edit, is answered back when it says
+ * the same** (2026-12-02): a keystroke that moves no seam leaves the set the
+ * view already drew, so the view compares nothing and redraws nothing. Built
+ * afresh, the ~180 seams of a long script were laid out again on every key.
  */
 export function paperDecorations(
   doc: EditorNode,
   laid: Layout,
   draw: (seam: SheetBreak) => HTMLElement,
+  previous?: DecorationSet,
 ): DecorationSet {
-  return sheetDecorations(doc, laid, draw).add(
-    doc,
-    dualDecorations(doc, laid),
-  );
+  const all = [...sheetWidgets(doc, laid, draw), ...dualDecorations(doc, laid)];
+  if (previous !== undefined && sameDecorations(previous, all)) return previous;
+  return all.length === 0 ? DecorationSet.empty : DecorationSet.create(doc, all);
+}
+
+/** Whether a set holds just these decorations: the same places, each saying the same (its `key`). */
+function sameDecorations(set: DecorationSet, decorations: readonly Decoration[]): boolean {
+  const held = set.find();
+  if (held.length !== decorations.length) return false;
+  const said = (decoration: Decoration): string =>
+    `${decoration.from}:${decoration.to}:${String((decoration.spec as { key?: unknown }).key)}`;
+  const one = held.map(said).sort();
+  const other = decorations.map(said).sort();
+  return one.every((each, index) => each === other[index]);
 }

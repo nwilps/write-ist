@@ -150,6 +150,16 @@ export interface SessionPorts<T extends HostedTypes = HostedTypes> {
   readonly readOnly?: boolean;
   /** The names file through the toolbox; without it, through `filesystem`. */
   readonly namesFile?: SessionNamesFile;
+  /**
+   * **Lay the paper out once a frame, not once a keystroke, while a key is
+   * held** (2026-12-02). `now` says whether to wait; `soon` asks for `settle`
+   * to be run before the next frame is drawn — the Editor runs it, and draws
+   * the paper again if it laid anything out. Meanwhile the text, the save,
+   * the lists and the words are kept up at every keystroke, and the seams
+   * already drawn move with the text. Without it, the paper is laid out at
+   * every edit, as before.
+   */
+  readonly settleLater?: { readonly now: () => boolean; readonly soon: (settle: () => boolean) => void };
 }
 
 /** A line the caret is in: where it begins, and the name it gave when the caret arrived. */
@@ -224,8 +234,14 @@ export interface ManuscriptSession<T extends HostedTypes = HostedTypes> {
   readonly spellcheck: T["spellcheck"];
   /** The manuscript as the writer has it now, from the model. */
   readonly manuscript: () => T["manuscript"];
-  /** Apply what the writer did. Everything that follows from it happens before this returns. */
+  /**
+   * Apply what the writer did. Everything that follows from it happens before
+   * this returns — but for laying the paper out, which waits for the frame
+   * while a key is held (`SessionPorts.settleLater`).
+   */
   readonly apply: (transaction: Transaction) => void;
+  /** Lay the paper out now, if an edit is waiting for it. Answers whether one was. */
+  readonly settle: () => boolean;
   readonly unsaved: () => boolean;
   /** Save now (a Ctrl+S). Never rejects: trouble is reported. */
   readonly save: () => Promise<void>;
@@ -380,14 +396,52 @@ export function manuscriptSession<T extends HostedTypes>(ports: SessionPorts<T>,
   const settle = (basis: { readonly replaced: ListsByHand } | { readonly editedFrom: EditorNode }): void => {
     const document = editing.manuscriptOf(state.doc);
     if ("replaced" in basis) {
+      waiting = undefined;
       names = surface.names.listsOf(state.doc, basis.replaced);
       laid = paper.layout(document, undefined, undefined, ports.formatting);
     } else {
-      surface.names.sync(names, basis.editedFrom, state.doc);
-      laid = paper.layout(document, laid, paper.elementAt(state.doc, state.selection.head), ports.formatting);
+      laid = paper.layout(document, laid, editedFrom(basis.editedFrom), ports.formatting);
     }
     // Decorations, so they are never part of the document and never reach the file.
-    seams = paper.seams(state.doc, laid, ports.drawSeam);
+    // After an edit, the seams already drawn — moved with it at every
+    // keystroke — are kept if nothing moved them.
+    seams = paper.seams(state.doc, laid, ports.drawSeam, "replaced" in basis ? undefined : seams);
+  };
+
+  /**
+   * The document the paper was last laid out from, while an edit since waits
+   * to be laid out (`settleLater`); `undefined` when the paper is up to date.
+   */
+  let waiting: EditorNode | undefined;
+  let askedToSettle = false;
+  /** Lay out what is waiting. Answers whether anything was. */
+  const settleWaiting = (): boolean => {
+    askedToSettle = false;
+    const from = waiting;
+    if (from === undefined) return false;
+    waiting = undefined;
+    settle({ editedFrom: from });
+    showCounts();
+    return true;
+  };
+
+  /**
+   * The element an edit begins in, which the layout is re-packed from: the
+   * first place the document differs from the one it replaced, or the caret if
+   * that comes first. **Not the caret alone** (2026-12-02): an Undo or Redo
+   * changes the script wherever the step was, which need not be where the
+   * caret is, and re-packing from the caret's sheet left every sheet above it
+   * as it was — a page break taken out by Redo still drawn on the paper, or one
+   * put back by Undo missing from it. `undefined`, a pack from the top, when
+   * the change is not in an element (the title page).
+   */
+  const editedFrom = (before: EditorNode): number | undefined => {
+    const head = state.selection.head;
+    const differs = before.content.findDiffStart(state.doc.content);
+    let at = differs === null ? head : Math.min(differs, head);
+    // Between two lines: the one that begins there, or the last at the very end.
+    if (state.doc.resolve(at).depth === 0) at = at < state.doc.content.size ? at + 1 : Math.max(at - 1, 0);
+    return paper.elementAt(state.doc, at);
   };
 
   // The words in the manuscript now, held so a keystroke counts them once. The
@@ -593,6 +647,8 @@ export function manuscriptSession<T extends HostedTypes>(ports: SessionPorts<T>,
       return seams;
     },
     get layout() {
+      // Whoever reads the layout reads it up to date.
+      settleWaiting();
       return laid;
     },
     get project() {
@@ -613,7 +669,17 @@ export function manuscriptSession<T extends HostedTypes>(ports: SessionPorts<T>,
       offPaper.applied(transaction, was, state);
       if (transaction.docChanged) {
         saving.changed();
-        settle({ editedFrom: before });
+        surface.names.sync(names, before, state.doc);
+        // The seams drawn move with the text at once; the layout follows,
+        // now or, while a key is held, once a frame.
+        seams = seams.map(transaction.mapping, state.doc);
+        waiting ??= before;
+        if (ports.settleLater?.now() === true) {
+          if (!askedToSettle) {
+            askedToSettle = true;
+            ports.settleLater.soon(settleWaiting);
+          }
+        } else settleWaiting();
         const wordsBefore = words;
         words = counts.words(state.doc);
         if (words !== wordsBefore) {
@@ -626,10 +692,12 @@ export function manuscriptSession<T extends HostedTypes>(ports: SessionPorts<T>,
       // moves when the manuscript does. Either may take the caret out of a
       // line typed to give a removed name.
       if (transaction.docChanged || transaction.selectionSet) {
-        showCounts();
+        // The page the caret is on is the layout's: said when it is laid out.
+        if (waiting === undefined) showCounts();
         caretMoved(transaction.docChanged ? transaction.mapping : undefined);
       }
     },
+    settle: settleWaiting,
     unsaved: session.unsaved,
     save: () => (readOnly ? Promise.resolve() : saving.save()),
     showCounts,

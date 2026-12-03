@@ -212,7 +212,12 @@ export function notesSession(ports: NotesSessionPorts, read: WorkspaceFileRead):
     },
     unsaved: file.unsaved,
     save: file.save,
-    leave: file.leave,
+    leave: async () => {
+      const left = await file.leave();
+      // Closed: it stops listening to the dictionary.
+      if (left) spelling?.dispose();
+      return left;
+    },
     settled: file.settled,
     relocate: file.relocate,
     moveTo: file.moveTo,

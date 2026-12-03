@@ -377,8 +377,12 @@ export interface Surface<Types extends SurfaceTypes = SurfaceTypes> {
     readonly nodeViews: Readonly<Record<string, NodeViewConstructor>>;
     /** Where pages break. `previous` and `at` let an edit re-pack from the page it changed. */
     layout(manuscript: Types["manuscript"], previous: Types["layout"] | undefined, at: number | undefined, formatting: Types["formatting"] | undefined): Types["layout"];
-    /** The seams, as decorations, drawn by the Editor's `drawSeam`: never in the document. */
-    seams(doc: EditorNode, laid: Types["layout"], drawSeam: (seam: Seam) => HTMLElement): DecorationSet;
+    /**
+     * The seams, as decorations, drawn by the Editor's `drawSeam`: never in the
+     * document. `previous`, the last set moved through the edit, is answered
+     * back when nothing it draws has changed, so the view redraws nothing.
+     */
+    seams(doc: EditorNode, laid: Types["layout"], drawSeam: (seam: Seam) => HTMLElement, previous?: DecorationSet): DecorationSet;
     /** The manuscript element the position is in (blank lines not counted), for its page. */
     elementAt(doc: EditorNode, at: number): number | undefined;
     /** A point of the window found inside something the surface draws its own way (a page break), where the caret should go. */

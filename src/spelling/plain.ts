@@ -28,6 +28,50 @@ export interface PlainSpellEngine {
   addWord(word: string): Promise<boolean>;
   /** Forget a word the writer added (an undone Add to Dictionary). An engine without it forgets nothing. */
   removeWord?(word: string): Promise<boolean>;
+  /**
+   * Hear every word added to the dictionary or taken out of it, by anyone —
+   * Settings ▸ Dictionary, Add to Dictionary in any workspace, an undone one.
+   * Answers how to stop. An engine without it is changed by nobody else.
+   * Added 2026-12-02.
+   */
+  whenChanged?(heard: (word: string) => void): () => void;
+}
+
+/**
+ * **The one dictionary, telling everyone who checks with it when it changes**
+ * (2026-12-02). Every spelling pass keeps the verdicts it has been given, so
+ * a word taken out in Settings ▸ Dictionary stayed right in the Editor and in
+ * Notes, and one added in Notes stayed wrong in the Editor, until the project
+ * was opened again. The application makes its engine once, through this, and
+ * every pass listens (`whenChanged`) and asks again about the word it hears.
+ */
+export function watchedEngine<E extends PlainSpellEngine>(engine: E): E & Required<Pick<PlainSpellEngine, "whenChanged">> {
+  const listening = new Set<(word: string) => void>();
+  const tell = (word: string): void => {
+    for (const heard of [...listening]) heard(word);
+  };
+  const removeWord = engine.removeWord?.bind(engine);
+  return {
+    ...engine,
+    addWord: async (word: string) => {
+      const added = await engine.addWord(word);
+      tell(word);
+      return added;
+    },
+    ...(removeWord === undefined
+      ? {}
+      : {
+          removeWord: async (word: string) => {
+            const removed = await removeWord(word);
+            tell(word);
+            return removed;
+          },
+        }),
+    whenChanged: (heard: (word: string) => void) => {
+      listening.add(heard);
+      return () => void listening.delete(heard);
+    },
+  };
 }
 
 /** A word in the text, by character offset. */
@@ -69,6 +113,8 @@ export interface PlainSpelling {
   readonly suggestions: (word: string) => Promise<readonly string[]>;
   /** Make a word right from now on, here and everywhere the dictionary is used. */
   readonly addToDictionary: (word: string) => Promise<void>;
+  /** Stop listening to the dictionary: the text is closed. */
+  readonly dispose: () => void;
 }
 
 /**
@@ -81,8 +127,24 @@ export function plainSpelling(engine: PlainSpellEngine, changed: () => void): Pl
   const known = new Map<string, boolean>();
   // One question at a time, so verdicts arrive in the order they were asked.
   let asking: Promise<void> = Promise.resolve();
+  /** The text last checked, asked about again when the dictionary changes. */
+  let lastText = "";
+  // A word added or taken out anywhere: its verdict is asked for again.
+  let stopListening: (() => void) | undefined;
+  const listen = (): void => {
+    stopListening ??= engine.whenChanged?.((word) => {
+      const changedWord = forEngine(word).toLowerCase();
+      for (const kept of [...known.keys()]) if (kept.toLowerCase() === changedWord) known.delete(kept);
+      if (on) void check(lastText);
+    });
+  };
+  const stop = (): void => {
+    stopListening?.();
+    stopListening = undefined;
+  };
 
   const check = (text: string): Promise<void> => {
+    lastText = text;
     const ask = async (): Promise<void> => {
       if (!on) return;
       const unseen = [...new Set(wordsToCheck(text).map((found) => forEngine(found.word)))].filter((word) => !known.has(word));
@@ -99,6 +161,8 @@ export function plainSpelling(engine: PlainSpellEngine, changed: () => void): Pl
     isOn: () => on,
     setOn: (wanted, text) => {
       on = wanted;
+      if (wanted) listen();
+      else stop();
       changed();
       return wanted ? check(text) : Promise.resolve();
     },
@@ -109,6 +173,10 @@ export function plainSpelling(engine: PlainSpellEngine, changed: () => void): Pl
       await engine.addWord(forEngine(word));
       known.set(forEngine(word), true);
       changed();
+    },
+    dispose: () => {
+      on = false;
+      stop();
     },
   };
 }

@@ -33,6 +33,7 @@ import {
   lockedDraftFile,
   readDrafts,
   TRUNK,
+  type Drafts,
   type LockedDraft,
   type OpenDraft,
 } from "./drafts.ts";
@@ -42,6 +43,18 @@ import type { Filesystem } from "./filesystem.ts";
 export type OnPaper =
   | { readonly kind: "open"; readonly open: OpenDraft }
   | { readonly kind: "locked"; readonly draft: LockedDraft; readonly live: OpenDraft };
+
+/**
+ * The draft whose file is `file`, as it would go on the paper — an open one,
+ * or a locked one read with the open draft written in waiting — or
+ * `undefined` when no draft of the project has that file.
+ */
+function paperOf(drafts: Drafts, file: string): OnPaper | undefined {
+  const open = drafts.open.find((draft) => draft.file === file);
+  if (open !== undefined) return { kind: "open", open };
+  const locked = drafts.locked.find((draft) => lockedDraftFile(draft.name) === file);
+  return locked === undefined ? undefined : { kind: "locked", draft: locked, live: drafts.active };
+}
 
 /** The file in the project's folder a draft on the paper is read from. */
 export function fileOnPaper(target: OnPaper): string {
@@ -101,10 +114,13 @@ export interface DraftDesk {
   /** Whether the paper is being changed over, which nothing else may start meanwhile. */
   readonly busy: () => boolean;
   /**
-   * The first draft on the paper: the open draft the writer was last in
-   * (`drafts.md`), else the trunk's. One that will not read gives way to the trunk's.
+   * The first draft on the paper: **the one the writer left on it**, by its
+   * file (`left`, kept in app data), open or locked, while it is still in the
+   * project; else the open draft written in (`drafts.md`); else the trunk's.
+   * One that will not read gives way to the next. A locked draft opens read,
+   * with the open draft written in waiting. Nothing is written (2026-12-02).
    */
-  readonly start: () => Promise<void>;
+  readonly start: (left?: string) => Promise<void>;
   /** Read a locked draft on the paper; the open draft waits, saved. Answers trouble for the Draft Tree to say. */
   readonly read: (draft: LockedDraft) => Promise<string | undefined>;
   /** Write in another open draft, the one the project opens in from now on. Answers trouble for the Draft Tree to say. */
@@ -177,18 +193,26 @@ export function draftDesk(ports: DraftDeskPorts, paper: Paper): DraftDesk {
     readOnly: () => showing?.kind === "locked",
     busy: () => switching,
 
-    start: async () => {
-      let first: OpenDraft = TRUNK;
+    start: async (left) => {
+      const tried: OnPaper[] = [];
+      let active: OpenDraft = TRUNK;
       try {
         const drafts = await readDrafts(filesystem, ports.project());
         if (drafts.trouble !== undefined) ports.report(drafts.trouble);
-        first = drafts.active;
+        active = drafts.active;
+        const leftOn = left === undefined ? undefined : paperOf(drafts, left);
+        if (leftOn !== undefined) tried.push(leftOn);
       } catch {
         // The folder would not list; the manuscript's own read says so if it matters.
       }
-      if (ports.gone()) return;
-      if (!(await put({ kind: "open", open: first })) && first !== TRUNK && !ports.gone()) {
-        await put({ kind: "open", open: TRUNK });
+      tried.push({ kind: "open", open: active }, { kind: "open", open: TRUNK });
+      const files = new Set<string>();
+      for (const target of tried) {
+        const file = fileOnPaper(target);
+        if (files.has(file)) continue;
+        files.add(file);
+        if (ports.gone()) return;
+        if (await put(target)) return;
       }
     },
 

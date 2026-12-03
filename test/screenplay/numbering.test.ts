@@ -12,6 +12,8 @@
 import { describe, expect, it } from "vitest";
 import type { ScreenplayDocument } from "../../src/screenplay/document.ts";
 import { toEditorDocument } from "../../src/screenplay/editor.ts";
+import { editorStateFor } from "../../src/screenplay/editing.ts";
+import { parse } from "../../src/screenplay/parse.ts";
 import {
   elementAt,
   manuscriptElementAt,
@@ -95,5 +97,35 @@ describe("the numberings cannot be mixed", () => {
     const at = elementAt(doc, 4 + 4 + 2 + 1);
     expect(at).toEqual({ element: 2, offset: 0, type: "character" });
     expect(positionOfElement(doc, paperIndex(2), 3)).toBe(4 + 4 + 2 + 1 + 3);
+  });
+});
+
+/**
+ * `elementAt` finds the line by halves rather than by resolving the position
+ * (2026-12-02, the keystroke's cost). It must answer exactly what resolving
+ * answered, at every position of a document with a title page, blank lines
+ * and every kind of line.
+ */
+describe("elementAt, found by halves", () => {
+  it("answers what resolving the position answers, everywhere", () => {
+    const state = editorStateFor(parse("Title: X\nAuthor: Y\n\nINT. A - DAY\n\nWords.\n\nBOB\n(soft)\nHi.\n\n===\n\n> CUT TO:"));
+    const doc = state.doc.type.create(state.doc.attrs, [
+      ...Array.from({ length: state.doc.childCount }, (_, index) => state.doc.child(index)),
+      state.doc.type.schema.nodes["element"]!.create({ type: "action" }),
+    ]);
+    const leading = (() => {
+      let lines = 0;
+      while (doc.child(lines).type.name === "title_line") lines += 1;
+      return lines;
+    })();
+    for (let at = 0; at <= doc.content.size; at++) {
+      const $at = doc.resolve(at);
+      const expected =
+        $at.depth !== 1 || $at.parent.type.name !== "element"
+          ? undefined
+          : { element: $at.index(0) - leading, offset: $at.parentOffset, type: $at.parent.attrs["type"] };
+      expect(elementAt(doc, at), `at ${at}`).toEqual(expected);
+    }
+    expect(() => elementAt(doc, doc.content.size + 1)).toThrow(RangeError);
   });
 });

@@ -300,6 +300,13 @@ export interface Toolbox {
      * whether it was one of theirs. Added 2026-12-01 (ADR-0046).
      */
     readonly removeWord: (word: string) => Promise<boolean>;
+    /**
+     * Hear every word added to the dictionary or taken out of it, by anyone —
+     * Settings ▸ Dictionary, or Add to Dictionary in this workspace or
+     * another — so a pass that keeps verdicts can ask again about that word.
+     * Answers how to stop. Added 2026-12-02.
+     */
+    readonly whenChanged: (heard: (word: string) => void) => () => void;
   };
 
   /**

@@ -127,3 +127,14 @@ costs one CSS rule.
   Letting CSS wrap removes the per-line DOM element, not the size of the document.
 - **User-chosen editor fonts stay a prose affordance**, as ADR-0001 already requires: on the
   screenplay surface a font that changes the page count is a bug.
+
+> **Amended 2026-12-02 (pre-MVP trust fixes): while a key is held, the paper is laid out once a
+> frame.** Every keystroke laid the paper out from the edited sheet onward, and held at a fast repeat
+> rate the repeats queued faster than they were handled and typed on after the key was let go. The
+> layout itself is unchanged and is still the engine's; what changes is when it runs while a key is
+> held: the text, the save, the lists and the words at every keystroke, the layout and the seams
+> once a frame, and all of it caught up the moment the key is let go or anything reads the layout
+> (`SessionPorts.settleLater`). A repeat the editor is already behind on is dropped
+> (`src/editing/key-repeat.ts`); a press that is not a repeat never is. The re-pack also now starts
+> at the first element an edit changed, not the caret's, so an Undo or Redo away from the caret is
+> laid out too.

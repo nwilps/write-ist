@@ -565,6 +565,25 @@ interface Cut {
  */
 function splitPoint(item: Item, offset: number, remaining: number, avail: number): Cut | undefined {
   if (avail < MIN_BEFORE) return undefined;
+  // The answer depends on nothing but these, so it is remembered by them: a
+  // keystroke re-packs every sheet after the edit, and every split but the
+  // edited one is asked again unchanged (2026-12-02).
+  let byText = splitCache.get(item.text);
+  if (byText === undefined) {
+    if (splitCache.size >= WRAP_CACHE_LIMIT) splitCache.clear();
+    splitCache.set(item.text, (byText = new Map()));
+  }
+  const asked = `${item.type === "centered" ? "c" : "t"}|${item.width}|${offset}|${remaining}|${avail}`;
+  if (byText.has(asked)) return byText.get(asked);
+  const cut = splitPointOf(item, offset, remaining, avail);
+  byText.set(asked, cut);
+  return cut;
+}
+
+/** `splitPoint`'s memory, by text and then the question; started afresh past `WRAP_CACHE_LIMIT` texts. */
+const splitCache = new Map<string, Map<string, Cut | undefined>>();
+
+function splitPointOf(item: Item, offset: number, remaining: number, avail: number): Cut | undefined {
   if (item.type !== "centered") {
     const cuts = sentenceCuts(item.text, offset);
     for (let k = cuts.length - 1; k >= 0; k--) {
@@ -788,7 +807,30 @@ export function wrapCount(text: string, width: number): number {
  * `text.slice(starts[i], starts[i + 1])` less its trailing spaces. The count
  * is `wrapCount`'s, which a test holds it to (#87): one rule, two shapes.
  */
-export function wrapStarts(text: string, width: number): number[] {
+export function wrapStarts(text: string, width: number): readonly number[] {
+  // Remembered as the counts are: a keystroke re-lays every sheet after the
+  // edit, and all but one of their lines wrap as they did before (2026-12-02).
+  let byText = startsCache.get(width);
+  if (byText === undefined) startsCache.set(width, (byText = new Map()));
+  let starts = byText.get(text);
+  if (starts === undefined) {
+    if (startsCached >= WRAP_CACHE_LIMIT) {
+      startsCache.clear();
+      startsCached = 0;
+      startsCache.set(width, (byText = new Map()));
+    }
+    starts = Object.freeze(wrapStartsOf(text, width));
+    byText.set(text, starts);
+    startsCached += 1;
+  }
+  return starts;
+}
+
+/** Line starts by width, then text: `wrapStarts`'s memory, bounded as `wrapCache` is. */
+const startsCache = new Map<number, Map<string, readonly number[]>>();
+let startsCached = 0;
+
+function wrapStartsOf(text: string, width: number): number[] {
   const measure = Math.max(1, Math.floor(width));
   const starts = [0];
   if (text.length === 0) return starts;

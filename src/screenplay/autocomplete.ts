@@ -261,7 +261,16 @@ export function accept(
   then?: Command,
 ): Transaction {
   const choice = offer.choices[offer.selected]!;
-  const tr = state.tr.insertText(choice, offer.from, offer.to);
+  const tr = state.tr;
+  // The name taken is the list's, as the list spells it: the writer's casing
+  // of what it replaces is not theirs to be given back (`./maintenance.ts`).
+  const $from = state.doc.resolve(offer.from);
+  const casing = $from.parent.attrs["casing"];
+  if (typeof casing === "string") {
+    const start = $from.parentOffset;
+    tr.setNodeAttribute($from.before(), "casing", casing.slice(0, start) + choice + casing.slice(start + offer.to - offer.from));
+  }
+  tr.insertText(choice, offer.from, offer.to);
   tr.setSelection(TextSelection.create(tr.doc, offer.from + choice.length));
 
   if (then !== undefined) {

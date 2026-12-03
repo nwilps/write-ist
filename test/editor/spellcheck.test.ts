@@ -7,7 +7,8 @@
  * what the engine is and is not asked, and that **nothing in the text moves**.
  * The English itself is tested against the real dictionary in Rust.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { plainSpelling, watchedEngine } from "../../src/spelling/plain.ts";
 import { undo } from "prosemirror-history";
 import { TextSelection } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
@@ -478,3 +479,61 @@ const ENGLISH_FOR_BUDGET = [
   ...ENGLISH,
   "speaker", "one", "two", "three",
 ];
+
+/**
+ * **One dictionary, heard everywhere at once** (pre-MVP trust fixes,
+ * 2026-12-02). A pass keeps the verdicts it has been given, so a word taken
+ * out in Settings ▸ Dictionary stayed right on the paper, and one added in
+ * Notes stayed wrong there, until the project was opened again. The
+ * application's engine is watched (`watchedEngine`) and every pass listens.
+ */
+describe("the dictionary changed somewhere else", () => {
+  it("underlines a word again the moment Settings takes it out, and stops when Settings puts it in", async () => {
+    const dictionary = watchedEngine(fakeEngine());
+    const editor = open(SCRIPT, dictionary as FakeEngine);
+    editor.spell.toggle(editor.view);
+    await editor.spell.flush(editor.view);
+    expect(underlined(editor)).toContain("kitchne");
+
+    // Settings ▸ Dictionary, adding: the same engine, not this pass.
+    await dictionary.addWord("kitchne");
+    await editor.spell.flush(editor.view);
+    expect(underlined(editor)).not.toContain("kitchne");
+
+    // And taking it out again.
+    await dictionary.removeWord("kitchne");
+    await editor.spell.flush(editor.view);
+    expect(underlined(editor)).toContain("kitchne");
+  });
+
+  it("hears a word added by another workspace's pass", async () => {
+    const dictionary = watchedEngine(fakeEngine());
+    const editor = open(SCRIPT, dictionary as FakeEngine);
+    editor.spell.toggle(editor.view);
+    await editor.spell.flush(editor.view);
+    const notes = plainSpelling(dictionary, () => {});
+    await notes.setOn(true, "The kitchne again.");
+    expect(notes.misspelt("The kitchne again.").map((word) => word.word)).toEqual(["kitchne"]);
+
+    await notes.addToDictionary("kitchne");
+    await editor.spell.flush(editor.view);
+    expect(underlined(editor)).not.toContain("kitchne");
+
+    // An Undo of Add to Dictionary on the paper takes it out: Notes hears it too.
+    await editor.spell.removeFromDictionary(editor.view, "kitchne");
+    await vi.waitFor(() => expect(notes.misspelt("The kitchne again.").map((word) => word.word)).toEqual(["kitchne"]));
+    notes.dispose();
+  });
+
+  it("stops listening when the paper is taken down", async () => {
+    const dictionary = watchedEngine(fakeEngine());
+    const editor = open(SCRIPT, dictionary as FakeEngine);
+    editor.spell.toggle(editor.view);
+    await editor.spell.flush(editor.view);
+    editor.view.destroy();
+    const asked = editor.engine.asked.length;
+    await dictionary.addWord("kitchne");
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(editor.engine.asked.length).toBe(asked);
+  });
+});

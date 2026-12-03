@@ -90,10 +90,12 @@ function bandDecorations(doc: EditorNode, band: Band): Decoration[] {
       classes.push("dual-last");
       custom.push(`--dual-extra: ${heights.left - heights.right}`);
     }
-    return Decoration.node(pos, pos + node.nodeSize, {
+    const attrs = {
       class: classes.join(" "),
       "data-dual-column": member.column,
       ...(custom.length === 0 ? {} : { style: custom.join("; ") }),
-    });
+    };
+    // Its key says what it draws, so a set built again can be seen to be the same (`paperDecorations`).
+    return Decoration.node(pos, pos + node.nodeSize, attrs, { key: JSON.stringify(attrs) });
   });
 }

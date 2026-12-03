@@ -203,9 +203,11 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     await toolbox.memory.keep(place);
   };
 
+  /** Whether the pad is laid out: a scroll read from a hidden one is 0 in WebKit, not where the note is. */
+  const padShown = (): boolean => !hidden && pad.closest("[hidden]") === null;
   /** A note's caret and scroll, as kept. */
   const placeOf = (note: OpenNote): WorkspacePlace => {
-    if (note === active && !hidden) note.scroll = pad.scrollTop;
+    if (note === active && padShown()) note.scroll = pad.scrollTop;
     const { anchor, head } = note.session.caret();
     return { anchor, head, scroll: Math.round(note.scroll) };
   };
@@ -217,7 +219,7 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     if (note !== undefined) toolbox.memory.moved(() => (open.includes(note) ? placeOf(note) : undefined), note.name);
   };
   const scrolled = (): void => {
-    if (hidden || active === undefined) return;
+    if (!padShown() || active === undefined) return;
     active.scroll = pad.scrollTop;
     restPlace();
   };
@@ -432,7 +434,7 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
   /** Put `note` in front: the one it leaves is saved and its place kept. */
   const activate = (note: OpenNote | undefined, { focus: focusIt = true } = {}): void => {
     if (note !== active && active !== undefined) {
-      if (!hidden) active.scroll = pad.scrollTop;
+      if (padShown()) active.scroll = pad.scrollTop;
       void active.session.save();
       void keepPlace(active);
     }
@@ -618,7 +620,7 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
 
   /** × on a tab: save the note, keep its place, close the tab. The file stays in the folder. */
   const closeNote = async (note: OpenNote): Promise<void> => {
-    if (note === active && !hidden) note.scroll = pad.scrollTop;
+    if (note === active && padShown()) note.scroll = pad.scrollTop;
     await keepPlace(note);
     // A note that could not save keeps its tab, with the trouble said.
     if (!(await note.session.leave())) return;
@@ -889,7 +891,7 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
   return {
     focus,
     hide: () => {
-      if (!hidden && active !== undefined) active.scroll = pad.scrollTop;
+      if (padShown() && active !== undefined) active.scroll = pad.scrollTop;
       hidden = true;
       contextMenu?.close(false);
       folderList?.close(false);

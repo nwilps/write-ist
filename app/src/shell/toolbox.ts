@@ -91,7 +91,9 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
     // A pass of its own, on for the one question: the rule for what a word is stays the Editor's.
     const pass = plainSpelling(engine, () => {});
     await pass.setOn(true, text);
-    return pass.misspelt(text);
+    const misspelt = pass.misspelt(text);
+    pass.dispose();
+    return misspelt;
   };
 
   // --- Place memory: the one store, scoped to this workspace; the rest and the "only if it moved" are here. ---
@@ -219,6 +221,7 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
       suggest: async (word) => (engine === undefined ? [] : engine.suggest(word)),
       addWord: async (word) => (engine === undefined ? false : engine.addWord(word)),
       removeWord: async (word) => (await engine?.removeWord?.(word)) ?? false,
+      whenChanged: (heard) => engine?.whenChanged?.(heard) ?? (() => {}),
     },
     pills: shell.pills,
     names: {
