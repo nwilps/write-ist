@@ -845,24 +845,32 @@
    */
   --colour-plan-beat: color-mix(in srgb, var(--colour-faint) 55%, var(--colour-raised));
   /**
-   * A card's nine colours, three by three in the colour picker: the palette
-   * the app already speaks in, and the rest of its family (gruvbox's bright
-   * row) — orange, purple and aqua — and sand, the family's pale ink, so the
-   * last of the nine is a light card rather than a second grey. Each is drawn
-   * as a tint over the card's grey so a page of cards stays quiet.
+   * A card's nine colours, three by three in the colour picker, **the same in
+   * every theme** (pre-MVP polish, 2026-12-03, Noah: "Plan Workspace card
+   * colors to NOT be theme dependent"). Each is a fixed face, deep enough
+   * that one fixed ink reads on all nine at 4.9:1 or better, and the nine are
+   * spread in lightness as well as hue so that they stay apart with the two
+   * commonest colour blindnesses (ΔE 9.5 at the least, 19.8 to any eye).
+   * Not one of them is a theme token, so a card looks the same on a dark desk
+   * and a light one; `notes-and-plan-look.test.ts` works all of that out.
+   * The names are the plan file's (`CARD_COLOURS`): a card keeps its colour.
    */
-  --colour-plan-plain: var(--colour-border-strong);
-  --colour-plan-yellow: var(--colour-accent);
-  --colour-plan-orange: var(--colour-orange);
-  --colour-plan-red: var(--colour-alarm);
-  --colour-plan-purple: #d3869b;
-  --colour-plan-blue: var(--colour-info);
-  --colour-plan-aqua: #8ec07c;
-  --colour-plan-green: var(--colour-affirm);
-  --colour-plan-sand: var(--colour-text);
-  --mix-plan-card: 22%;
-  --mix-plan-card-edge: 55%;
-  --mix-plan-swatch: 70%;
+  --colour-plan-card-plain: #4d4845;
+  --colour-plan-card-sand: #786950;
+  --colour-plan-card-yellow: #826503;
+  --colour-plan-card-orange: #853c00;
+  --colour-plan-card-red: #711e19;
+  --colour-plan-card-purple: #4d2f52;
+  --colour-plan-card-blue: #09507f;
+  --colour-plan-card-aqua: #1c7772;
+  --colour-plan-card-green: #4c6630;
+  /** The words on a card, and its hints (a placeholder, the grip): fixed, as the faces are. */
+  --colour-plan-card-ink: #fbf5e9;
+  /** A step quieter, for an open card's description: still 4.5:1 on every face. */
+  --colour-plan-card-ink-muted: #f3ebdc;
+  --colour-plan-card-ink-faint: #ddd3c1;
+  /** What a field on an open card is darkened toward while it is typed in: fixed too. */
+  --colour-plan-card-shade: #141414;
 }
 
 /* --- Comments (ADR-0018; the desk design, §5; `comment-cards.ts`, `comments.css`) --- */

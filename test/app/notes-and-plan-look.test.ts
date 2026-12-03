@@ -26,7 +26,8 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { MOST_OPEN_NOTES } from "../../src/notes/tabs.ts";
 import { MOST_OPEN_CARDS } from "../../src/plan/open-cards.ts";
-import { contrast, mixHex } from "../support/colour.ts";
+import { CARD_COLOURS } from "../../src/plan/plan.ts";
+import { contrast, distance, mixHex, type Vision } from "../support/colour.ts";
 
 const app = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "app", "src");
 
@@ -492,10 +493,11 @@ describe("Plan's open cards, beside the Structure button", () => {
     expect(readFileSync(join(app, "workspaces", "plan", "plan.ts"), "utf8")).not.toMatch(/descriptionBox\.scroll/);
   });
 
-  it("is compact, and wears the card's own tinted face and edge", () => {
+  it("is compact, and wears the card's own face and edge", () => {
     expect(panel).toContain("padding: var(--space-tight)");
-    expect(panel).toContain("background: color-mix(in srgb, var(--card-tint) var(--mix-plan-card), var(--colour-overlay))");
-    expect(rule(PLAN, '.plan__panel[data-colour="blue"]')).toContain("--card-tint: var(--colour-plan-blue)");
+    expect(panel).toContain("background: var(--card-face)");
+    expect(panel).toContain("border: var(--rule-thin) solid var(--card-edge)");
+    expect(rule(PLAN, '.plan__panel[data-colour="blue"]')).toContain("--card-face: var(--colour-plan-card-blue)");
   });
 
   it("has three places side by side, each card compact, all three always fitting beside the Structure button", () => {
@@ -610,10 +612,11 @@ describe("Plan's open cards, beside the Structure button", () => {
   });
 
   it("draws the description a step quieter than the title", () => {
-    expect(rule(PLAN, ".plan__panel-title, .plan__description")).toContain("color: var(--colour-text)");
+    // The card's own inks, never the theme's (pre-MVP polish, 2026-12-03).
+    expect(rule(PLAN, ".plan__panel-title, .plan__description")).toContain("color: var(--colour-plan-card-ink)");
     expect(rule(PLAN, ".plan__description")).toContain("color: var(--colour-plan-description)");
-    expect(token("--colour-plan-description")).toBe("var(--colour-muted)");
-    expect(rule(PLAN, ".plan__panel-title::placeholder, .plan__description::placeholder")).toContain("color: var(--colour-faint)");
+    expect(rule(PLAN, ".plan__panel")).toContain("--colour-plan-description: var(--colour-plan-card-ink-muted)");
+    expect(rule(PLAN, ".plan__panel-title::placeholder, .plan__description::placeholder")).toContain("color: var(--colour-plan-card-ink-faint)");
   });
 
   it("has a title and description with no box at rest, a hairline under the pointer, and a firmer edge while typed in", () => {
@@ -623,7 +626,7 @@ describe("Plan's open cards, beside the Structure button", () => {
     expect(rule(PLAN, ".plan__panel-title, .plan__description")).toContain("cursor: text");
     expect(rule(PLAN, ".plan__panel-title:hover, .plan__description-box:hover")).toContain("border-color: var(--colour-plan-field-edge)");
     expect(rule(PLAN, ".plan__panel-title:focus, .plan__description-box:focus-within")).toContain("background: var(--colour-plan-field-focus)");
-    expect(rule(PLAN, ".plan__panel-title::placeholder, .plan__description::placeholder")).toContain("color: var(--colour-faint)");
+    expect(rule(PLAN, ".plan__panel-title::placeholder, .plan__description::placeholder")).toContain("color: var(--colour-plan-card-ink-faint)");
   });
 
   it("has along its foot the palette at the left, the pages centred, and the trash at the right", () => {
@@ -655,14 +658,85 @@ describe("Plan's open cards, beside the Structure button", () => {
     expect(swatch).toContain("border-radius: var(--radius-round)");
     expect(pixels("--radius-round") * 2).toBeGreaterThanOrEqual(pixels("--size-plan-swatch"));
     // Nine named colours, each a token, each drawn on a card, the card panel and a swatch.
-    const names = ["plain", "sand", "yellow", "orange", "red", "purple", "blue", "aqua", "green"];
-    for (const name of names) {
-      expect(token(`--colour-plan-${name}`)).not.toBe("");
+    for (const name of CARD_COLOURS) {
+      expect(token(`--colour-plan-card-${name}`)).not.toBe("");
       if (name === "plain") continue;
       for (const kind of ["card", "panel", "swatch"]) {
-        expect(rule(PLAN, `.plan__${kind}[data-colour="${name}"]`)).toContain(`--card-tint: var(--colour-plan-${name})`);
+        expect(rule(PLAN, `.plan__${kind}[data-colour="${name}"]`)).toContain(`--card-face: var(--colour-plan-card-${name})`);
       }
     }
-    expect(tokens.match(/--colour-plan-(?!field|dot|past|end|beat|description|panel)[\w]+:/g)).toHaveLength(9);
+    expect(rule(PLAN, ".plan__swatch")).toContain("background: var(--card-face)");
+  });
+});
+
+/**
+ * Plan's card colours are not the theme's (pre-MVP polish, 2026-12-03, Noah:
+ * "Plan Workspace card colors to NOT be theme dependent"). Each card wears
+ * one of nine fixed faces and a fixed ink, so it reads the same on any desk.
+ */
+describe("Plan's card colours, the same in every theme", () => {
+  const face = (name: string): string => token(`--colour-plan-card-${name}`);
+  const ink = token("--colour-plan-card-ink");
+  const faint = token("--colour-plan-card-ink-faint");
+  /** Every theme's desk and raised colours: each `:root` block of the tokens that sets them. */
+  const themes = [...tokens.matchAll(/(:root[^{]*)\{([^}]*--colour-base:[^}]*)\}/g)].map((block) => ({
+    selector: block[1]!.trim(),
+    base: /--colour-base:\s*(#[0-9a-f]{6});/i.exec(block[2]!)![1]!,
+    raised: /--colour-raised:\s*(#[0-9a-f]{6});/i.exec(block[2]!)![1]!,
+  }));
+  /** A light desk, gruvbox's own, standing for the light theme Settings says is coming. */
+  const LIGHT = { selector: "light (to come)", base: "#fbf1c7", raised: "#f2e5bc" };
+
+  it("is a fixed colour for each of the nine, and a fixed ink: no theme token in any of them", () => {
+    for (const name of [...CARD_COLOURS.map((each) => `--colour-plan-card-${each}`), "--colour-plan-card-ink", "--colour-plan-card-ink-muted", "--colour-plan-card-ink-faint", "--colour-plan-card-shade"]) {
+      expect(token(name), name).toMatch(/^#[0-9a-f]{6}$/i);
+    }
+    // The old tints over the theme's grey are gone.
+    expect(tokens).not.toMatch(/--mix-plan-card|--colour-plan-(yellow|plain|sand|orange|red|purple|blue|aqua|green):/);
+    expect(themes.length).toBeGreaterThan(0);
+  });
+
+  it("draws a card, its open panel and a swatch from the face and the ink alone", () => {
+    for (const kind of ["card", "panel"]) {
+      const drawn = rule(PLAN, `.plan__${kind}`);
+      expect(drawn).toContain("--card-face: var(--colour-plan-card-plain)");
+      expect(drawn).toContain("background: var(--card-face)");
+      expect(drawn).toContain("--card-edge: color-mix(in srgb, var(--card-face) 75%, var(--colour-plan-card-ink))");
+      expect(drawn).not.toMatch(/--colour-(overlay|raised|base|border|text|muted|faint)\b/);
+    }
+    expect(rule(PLAN, ".plan__card")).toContain("color: var(--colour-plan-card-ink)");
+    // On the open card, what was the theme's ink is the card's.
+    const panel = rule(PLAN, ".plan__panel");
+    expect(panel).toContain("color: var(--colour-plan-card-ink)");
+    expect(panel).toContain("--colour-plan-description: var(--colour-plan-card-ink-muted)");
+    expect(panel).toContain("--colour-plan-panel-grip: var(--colour-plan-card-ink-faint)");
+    expect(panel).toContain("--colour-plan-panel-grip-hover: var(--colour-plan-card-ink)");
+    expect(rule(PLAN, ".plan__panel-title, .plan__description")).toContain("color: var(--colour-plan-card-ink)");
+    expect(rule(PLAN, ".plan__panel-title::placeholder, .plan__description::placeholder")).toContain("color: var(--colour-plan-card-ink-faint)");
+  });
+
+  it.each(CARD_COLOURS)("puts its ink and its quieter ink on %s at 4.5:1 or more, and its faint ink (hints) at 3:1 or more", (name) => {
+    expect(contrast(ink, face(name))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(token("--colour-plan-card-ink-muted"), face(name))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(token("--colour-plan-card-ink-muted"), face(name))).toBeLessThan(contrast(ink, face(name)));
+    expect(contrast(faint, face(name))).toBeGreaterThanOrEqual(3);
+  });
+
+  it("keeps the nine apart from one another, to any eye, and with the two commonest colour blindnesses", () => {
+    const pairs = CARD_COLOURS.flatMap((one, at) => CARD_COLOURS.slice(at + 1).map((other) => [one, other] as const));
+    const least = (vision: Vision): number => Math.min(...pairs.map(([one, other]) => distance(face(one), face(other), vision)));
+    expect(least("normal")).toBeGreaterThanOrEqual(19);
+    expect(least("deuteranopia")).toBeGreaterThanOrEqual(9);
+    expect(least("protanopia")).toBeGreaterThanOrEqual(9);
+  });
+
+  it("stands out from the desk in every theme, dark and light, where its edge and shadow do the rest", () => {
+    for (const theme of [...themes, LIGHT]) {
+      for (const name of CARD_COLOURS) {
+        const apart = Math.max(contrast(face(name), theme.base), contrast(face(name), theme.raised));
+        expect(apart, `${name} on ${theme.selector}`).toBeGreaterThanOrEqual(1.3);
+        expect(distance(face(name), theme.base), `${name} on ${theme.selector}`).toBeGreaterThanOrEqual(10);
+      }
+    }
   });
 });

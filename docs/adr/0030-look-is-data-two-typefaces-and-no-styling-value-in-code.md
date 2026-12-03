@@ -85,3 +85,16 @@ reference for v2; **its typeface is not**, outside the manuscript itself.
 - **The writer's later opinions are the point.** This ADR exists so that the styling conversation
   that has not happened yet costs a set of values when it does, rather than thirteen tickets' worth
   of edits.
+
+## Amended 2026-12-03: Plan's card colours are not the theme's
+
+Noah (pre-MVP polish): *"Plan Workspace card colors to NOT be theme dependent."* A card's nine
+colours were tints of theme colours (the accent, the alarm, the info blue…) over the theme's grey,
+so they would have shifted with every theme. They are now **nine fixed faces and a fixed ink**
+(`--colour-plan-card-*`, `--colour-plan-card-ink`, `-ink-muted`, `-ink-faint`, `-shade` in
+`tokens.css`), still tokens — no component holds a literal — but tokens no theme redefines, as the
+manuscript's face is not themeable. The ink reads on every face at 4.5:1 or better, and the faces
+are spread in lightness as well as hue so they stay apart with the two commonest colour
+blindnesses; `test/app/notes-and-plan-look.test.ts` checks both, and that every face stands off
+every theme's desk (and a light desk, for the light theme to come). A plan file keeps each card's
+colour by name (`CARD_COLOURS`), so nothing on disk changes.
