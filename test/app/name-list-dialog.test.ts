@@ -125,6 +125,6 @@ describe("the Edit menu", () => {
       command.run({ editNameList } as never, 0);
       expect(editNameList).toHaveBeenLastCalledWith(kind);
     }
-    expect(COMMANDS.filter((entry) => entry.menu?.group === "names").map((entry) => entry.label)).toEqual(["Character List", "Location List"]);
+    expect(COMMANDS.filter((entry) => entry.id.endsWith("-list")).map((entry) => entry.label)).toEqual(["Edit Character List…", "Edit Location List…"]);
   });
 });

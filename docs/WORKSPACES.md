@@ -56,7 +56,7 @@ application.
 - Declare **keyboard shortcuts**, which then appear in Settings ▸ Hotkeys under its name — from
   Home too — where the writer may rebind every one of them.
 - Open Write-ist's **own menus** and **confirm dialogs**, in its own words, and place the
-  application's **File menu** (Save Project, Open Project, Edit Project Details…, Settings…, Home).
+  application's **File menu** (Save Project, Edit Project Details…, Settings…, Open Project…, Go Home).
 - Answer the writer's **one Undo and Redo** from its own history, and be listed in **View ▸ Hotkeys**
   (Ctrl+K) whenever it is on screen.
 - Declare **settings switches**, which the application draws for it in Settings, Edit Project
@@ -586,9 +586,9 @@ const file = toolbox.menus.drop(button, { label: "File", access: "f", items });
 file.dispose();                                    // when you come down
 ```
 
-**The application's File menu** (ADR-0045, amended 2026-12-02): Save Project, Open Project, Edit
-Project Details…, Settings… and Home, the rows the Editor's File menu has, on a "File [Alt + F]"
-button. Say how you save, and place it — Notes and Plan put it just right of the workspace bar:
+**The application's File menu** (ADR-0045, amended 2026-12-02 and 2026-12-03): Save Project, Edit
+Project Details…, Settings…, Open Project… and Go Home, the rows the Editor's File menu has, on a
+"File [Alt + F]" button. Say how you save, and place it — Notes and Plan put it just right of the workspace bar:
 
 ```ts
 const file = toolbox.menus.fileMenu({ save, into, closed: () => focus() });

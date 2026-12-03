@@ -478,7 +478,7 @@ describe("in the Editor", () => {
     for (const panel of into.querySelectorAll(".desk__column")) expect(page.contains(panel)).toBe(false);
     // View ▸ Hotkeys, from the Editor's own menu.
     press("v", { altKey: true });
-    [...into.querySelectorAll<HTMLButtonElement>(".drop-menu__item")].find((item) => item.textContent!.startsWith("Hotkeys"))!.click();
+    [...into.querySelectorAll<HTMLButtonElement>(".drop-menu__item")].find((item) => item.textContent!.startsWith("Show Hotkeys…"))!.click();
     const dialog = into.querySelector("dialog[open]")!;
     expect(dialog).not.toBeNull();
     expect(page.contains(dialog)).toBe(false);

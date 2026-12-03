@@ -1,6 +1,7 @@
 /**
  * **The application's File rows** (the toolbox survey, 1g): Save Project,
- * Open Project, Edit Project Details…, Settings… and Home. They are the
+ * Edit Project Details…, Settings…, Open Project… and Go Home (in that order
+ * since 2026-12-03). They are the
  * application's, not a workspace's: the Editor's File menu has always had
  * them, and every workspace's File menu has them now, so Settings is
  * reachable from Notes and Plan without going Home first (Noah, 2026-12-02).
@@ -37,14 +38,25 @@ export interface FileRow {
   readonly act: keyof FileActions;
 }
 
-/** The rows, in their order. Settings has no key, by Noah's choice: Home's [s] and this row open it. */
+/**
+ * The rows, in their order. Settings has no key, by Noah's choice: Home's [s] and this row open it.
+ *
+ * Tidied (pre-MVP polish, 2026-12-03; Noah: "reorder, rename, and prettify
+ * some"): saving first; then the project's details, then Settings in a group
+ * of its own as before, each opening a dialog and so ending in an ellipsis;
+ * then the two ways out of the project together, last. Every label starts with a verb but
+ * Settings…, whose name is the dialog's. The ids are as they always were, so
+ * a writer's keys for them are kept.
+ */
 export const FILE_ROWS: readonly FileRow[] = [
   { id: "save", label: "Save Project", icon: Save, chord: SAVE_KEY, group: "save", act: "save" },
-  { id: "to-projects", label: "Open Project", icon: FolderOpen, group: "project", act: "toProjects" },
   { id: "edit-project-details", label: "Edit Project Details…", icon: Pencil, group: "project", act: "editProjectDetails" },
+  // In a group of its own: the application's, not the project's.
   { id: "settings", label: "Settings…", icon: Settings, group: "settings", act: "openSettings" },
+  // Open Project… goes to a screen where a project is chosen: more to choose before anything opens.
+  { id: "to-projects", label: "Open Project…", icon: FolderOpen, group: "leave", act: "toProjects" },
   // Escape is the shell's: it answers it on every screen (`LEAVE`).
-  { id: "to-home", label: "Home", icon: House, chord: { key: "Escape" }, group: "leave", act: "toHome" },
+  { id: "to-home", label: "Go Home", icon: House, chord: { key: "Escape" }, group: "leave", act: "toHome" },
 ];
 
 /** One row by its id. */

@@ -501,3 +501,11 @@ Additions only, so `TOOLBOX_VERSION` stays 3:
   between the project's name and the Goal pill (ADR-0002, amended 2026-12-03). The shell draws it —
   a lock or a question mark, and the text the workspace gives — and hides it while the workspace
   says none.
+- **The File rows, tidied** (Noah: *"reorder, rename, and prettify some"*): Save Project; Edit
+  Project Details…; Settings… (still a group of its own); then the two ways out together, **Open
+  Project…** and **Go Home** — renamed so every row starts with a verb but Settings…, and an
+  ellipsis marks each row that asks for more before it acts. The ids are unchanged, so a writer's
+  keys for them are kept; no command was removed. The Editor's own File, Edit and View items were
+  tidied the same way (`commands.ts`): *Show Draft Tree…*, *Edit Character List…*, *Edit Location
+  List…*, *View Title Page…*, *Show Hotkeys…*; Edit holds the script's things together, then Goals;
+  View puts the zoom first. Labels only — `TOOLBOX_VERSION` stays 3.

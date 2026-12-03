@@ -385,6 +385,7 @@ button.pill:focus-visible {
 }
 
 .pill__name {
+  position: relative;
   display: block;
   min-width: 0;
   overflow: hidden;
@@ -395,14 +396,35 @@ button.pill:focus-visible {
   white-space: nowrap;
 }
 
-.pill--project[data-overflowing="true"] .pill__name {
-  -webkit-mask-image: var(--image-project-pill-fade);
-  mask-image: var(--image-project-pill-fade);
+/*
+ * The fade: a band of the pill's own colour, from clear to solid, over the
+ * name's end — a gradient drawn over it rather than a mask, since nothing on
+ * the desk is masked (#159). While the name slides, its start fades too.
+ */
+.pill__name::before,
+.pill__name::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: var(--size-project-pill-fade);
+  pointer-events: none;
+  display: none;
 }
 
-.pill--project[data-scrolling="true"] .pill__name {
-  -webkit-mask-image: var(--image-project-pill-fade-both);
-  mask-image: var(--image-project-pill-fade-both);
+.pill__name::after {
+  right: 0;
+  background: var(--image-project-pill-fade-end);
+}
+
+.pill__name::before {
+  left: 0;
+  background: var(--image-project-pill-fade-start);
+}
+
+.pill--project[data-overflowing="true"] .pill__name::after,
+.pill--project[data-scrolling="true"] .pill__name::before {
+  display: block;
 }
 
 .pill--project[data-scrolling="true"] .pill__name-text {

@@ -62,7 +62,7 @@ import {
   MapPin,
   MessageSquareText,
   Redo2,
-  Search,
+  RotateCcw,
   SpellCheck,
   Target,
   Undo2,
@@ -318,19 +318,19 @@ function fromSurface(command: SurfaceCommand, keys: DeclaredHotkeys): Command {
 /** The Editor's own commands, for a surface: its kinds of named thing, and its title page if it has one. */
 const ownCommands = (surface: HostedSurface): readonly Command[] => [
   // File
-  // Save Project, Open Project, Edit Project Details…, Settings… and Home are the
+  // Save Project, Edit Project Details…, Settings…, Open Project… and Go Home are the
   // application's File rows (`FILE_ROWS`, the toolbox survey, 1g), offered in
   // every workspace's File menu; here they are rows of the Editor's own, between its own.
   { ...fromFileRow("save"), run: (host) => host.save() },
   { id: "export-as", label: "Export As…", icon: FileOutput, menu: { name: "File", group: "save" }, run: (host) => host.exportAs() },
   // Drafts (ADR-0002): from the File menu; the draft pill at the foot says which is on the paper (2026-12-03).
   { id: "lock-draft", label: "Lock this Draft…", icon: Lock, menu: { name: "File", group: "drafts" }, run: (host) => host.lockDraft() },
-  { id: "draft-tree", label: "Draft Tree…", icon: ListTree, menu: { name: "File", group: "drafts" }, run: (host) => host.draftTree() },
-  { ...fromFileRow("to-projects"), run: (host) => host.toProjects() },
+  { id: "draft-tree", label: "Show Draft Tree…", icon: ListTree, menu: { name: "File", group: "drafts" }, run: (host) => host.draftTree() },
   { ...fromFileRow("edit-project-details"), run: (host) => host.editProjectDetails() },
   // No key, by Noah's choice: Home's [s] and this item open it. (Ctrl+, is the
   // usual one, and here it is Previous Scene's.)
   { ...fromFileRow("settings"), keyless: true, run: (host) => host.openSettings() },
+  { ...fromFileRow("to-projects"), run: (host) => host.toProjects() },
   // Escape is the shell's: it answers it on every screen (`LEAVE`).
   { ...fromFileRow("to-home"), keys: "elsewhere", run: (host) => host.toHome() },
 
@@ -341,27 +341,34 @@ const ownCommands = (surface: HostedSurface): readonly Command[] => [
   // same commands. Ctrl+Shift+Z, Undo's key with Shift, redoes (`editor.ts`).
   { id: "undo", label: "Undo", icon: Undo2, ...globalKey("undo"), menu: { name: "Edit", group: "undo" }, run: (host) => host.undo() },
   { id: "redo", label: "Redo", icon: Redo2, ...globalKey("redo"), menu: { name: "Edit", group: "undo" }, run: (host) => host.redo() },
+  // The script's own things — its title page, then a list for each kind of
+  // named thing the surface tracks (ADR-0046) — together, each opening a
+  // dialog; then the writer's goals (tidied, pre-MVP polish, 2026-12-03).
   // The title page is the surface's (an extra hook, ADR-0046); its two items are offered where it has one.
   ...(surface.hooks.titlePage === undefined
     ? []
-    : [{ id: "edit-title-page", label: "Edit Title Page…", icon: FileText, menu: { name: "Edit", group: "title-page" }, run: (host) => host.editTitlePage() } satisfies Command]),
-  { id: "edit-goals", label: "Edit Goals…", icon: Target, menu: { name: "Edit", group: "goals" }, run: (host) => host.editGoals() },
-  // A list for each kind of named thing the surface tracks (ADR-0046): its
-  // title is the surface's — Character List, Location List.
+    : [{ id: "edit-title-page", label: "Edit Title Page…", icon: FileText, menu: { name: "Edit", group: "script" }, run: (host) => host.editTitlePage() } satisfies Command]),
+  // Its title is the surface's — Character List, Location List — said as what the item does.
   ...surface.names.kinds.filter((kind) => kind.listed !== false).map(
     (kind, at): Command => ({
       id: `${kind.id}-list`,
-      label: kind.title,
+      label: `Edit ${kind.title}…`,
       icon: NAME_ICONS[at] ?? Users,
-      menu: { name: "Edit", group: "names" },
+      menu: { name: "Edit", group: "script" },
       run: (host) => host.editNameList(kind.id),
     }),
   ),
+  { id: "edit-goals", label: "Edit Goals…", icon: Target, menu: { name: "Edit", group: "goals" }, run: (host) => host.editGoals() },
 
-  // View
-  ...(surface.hooks.titlePage === undefined
-    ? []
-    : [{ id: "view-title-page", label: "View Title Page", icon: Eye, menu: { name: "View", group: "title-page" }, run: (host) => host.viewTitlePage() } satisfies Command]),
+  // View: how the paper is drawn first — its zoom, then the spelling pass
+  // drawn over it — then the title page, then the Hotkeys glance, each a dialog.
+  // Zoom is heard wherever focus is, so the webview never takes the key and
+  // zooms the whole window; holding it walks the levels. Ctrl+Shift+= is `+`.
+  // View offers the two as the Zoom row's − and +, so they are listed there.
+  { id: "zoom-in", label: "Zoom In", chord: { key: "=", alsoKeys: ["+", "Add"], mod: true }, keys: "window", repeats: true, listedUnder: "View", run: (host) => host.zoomIn() },
+  { id: "zoom-out", label: "Zoom Out", chord: { key: "-", alsoKeys: ["Subtract"], mod: true }, keys: "window", repeats: true, listedUnder: "View", run: (host) => host.zoomOut() },
+  { id: "zoom", label: "Zoom", icon: ZoomIn, steps: { less: "zoom-out", more: "zoom-in", count: ZOOM_LEVELS, at: (host) => host.zoomLevel() }, menu: { name: "View", group: "zoom" }, run: () => {} },
+  { id: "reset-zoom", label: "Reset Zoom", icon: RotateCcw, chord: { key: "0", mod: true }, keys: "window", menu: { name: "View", group: "zoom" }, run: (host) => host.resetZoom() },
   // The switch's name, icon and key are the toolbox's, as Notes' are (the toolbox survey, 1c).
   {
     id: "toggle-spellcheck",
@@ -372,17 +379,13 @@ const ownCommands = (surface: HostedSurface): readonly Command[] => [
     checked: (host) => host.spellcheckOn(),
     run: (host) => host.toggleSpellcheck(),
   },
-  // Zoom is heard wherever focus is, so the webview never takes the key and
-  // zooms the whole window; holding it walks the levels. Ctrl+Shift+= is `+`.
-  // View offers the two as the Zoom row's − and +, so they are listed there.
-  { id: "zoom-in", label: "Zoom In", chord: { key: "=", alsoKeys: ["+", "Add"], mod: true }, keys: "window", repeats: true, listedUnder: "View", run: (host) => host.zoomIn() },
-  { id: "zoom-out", label: "Zoom Out", chord: { key: "-", alsoKeys: ["Subtract"], mod: true }, keys: "window", repeats: true, listedUnder: "View", run: (host) => host.zoomOut() },
-  { id: "zoom", label: "Zoom", icon: ZoomIn, steps: { less: "zoom-out", more: "zoom-in", count: ZOOM_LEVELS, at: (host) => host.zoomLevel() }, menu: { name: "View", group: "zoom" }, run: () => {} },
-  { id: "reset-zoom", label: "Reset Zoom", icon: Search, chord: { key: "0", mod: true }, keys: "window", menu: { name: "View", group: "zoom" }, run: (host) => host.resetZoom() },
+  ...(surface.hooks.titlePage === undefined
+    ? []
+    : [{ id: "view-title-page", label: "View Title Page…", icon: Eye, menu: { name: "View", group: "title-page" }, run: (host) => host.viewTitlePage() } satisfies Command]),
   // One of the application's global keys (the toolbox survey, 1f): Ctrl+K is
   // answered by the application wherever focus is, in every workspace, and
   // opens the glance for whichever is on screen. Offered here in View.
-  { id: "keyboard-shortcuts", label: "Hotkeys", icon: Keyboard, ...globalKey("keyboard-shortcuts"), keys: "elsewhere", menu: { name: "View", group: "shortcuts" }, run: (host) => host.keyboardShortcuts() },
+  { id: "keyboard-shortcuts", label: "Show Hotkeys…", icon: Keyboard, ...globalKey("keyboard-shortcuts"), keys: "elsewhere", menu: { name: "View", group: "shortcuts" }, run: (host) => host.keyboardShortcuts() },
 
   // The workspace bar's tabs, Alt and each manifest's key, are listed here too,
   // just before these two — read from the registry, not written in this table

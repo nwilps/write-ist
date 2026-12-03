@@ -1697,7 +1697,7 @@ describe("the application's File menu in Notes and Plan (the toolbox survey, 1g)
     alt("3");
     await vi.waitFor(() => expect(fileButton(into)).not.toBeNull());
     alt("f");
-    expect(shownItems(into)).toEqual(["Save Project", "Open Project", "Edit Project Details…", "Settings…", "Home"]);
+    expect(shownItems(into)).toEqual(["Save Project", "Edit Project Details…", "Settings…", "Open Project…", "Go Home"]);
     // The Editor's File menu, behind Plan, stays shut.
     expect(into.querySelectorAll(".drop-menu:not([hidden])")).toHaveLength(1);
   });
@@ -1728,7 +1728,7 @@ describe("the application's File menu in Notes and Plan (the toolbox survey, 1g)
     alt("2");
     await vi.waitFor(() => expect(fileButton(into)).not.toBeNull());
     fileButton(into)!.click();
-    [...into.querySelectorAll<HTMLButtonElement>(".drop-menu__item")].find((item) => item.textContent!.startsWith("Home"))!.click();
+    [...into.querySelectorAll<HTMLButtonElement>(".drop-menu__item")].find((item) => item.textContent!.startsWith("Go Home"))!.click();
     expect(homes).toBe(1);
   });
 
@@ -1759,7 +1759,7 @@ describe("the application's File menu in Notes and Plan (the toolbox survey, 1g)
         for (const each of [list, ...items]) expect(getComputedStyle(each).pointerEvents, each.textContent!).not.toBe("none");
       }
       // A whole click, as the pointer makes it: the menu's outside-click watch must not close it first.
-      const home = [...into.querySelectorAll<HTMLButtonElement>(".drop-menu:not([hidden]) .drop-menu__item")].find((item) => item.textContent!.startsWith("Home"))!;
+      const home = [...into.querySelectorAll<HTMLButtonElement>(".drop-menu:not([hidden]) .drop-menu__item")].find((item) => item.textContent!.startsWith("Go Home"))!;
       home.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true }));
       home.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
       home.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, cancelable: true }));

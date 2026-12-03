@@ -90,11 +90,16 @@ describe("the bottom pills", () => {
       expect(rule(".pill__name-text")).toContain("display: inline-block");
     });
 
-    it("fades the end of a name that does not fit, with tokens", () => {
-      const faded = rule('.pill--project[data-overflowing="true"] .pill__name');
-      expect(faded).toContain("mask-image: var(--image-project-pill-fade)");
-      expect(faded).toContain("-webkit-mask-image: var(--image-project-pill-fade)");
-      expect(tokens).toMatch(/--image-project-pill-fade:\s*linear-gradient\(\s*to right,\s*black calc\(100% - var\(--size-project-pill-fade\)\),\s*transparent\s*\)/);
+    it("fades the end of a name that does not fit, with tokens, and masks nothing (#159)", () => {
+      const fade = rule(".pill__name::after");
+      expect(fade).toContain("background: var(--image-project-pill-fade-end)");
+      expect(fade).toContain("width: var(--size-project-pill-fade)");
+      expect(rule(".pill__name::before")).toContain("background: var(--image-project-pill-fade-start)");
+      expect(editor).toMatch(/\.pill--project\[data-overflowing="true"\] \.pill__name::after,\s*\.pill--project\[data-scrolling="true"\] \.pill__name::before \{\s*display: block;/);
+      // Drawn in the pill's own colour, so it is the pill's edge the name fades into.
+      expect(tokens).toContain("--image-project-pill-fade-end: linear-gradient(to right, transparent, var(--colour-raised));");
+      expect(rule(".pill")).toContain("background: var(--colour-raised)");
+      expect(editor).not.toMatch(/mask-image/);
     });
 
     it("keeps the whole name for a screen reader, as its name, with no system tooltip", () => {

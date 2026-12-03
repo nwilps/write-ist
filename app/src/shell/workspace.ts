@@ -407,7 +407,7 @@ export interface Toolbox {
     readonly drop: (trigger: HTMLButtonElement, spec: MenuSpec) => DropMenu;
     /**
      * **The application's File menu** (the toolbox survey, 1g): Save Project,
-     * Open Project, Edit Project Details…, Settings… and Home, the rows the
+     * Edit Project Details…, Settings…, Open Project… and Go Home, the rows the
      * Editor's File menu has, on a "File" button that Alt+F opens. The
      * workspace places its `anchor` (beside the workspace bar, say, with
      * `pills.setBesideBar`) and says how it saves; the rest is the

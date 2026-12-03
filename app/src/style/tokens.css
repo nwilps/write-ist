@@ -296,18 +296,8 @@
   --size-character: 1ch;
   --size-project-pill-fade: 16px;
   --duration-project-pill-scroll: 9s;
-  --image-project-pill-fade: linear-gradient(
-    to right,
-    black calc(100% - var(--size-project-pill-fade)),
-    transparent
-  );
-  --image-project-pill-fade-both: linear-gradient(
-    to right,
-    transparent,
-    black var(--size-project-pill-fade),
-    black calc(100% - var(--size-project-pill-fade)),
-    transparent
-  );
+  --image-project-pill-fade-end: linear-gradient(to right, transparent, var(--colour-raised));
+  --image-project-pill-fade-start: linear-gradient(to left, transparent, var(--colour-raised));
   --space-tab-gap: 32px;
   /**
    * The paper fading off under the window's top and bottom edges: bands as

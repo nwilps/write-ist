@@ -583,7 +583,7 @@ describe("View ▸ Hotkeys", () => {
     const keyboardShortcuts = vi.fn();
     const host = { keyboardShortcuts, spellcheckOn: () => false, view: () => undefined } as unknown as CommandHost;
     const view = editorMenus(host)["View"]!;
-    const item = view.find((entry) => "label" in entry && entry.label === "Hotkeys");
+    const item = view.find((entry) => "label" in entry && entry.label === "Show Hotkeys…");
     expect(hintNow(item as MenuItem)).toBe("[Ctrl + K]");
     expect(view[view.indexOf(item!) - 1]).toEqual({ divider: true });
     // The application answers its key, wherever focus is: the Editor only offers the item.
@@ -595,7 +595,7 @@ describe("View ▸ Hotkeys", () => {
   it("shows the writer's own key for it in the menu, set once for every workspace", () => {
     useKeyBindings({ "keyboard-shortcuts": [{ key: "h", alt: true }] });
     const host = { keyboardShortcuts: vi.fn(), spellcheckOn: () => false, view: () => undefined } as unknown as CommandHost;
-    const item = editorMenus(host)["View"]!.find((entry) => "label" in entry && entry.label === "Hotkeys");
+    const item = editorMenus(host)["View"]!.find((entry) => "label" in entry && entry.label === "Show Hotkeys…");
     expect(hintNow(item as MenuItem)).toBe("[Alt + H]");
   });
 });

@@ -163,7 +163,7 @@ async function lockAs(into: HTMLElement, kind: "first" | "Revision" | "New Draft
 }
 
 async function openTree(into: HTMLElement): Promise<HTMLDialogElement> {
-  fileItem(into, "Draft Tree…")!.click();
+  fileItem(into, "Show Draft Tree…")!.click();
   await vi.waitFor(() => expect(dialog()?.getAttribute("aria-label")).toBe("Draft Tree"));
   return dialog()!;
 }
@@ -231,7 +231,7 @@ describe("the File menu", () => {
   it("offers Lock this Draft… and Draft Tree…", async () => {
     const into = await editing();
     expect(fileItem(into, "Lock this Draft…")).toBeDefined();
-    expect(fileItem(into, "Draft Tree…")).toBeDefined();
+    expect(fileItem(into, "Show Draft Tree…")).toBeDefined();
     expect(into.querySelector(".locked-draft")).toBeNull();
   });
 });

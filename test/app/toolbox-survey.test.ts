@@ -181,7 +181,7 @@ describe("the application's File rows (1g)", () => {
   it("are one list: the Editor's File menu writes them, and every other workspace's File menu is made of them", async () => {
     const { FILE_ROWS, fileMenuItems } = await import("../../app/src/menus/file-rows.ts");
     const { commandById } = await import("../../app/src/workspaces/editor/commands.ts");
-    expect(FILE_ROWS.map((row) => row.label)).toEqual(["Save Project", "Open Project", "Edit Project Details…", "Settings…", "Home"]);
+    expect(FILE_ROWS.map((row) => row.label)).toEqual(["Save Project", "Edit Project Details…", "Settings…", "Open Project…", "Go Home"]);
     for (const row of FILE_ROWS) {
       const command = commandById(row.id)!;
       expect([command.label, command.icon, command.menu], row.id).toEqual([row.label, row.icon, { name: "File", group: row.group }]);
@@ -191,12 +191,12 @@ describe("the application's File rows (1g)", () => {
     expect(entries.map((entry) => ("divider" in entry ? "—" : (entry as MenuItem).label))).toEqual([
       "Save Project",
       "—",
-      "Open Project",
       "Edit Project Details…",
       "—",
       "Settings…",
       "—",
-      "Home",
+      "Open Project…",
+      "Go Home",
     ]);
     const items = entries.filter((entry): entry is MenuItem => "label" in entry);
     expect(items.map((item) => hintNow(item))).toEqual(["[Ctrl + S]", undefined, undefined, undefined, "[Esc]"]);
