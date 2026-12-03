@@ -263,43 +263,6 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
       owed = false;
       if (from !== 0) keyLogCost("settle", performance.now() - from);
     };
-    /**
-     * What typing the last press taken and drawing it cost: its own work (the
-     * key's handling and the edit), and then however much longer than a frame
-     * the frame after it took. WebKitGTK lays out and paints after a frame's
-     * callbacks, on a timer of its own, so a task after one frame comes before
-     * that work; the next frame cannot start until it is done. A held key's
-     * repeat is typed no faster than this (`KeyRepeatPacer.measured`).
-     *
-     * A frame's own length starts at a 60 Hz screen's and is only ever learnt
-     * shorter (a faster screen's): a gap with drawing in it is never taken
-     * for one, or the drawing would be measured as free.
-     */
-    let paintAsked = false;
-    let frameLength = 1000 / 60;
-    let workFrom = 0;
-    let workTo = 0;
-    const askPainted = (now: number): void => {
-      workFrom = now;
-      workTo = performance.now();
-      if (paintAsked) return;
-      paintAsked = true;
-      nextFrame(() => {
-        const first = performance.now();
-        nextFrame(() => {
-          paintAsked = false;
-          const between = performance.now() - first;
-          // The shortest gap between two frames seen: a frame's own length, nothing drawn in it.
-          frameLength = Math.min(frameLength, Math.max(between, 1));
-          pacer.measured(workTo - workFrom + Math.max(0, between - frameLength));
-          if (keyLogOn()) keyLogCost("painted", pacer.cost);
-        });
-      });
-    };
-    /** The edit a press made is part of what it cost. */
-    const worked = (): void => {
-      if (paintAsked) workTo = performance.now();
-    };
     const held = {
       holding: (): boolean => pacer.holding,
       down: (event: KeyboardEvent): boolean => {
@@ -310,7 +273,6 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
           event.preventDefault();
           return true;
         }
-        askPainted(now);
         if (pacer.holding) askFrame();
         return false;
       },
@@ -335,7 +297,6 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
         catchUp(writing);
         return false;
       },
-      worked,
       /** An edit while a key is held: the panels and cards wait for the catch-up. */
       owe: (): void => {
         owed = true;
@@ -926,7 +887,6 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
         } else shown(writing);
         if (from !== 0) keyLogEdit(performance.now() - from);
         if (transaction.docChanged || transaction.selectionSet) restPlace();
-        keys.worked();
       },
       // The explicit save ADR-0028 pairs with autosave, and the other keys
       // the Editor answers while the paper has focus — all from the command

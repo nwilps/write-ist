@@ -27,7 +27,6 @@ import {
   KeyRepeatPacer,
   REPEATS_PER_FRAME,
   STALE_REPEAT_MS,
-  TYPED_SPACING,
   type KeyPressTimed,
 } from "../../src/editing/key-repeat.ts";
 import type { Filesystem } from "../../src/project/filesystem.ts";
@@ -125,8 +124,6 @@ function hold(held: Held, pacer?: KeyRepeatPacer): Played {
       continue;
     }
     now += held.costMs;
-    // Typed and drawn: the editor says what it cost (`measured`), as the application does two frames on.
-    pacer?.measured(held.costMs);
     lastTaken = now;
     taken += 1;
   }
@@ -149,8 +146,8 @@ describe("a held key, on a system that dates its repeats", () => {
       // Never more waiting than the system sends in that time.
       expect(played.longestQueue).toBeLessThanOrEqual(Math.ceil(((STALE_REPEAT_MS + costMs) * rate) / 1000) + 1);
       expect(played.pressesDropped).toBe(0);
-      // It still repeats: one typed, then half as long again left free, so no queue builds.
-      expect(played.taken).toBeGreaterThanOrEqual(Math.floor(1700 / (costMs * TYPED_SPACING + 1000 / rate)));
+      // It still repeats, as fast as the editor can.
+      expect(played.taken).toBeGreaterThan(40);
     });
   }
 
@@ -195,11 +192,13 @@ describe("a held key, on a system whose repeats say nothing of themselves", () =
     });
   }
 
-  it("drops none from a system it keeps up with, from the first hold", () => {
+  it("drops none, but the one that learns the system's pace, from a system it keeps up with", () => {
     const pacer = new KeyRepeatPacer();
     const sent = 1 + Math.ceil((2000 - 300) / 25);
+    const first = hold({ rate: 40, holdMs: 2000, costMs: 4, flagged: false, dated: false }, pacer);
+    expect(first.taken).toBeGreaterThanOrEqual(sent - 1);
+    // Learnt once, kept: the next hold loses nothing.
     expect(hold({ rate: 40, holdMs: 2000, costMs: 4, flagged: false, dated: false }, pacer).taken).toBe(sent);
-    expect(hold({ rate: 40, holdMs: 2000, costMs: 4, paired: true }, new KeyRepeatPacer()).taken).toBe(sent);
   });
 
   it(`takes at most ${REPEATS_PER_FRAME} repeats between two frames`, () => {
@@ -220,13 +219,22 @@ describe("a held key on Wayland, as Noah's key log showed it: each repeat a rele
         expect(played.runOnMs).toBeLessThanOrEqual(costMs);
         expect(played.pressesDropped).toBe(0);
         // The queue never more than the system sends while one keystroke is typed, and a little.
-        expect(played.longestQueue).toBeLessThanOrEqual(Math.ceil((costMs * TYPED_SPACING * rate) / 1000) + 2);
-        // It repeats as fast as the paper is drawn, and no faster than the system sends.
-        const sent = 1 + Math.ceil((2000 - 250) / (1000 / rate));
-        expect(played.taken).toBeGreaterThanOrEqual(Math.min(sent, Math.floor(1750 / (costMs * TYPED_SPACING + 1000 / rate))));
+        expect(played.longestQueue).toBeLessThanOrEqual(Math.ceil((costMs * rate) / 1000) + 2);
+        // It repeats as fast as the paper is drawn — one typed, the queue behind it drained, the next
+        // waited for — and no faster than the system sends, less the one that learns its pace.
+        const every = 1000 / rate;
+        const sent = 1 + Math.ceil((2000 - 250) / every);
+        expect(played.taken).toBeGreaterThanOrEqual(Math.min(sent - 1, Math.floor(1750 / (costMs + 2 * every))));
       });
     }
   }
+
+  it("drops none, but the one that learns the system's pace, from a system it keeps up with", () => {
+    const pacer = new KeyRepeatPacer();
+    const sent = 1 + Math.ceil((2000 - 250) / 25);
+    expect(hold({ rate: 40, holdMs: 2000, costMs: 4, delayMs: 250, paired: true }, pacer).taken).toBeGreaterThanOrEqual(sent - 1);
+    expect(hold({ rate: 40, holdMs: 2000, costMs: 4, delayMs: 250, paired: true }, pacer).taken).toBe(sent);
+  });
 
   it("ran on for seconds without the pacer — the defect as the log has it", () => {
     const played = hold({ rate: 40, holdMs: 1750, costMs: 60, delayMs: 250, paired: true });
@@ -314,7 +322,6 @@ describe("what is never dropped", () => {
     for (let n = 0; n < 12; n++) {
       const at = 1000 + n * 40;
       expect(pacer.drop(press("Backspace", at), at + 600)).toBe(false);
-      pacer.measured(60);
       expect(pacer.release("Backspace", at + 20, at + 661)).toBe(true);
     }
   });

@@ -303,12 +303,17 @@ describe("a held key on Wayland, replayed through the Editor (the shape of Noah'
     });
   }
 
-  it("types every repeat when the paper keeps up", () => {
-    const from = 10_100;
-    const sent = held({ ...A, from, holdMs: 1_000, shape: "wayland" });
-    const before = view().state.doc.textContent.length;
-    play(sent, { keydown: 1, typing: 3, draw: 4, cancelled: 0.5 });
-    expect(view().state.doc.textContent.length - before).toBe(1 + (sent.length - 2) / 2);
+  it("types every repeat when the paper keeps up, but the one that learns the system's pace, once", () => {
+    const quick = { keydown: 1, typing: 3, draw: 4, cancelled: 0.5 };
+    const first = held({ ...A, from: 10_100, holdMs: 1_000, shape: "wayland" });
+    const sent = 1 + (first.length - 2) / 2;
+    let before = view().state.doc.textContent.length;
+    play(first, quick);
+    expect(view().state.doc.textContent.length - before).toBeGreaterThanOrEqual(sent - 1);
+    // Learnt once, kept: the next hold loses nothing.
+    before = view().state.doc.textContent.length;
+    play(held({ ...A, from: 12_000, holdMs: 1_000, shape: "wayland" }), quick);
+    expect(view().state.doc.textContent.length - before).toBe(sent);
   });
 });
 

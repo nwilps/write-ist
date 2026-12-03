@@ -39,17 +39,22 @@
  * - **A press dated no later than its key's last release is a repeat** too:
  *   a release and press made together, by the system and not by a hand (X11
  *   sends its repeats so, where it does not mark them).
- * - **A repeat is typed no faster than the paper can be drawn.** After one is
- *   typed, the editor measures what typing and drawing it cost (`measured`).
- *   Another is taken only once a quarter as long again has passed since, and
- *   the ones in between are dropped. A dropped repeat costs next to nothing,
- *   so in that quarter the waiting ones drain, and a queue cannot build: when
- *   the key is let go, the release is heard at once. A paper that keeps up is
- *   never held back by it.
  * - Where repeats do carry their own times, one sent longer ago than
  *   `staleMs` is dropped as well (the first version's rule). How long ago is
  *   measured against the least wait of the last few presses that were not
  *   repeats — the clocks' difference, learnt while the writer types.
+ * - Where they do not — Wayland's are all dated with the first press —
+ *   **a queue is told by its pace** (e474e83's rule, which never ran there,
+ *   because the pairs were not known for repeats). A dropped repeat costs the
+ *   editor next to nothing, so the next one, if it was waiting, arrives at
+ *   once; one that arrives after a pause was sent while the queue was empty,
+ *   and is taken. After a repeat that was typed, the next is taken only if
+ *   the typing took no longer than the system's own pace between repeats —
+ *   learnt from those pauses — and dropped otherwise, as one that waited
+ *   behind it. Until the pace is known, the second repeat of the first key
+ *   held is dropped to learn it: one character, once. For a pair, its pause
+ *   is counted to its release, which comes first: the two halves of a pair
+ *   reach the page as much as 20 ms apart on a busy machine (the log).
  * - **At most two repeats are taken between two frames** drawn.
  * - A repeat of a key that has been let go — one still in the queue when the
  *   release was heard — is dropped, always.
@@ -120,12 +125,12 @@ const FRESH_WAITS = 16;
  * no hand makes. Clocks round; a key's travel takes tens of milliseconds.
  */
 export const SAME_INSTANT_MS = 1;
-/**
- * A repeat is taken only once this many times what the last one cost has
- * passed since it: the quarter left over drains the repeats that waited, each
- * dropped for a millisecond or two, while the system sends one every 25 ms.
- */
-export const TYPED_SPACING = 1.25;
+/** A repeat arriving this soon after a dropped one was waiting behind it. */
+export const QUEUED_WITHIN_MS = 4;
+/** The pauses the system's pace between repeats is learnt from. */
+const PACES = 8;
+/** A repeat that came this much slower than the system's pace after a typed one waited behind it. */
+export const PACE_SLACK = 1.5;
 
 /** The input a held key makes, and only that: never a paste, a drop, an undo or a spelling's correction. */
 const KEYED_INPUT = new Set([
@@ -152,7 +157,7 @@ function dated(stamp: number | undefined): stamp is number {
 }
 
 /** Why a press was dropped, for the key log. */
-export type DropReason = "ghost" | "stale" | "pace" | "frame";
+export type DropReason = "ghost" | "stale" | "queued" | "pace" | "frame";
 
 export class KeyRepeatPacer {
   private readonly staleMs: number;
@@ -174,11 +179,14 @@ export class KeyRepeatPacer {
   private frameAt = Number.NEGATIVE_INFINITY;
   /** The last press was dropped: the input it would have made is cancelled too. */
   private swallow = false;
-  /** When the last press that was typed arrived, and whether what it cost has been measured since. */
-  private typedAt = Number.NEGATIVE_INFINITY;
-  private typedDrawn = true;
-  /** What typing one press and drawing it last cost: from its arrival until the paper showing it was drawn. */
-  private typingCost = 0;
+  /** When the last key press arrived, whether it was typed, and whether it was a repeat. */
+  private lastArrival = Number.NEGATIVE_INFINITY;
+  private lastTaken = false;
+  private lastWasRepeat = false;
+  /** When a repeat's own release (Wayland) was last heard: the pair's pause is counted to it. */
+  private pairHeard = Number.NaN;
+  /** The pauses after a dropped repeat: the longest is about the system's pace between repeats. */
+  private readonly paces: number[] = [];
   /** A key press came since the last input. */
   private pressed = false;
   private repeating = false;
@@ -202,22 +210,6 @@ export class KeyRepeatPacer {
     if (Number.isFinite(now)) this.frameAt = now;
   }
 
-  /**
-   * What typing the last press taken and drawing it cost, in milliseconds,
-   * measured once the paper showing it was drawn. A held key is typed no
-   * faster than this.
-   */
-  measured(cost: number): void {
-    if (this.typedDrawn) return;
-    this.typedDrawn = true;
-    this.typingCost = Math.max(0, cost);
-  }
-
-  /** What typing one press and drawing it last cost, in milliseconds: for the key log. */
-  get cost(): number {
-    return this.typingCost;
-  }
-
   /** What was decided of the last press: whether it was taken as a repeat, and why it was dropped, if it was. */
   get last(): { readonly repeat: boolean; readonly dropped?: DropReason } {
     return this.verdict;
@@ -230,16 +222,19 @@ export class KeyRepeatPacer {
   drop(press: KeyPressTimed, now: number): boolean {
     this.pressed = true;
     this.swallow = false;
-    const dropped = this.decide(press, now);
+    // A pair's pause is counted to its release, heard just before it.
+    const heard = Number.isFinite(this.pairHeard) && this.pairHeard >= this.lastArrival ? this.pairHeard : now;
+    const gap = heard - this.lastArrival;
+    this.pairHeard = Number.NaN;
+    this.lastArrival = now;
+    const dropped = this.decide(press, now, gap);
     this.verdict = { repeat: this.repeating, ...(dropped === undefined ? {} : { dropped }) };
-    if (dropped === undefined) {
-      this.typedAt = now;
-      this.typedDrawn = false;
-    }
+    this.lastTaken = dropped === undefined;
+    this.lastWasRepeat = this.repeating;
     return dropped !== undefined;
   }
 
-  private decide(press: KeyPressTimed, now: number): DropReason | undefined {
+  private decide(press: KeyPressTimed, now: number, gap: number): DropReason | undefined {
     if (inputMethods(press)) {
       this.repeating = false;
       return undefined;
@@ -253,6 +248,7 @@ export class KeyRepeatPacer {
       !held &&
       dated(press.timeStamp) &&
       press.timeStamp <= up.stamp + SAME_INSTANT_MS &&
+      now >= up.heard &&
       now - up.heard < HELD_WITHIN_MS;
     const ghost = code !== undefined && !held && !paired && press.repeat && this.released.has(code);
     if (code !== undefined) {
@@ -277,9 +273,7 @@ export class KeyRepeatPacer {
     this.repeating = !ghost;
     let dropped: DropReason | undefined;
     if (ghost) dropped = "ghost";
-    else if (this.late(press, now)) dropped = "stale";
-    else if (this.tooSoon(now)) dropped = "pace";
-    else if (this.overBudget(now)) dropped = "frame";
+    else dropped = this.late(press, now, gap) ?? (this.overBudget(now) ? "frame" : undefined);
     this.swallow = dropped !== undefined;
     return dropped;
   }
@@ -295,6 +289,7 @@ export class KeyRepeatPacer {
       const pressed = this.pressedAt.get(key);
       if (this.down.has(key) && dated(timeStamp) && dated(pressed) && timeStamp <= pressed + SAME_INSTANT_MS) {
         this.swallow = false;
+        this.pairHeard = now;
         return false;
       }
       this.down.delete(key);
@@ -317,6 +312,7 @@ export class KeyRepeatPacer {
     this.repeating = false;
     this.swallow = false;
     this.lastKey = undefined;
+    this.pairHeard = Number.NaN;
   }
 
   /**
@@ -336,22 +332,28 @@ export class KeyRepeatPacer {
     return orphan && this.overBudget(now);
   }
 
-  /** Whether this repeat waited behind others, by the time it carries, where it carries its own. */
-  private late(press: KeyPressTimed, now: number): boolean {
+  /** Whether this repeat waited behind others: by its time where it carries one, by its pace where not. */
+  private late(press: KeyPressTimed, now: number, gap: number): DropReason | undefined {
     const stamp = press.timeStamp;
     const movedOn = dated(stamp) && stamp > this.lastStamp;
     this.lastStamp = stamp;
-    // The least wait of a press is the clocks' difference, not a queue.
-    return movedOn && this.freshWaits.length > 0 && now - stamp - Math.min(...this.freshWaits) > this.staleMs;
-  }
-
-  /**
-   * Whether the last press typed is too recent to type another: the paper
-   * drawn no faster than it can be. Until the last one is measured, by what
-   * the one before it cost.
-   */
-  private tooSoon(now: number): boolean {
-    return now - this.typedAt < TYPED_SPACING * this.typingCost;
+    if (movedOn && this.freshWaits.length > 0) {
+      // The least wait of a press is the clocks' difference, not a queue.
+      return now - stamp - Math.min(...this.freshWaits) > this.staleMs ? "stale" : undefined;
+    }
+    if (!this.lastTaken) {
+      // After a dropped one, which cost nothing: at once is a queue, a pause is not.
+      if (gap < QUEUED_WITHIN_MS) return "queued";
+      this.paces.push(gap);
+      if (this.paces.length > PACES) this.paces.shift();
+      return undefined;
+    }
+    // After a typed one: queued behind it if typing it took longer than the
+    // system's pace. Not after the first press, which the system waits longer after.
+    if (!this.lastWasRepeat) return undefined;
+    // The pace not known yet: this one is let go to learn it from the next (once, while the page is open).
+    if (this.paces.length === 0) return "pace";
+    return gap > PACE_SLACK * Math.max(...this.paces) ? "pace" : undefined;
   }
 
   private overBudget(now: number): boolean {

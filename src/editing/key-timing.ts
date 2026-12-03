@@ -23,13 +23,13 @@
  *
  * Added after the first log from Noah's laptop, for the next (still no text):
  * `held` (the editor took the press, or the release, as a held key's repeat),
- * `why` (why a repeat was dropped: `ghost`, `stale`, `pace`, `frame`),
+ * `why` (why a repeat was dropped: `ghost`, `stale`, `queued`, `pace`,
+ * `frame`; an input dropped with its press says `pace`),
  * `sameKey` (the same physical key as the key event before it — whether, not
  * which), `codeKnown` (the system said which physical key at all),
  * `composing` (an input method's composition was open), `process` (the input
  * method had the key: `Process`, which `key` writes as `"char"`) and
- * `shifted` (Shift was down). A `painted` line's `cost` is what the editor
- * measured typing one press and drawing it to cost.
+ * `shifted` (Shift was down).
  */
 interface Line {
   type: string;
