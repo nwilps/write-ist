@@ -603,3 +603,21 @@ additions; nothing was removed, renamed or made to promise something else.
 **Not measured, said plainly.** The plan above asked for the corpus's Location List and
 whole-scene-heading counts before and after. This change was made without the corpus (it stays
 unset in agent sessions), so those numbers are still to be taken by hand.
+
+## Amended 2026-12-03: the words in a selection (pre-MVP polish)
+
+Noah's list: *"Text Selection to show Relative Word Count."* With words selected, the counts pill
+says how many of the whole they are — `p. ~3 / 112 | w. 123 of 18,402` — and goes back to
+`w. 18,402` when the selection collapses. Two additions to `counts`, so `SURFACE_VERSION` stays 1:
+
+- `counts.selectedWords?(doc, from, to)`, optional: the words between two positions by the rule
+  `counts.words` counts by — for the screenplay the ledger's (ADR-0017): split on whitespace, cut
+  material and the title page left out, a comment never a word (`wordsBetween`, `counts.ts`). A
+  line wholly inside the selection is counted as `wordsIn` counts it, remembered, so selecting the
+  whole script costs no more than its count.
+- `counts.text(page, pages, words, selected?)`: the optional fourth number.
+
+The session asks for it only when the selection is not empty, so the typing path — whose selection
+is a caret — never counts anything more (`manuscript-session.test.ts` holds it to that; the
+keystroke budget is unchanged). Notes says its own selection the same way, `w. 3 of 6`, from its
+own count (`wordsOf`, the same rule).

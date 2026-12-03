@@ -7,6 +7,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { TextSelection } from "prosemirror-state";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { PAUSE, type Clock } from "../../src/project/autosave.ts";
 import type { Project } from "../../src/project/bundle.ts";
@@ -111,6 +112,19 @@ describe("typing in Notes", () => {
     expect(states.at(-1)).toBe("saved");
     // Runs of anything but whitespace, the lone "#" among them, as the Editor counts.
     expect(status.at(-1)).toBe("w. 7");
+  });
+
+  it("says the words selected as so many of the note's, across lines, and the total again when the selection goes (pre-MVP polish, 2026-12-03)", async () => {
+    const { session, type, enter, status } = await open();
+    type("The ferry crosses");
+    enter();
+    type("at night, slowly.");
+    expect(status.at(-1)).toBe("w. 6");
+    // "ferry crosses" on the first line and "at" on the second.
+    session.select(4, 20);
+    expect(status.at(-1)).toBe("w. 3 of 6");
+    session.apply(session.state.tr.setSelection(TextSelection.create(session.state.doc, 2)));
+    expect(status.at(-1)).toBe("w. 6");
   });
 
   it("opens what the file holds, and writes nothing for notes opened and left", async () => {

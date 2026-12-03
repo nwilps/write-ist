@@ -148,6 +148,33 @@ describe("opening a manuscript", () => {
   });
 });
 
+describe("the words in a selection (pre-MVP polish, 2026-12-03)", () => {
+  it("are said in the counts as so many of the whole while words are selected, and go when the selection does", async () => {
+    const { session, heard } = await aSession();
+    const total = screenplaySurface.counts.words(session.state.doc);
+    const from = startOfElement(session.state, 1);
+    const to = startOfElement(session.state, 4);
+    session.apply(session.state.tr.setSelection(TextSelection.create(session.state.doc, from, to)));
+    const selected = screenplaySurface.counts.selectedWords!(session.state.doc, from, to);
+    expect(selected).toBeGreaterThan(0);
+    expect(heard.status.at(-1)).toMatch(new RegExp(`\\| w\\. ${selected} of ${new Intl.NumberFormat("en-US").format(total)}$`));
+    session.apply(session.state.tr.setSelection(TextSelection.create(session.state.doc, to)));
+    expect(heard.status.at(-1)).toMatch(new RegExp(`\\| w\\. ${new Intl.NumberFormat("en-US").format(total)}$`));
+  });
+
+  it("are never counted on a keystroke whose selection is a caret: off the typing path", async () => {
+    const counting = vi.spyOn(screenplaySurface.counts, "selectedWords");
+    try {
+      const { session } = await aSession();
+      typeInto(session, 3);
+      typeInto(session, 3, "y");
+      expect(counting).not.toHaveBeenCalled();
+    } finally {
+      counting.mockRestore();
+    }
+  });
+});
+
 describe("a keystroke", () => {
   it("marks the work unsaved, restarts the pause and says so", async () => {
     const { session, heard } = await aSession();

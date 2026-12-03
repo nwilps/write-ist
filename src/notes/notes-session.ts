@@ -101,7 +101,20 @@ export function notesSession(ports: NotesSessionPorts, read: WorkspaceFileRead):
   let state = stateFor(read.text);
   let text = read.text;
 
-  const showWords = (): void => ports.setStatus(`w. ${new Intl.NumberFormat("en-US").format(wordsOf(text))}`);
+  // The note's words, counted when the text changes; and with words
+  // selected, how many of them are (pre-MVP polish, 2026-12-03): counted only
+  // when the selection changes and is not empty, never on a keystroke.
+  const withCommas = new Intl.NumberFormat("en-US");
+  let words = wordsOf(text);
+  const showWords = (): void => {
+    const { from, to, empty } = state.selection;
+    const total = withCommas.format(words);
+    ports.setStatus(empty ? `w. ${total}` : `w. ${withCommas.format(wordsOf(state.doc.textBetween(from, to, "\n")))} of ${total}`);
+  };
+  const countWords = (): void => {
+    words = wordsOf(text);
+    showWords();
+  };
 
   // Drawn again only when the document or a verdict changes, not on every caret move.
   let drawn: { doc: EditorState["doc"]; verdicts: number; set: DecorationSet } | undefined;
@@ -138,7 +151,7 @@ export function notesSession(ports: NotesSessionPorts, read: WorkspaceFileRead):
         state = stateFor(found);
         text = found;
         select(anchor, head);
-        showWords();
+        countWords();
         void spelling?.edited(text);
         ports.redraw();
       },
@@ -148,11 +161,16 @@ export function notesSession(ports: NotesSessionPorts, read: WorkspaceFileRead):
   );
 
   const apply = (transaction: Transaction): void => {
+    const had = state.selection;
     state = state.apply(transaction);
-    if (!transaction.docChanged) return;
+    if (!transaction.docChanged) {
+      // A selection made, changed or let go.
+      if (!state.selection.eq(had)) showWords();
+      return;
+    }
     text = textOf(state.doc);
     file.changed();
-    showWords();
+    countWords();
     void spelling?.edited(text);
   };
   const run = (command: typeof undoCommand): boolean => command(state, apply);
@@ -163,6 +181,7 @@ export function notesSession(ports: NotesSessionPorts, read: WorkspaceFileRead):
   const select = (anchor: number, head: number): void => {
     const doc = state.doc;
     state = state.apply(state.tr.setSelection(TextSelection.create(doc, positionOf(doc, anchor), positionOf(doc, head))));
+    showWords();
   };
 
   showWords();

@@ -451,7 +451,12 @@ export function manuscriptSession<T extends HostedTypes>(ports: SessionPorts<T>,
 
   const showCounts = (): void => {
     const current = counts.pageAt(laid, paper.elementAt(state.doc, state.selection.head));
-    ports.setStatus(counts.text(current, laid.totalPages, words));
+    // With words selected, how many of the whole they are (pre-MVP polish,
+    // 2026-12-03). Counted only for a selection that is not empty, so typing,
+    // whose selection is a caret, never counts anything here.
+    const { from, to, empty } = state.selection;
+    const selected = empty || counts.selectedWords === undefined ? undefined : counts.selectedWords(state.doc, from, to);
+    ports.setStatus(counts.text(current, laid.totalPages, words, selected));
   };
 
   state = editing.stateFor(opened.document, { autocomplete, spellcheck, undo });

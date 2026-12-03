@@ -10,7 +10,7 @@ import { createElement, SpellCheck, type IconNode } from "lucide";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mountShell } from "../../app/src/shell/shell.ts";
 import type { Toolbox } from "../../app/src/shell/workspace.ts";
-import { countsText, wordsIn } from "../../src/screenplay/counts.ts";
+import { countsText, wordsBetween, wordsIn } from "../../src/screenplay/counts.ts";
 import { wordCount } from "../../src/screenplay/project-files.ts";
 import { editorStateFor } from "../../src/screenplay/editing.ts";
 import { parse } from "../../src/screenplay/parse.ts";
@@ -414,5 +414,64 @@ describe("the counts", () => {
     const document = parse(script);
     expect(wordCount(document)).toBeGreaterThan(0);
     expect(wordsIn(editorStateFor(document).doc)).toBe(wordCount(document));
+  });
+});
+
+/**
+ * The words in a selection (pre-MVP polish, 2026-12-03; Noah: "Text Selection
+ * to show Relative Word Count"): by the ledger's rule — split on whitespace,
+ * cut material (`omitted`) and the title page left out, a comment never a
+ * word — and said in the counts pill as `w. 123 of 18,402`.
+ */
+describe("the words in a selection", () => {
+  const TITLED =
+    "Title: Harbour Lights\nAuthor: Nell Quarry\n\nINT. KITCHEN - NIGHT\n\n[[c:1 tighten]]Rain on the glass.[[/c:1]]\n\nNELL\nSlow, but mine.\n\n/*\nCut words here.\n*/\n\nEXT. HARBOUR - DAWN\n";
+  const doc = editorStateFor(parse(TITLED)).doc;
+  /** The document position just inside the start of the first line whose text is `text`, and of its end. */
+  const lineAt = (text: string): { from: number; to: number } => {
+    let found: { from: number; to: number } | undefined;
+    doc.forEach((node, offset) => {
+      if (found === undefined && node.textContent === text) found = { from: offset + 1, to: offset + 1 + node.content.size };
+    });
+    if (found === undefined) throw new Error(`no line "${text}"`);
+    return found;
+  };
+
+  it("is the whole count when the whole document is selected", () => {
+    expect(wordsBetween(doc, 0, doc.content.size)).toBe(wordsIn(doc));
+    expect(wordsBetween(doc, 0, doc.content.size)).toBe(wordCount(parse(TITLED)));
+  });
+
+  it("counts across several elements, and a word cut in two by the selection's edge as one", () => {
+    const rain = lineAt("Rain on the glass.");
+    const slow = lineAt("Slow, but mine.");
+    // "ain on the glass." … "NELL" … "Slow,"
+    expect(wordsBetween(doc, rain.from + 1, slow.from + 5)).toBe(4 + 1 + 1);
+    expect(wordsBetween(doc, rain.from, rain.to)).toBe(4);
+  });
+
+  it("leaves out cut material and the title page, and never counts a comment's words", () => {
+    const cut = lineAt("Cut words here.");
+    expect(wordsBetween(doc, cut.from, cut.to)).toBe(0);
+    // "tighten", the comment on the action, is not in the line's text at all.
+    expect(wordsBetween(doc, lineAt("Rain on the glass.").from, lineAt("Rain on the glass.").to)).toBe(4);
+    let titleEnd = 0;
+    doc.forEach((node, offset) => {
+      if (node.type.name === "title_line") titleEnd = offset + node.nodeSize;
+    });
+    expect(titleEnd).toBeGreaterThan(0);
+    expect(wordsBetween(doc, 0, titleEnd)).toBe(0);
+  });
+
+  it("is nothing for a collapsed selection", () => {
+    const rain = lineAt("Rain on the glass.");
+    expect(wordsBetween(doc, rain.from + 2, rain.from + 2)).toBe(0);
+  });
+
+  it("is said quietly in the counts pill, and the pill is as it was without one", () => {
+    expect(countsText(3, 112, 18402, 123)).toBe("p. ~3 / 112 | w. 123 of 18,402");
+    expect(countsText(3, 112, 18402, 0)).toBe("p. ~3 / 112 | w. 0 of 18,402");
+    expect(countsText(3, 112, 18402)).toBe("p. ~3 / 112 | w. 18,402");
+    expect(countsText(3, 112, 18402, undefined)).toBe("p. ~3 / 112 | w. 18,402");
   });
 });
