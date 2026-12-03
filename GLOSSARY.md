@@ -245,8 +245,17 @@ it. **Remove** deletes a name from its list; the uses already in the script neve
 but typing it as a new cue or heading does, as soon as the caret leaves the line (no counting). What was added and removed by hand is the one piece
 of the lists that is stored (`names.txt` in the bundle). The lists are kept by the toolbox
 (`toolbox.names`), so any workspace can read them; the Editor feeds them (ADR-0046). The lists
-have nothing to do with spellcheck or the dictionary.
+have nothing to do with spellcheck or the dictionary. A **whole scene heading** is never on the
+location list. Autocomplete shows at most three choices, the first lit.
 _Avoid_: confirmed name, approved name, known name, hidden name
+
+**Whole scene heading**:
+A scene heading that is a heading in its own right and names no place: standalone (no `INT.` or
+`EXT.`), and either ending with a colon (`LATER:`, `MONTAGE:`) or only a time of day (`LATER`).
+`LATER` and `LATER:` are the same. It is a scene in *Jump to*, it is not on the location list, and
+autocomplete offers it whole at the start of a heading. It has no list in the Edit menu
+(ADR-0046, amended 2026-12-02).
+_Avoid_: transition heading, standalone location, slug
 
 **Boneyard**:
 Text the writer has taken out of the screenplay without deleting it, wrapped in Fountain's

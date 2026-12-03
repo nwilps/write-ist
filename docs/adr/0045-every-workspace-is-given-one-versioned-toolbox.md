@@ -440,3 +440,33 @@ hearing a key, and stay.
 
 `docs/WORKSPACES.md`, the template and `docs/TOOLBOX-SURVEY.md` move with this.
 `test/app/toolbox-survey.test.ts` holds each step; `test/app/toolbox.test.ts` checks the version is 3.
+
+## Amended 2026-12-02: one focus rule, and a press outside is Cancel (keyboard and dialog feel)
+
+**One rule for where the keys go** (`app/src/screens/dialog-focus.ts`), applied by `dialogKeys`, so
+every dialog built from the toolbox's pieces has it without asking:
+
+- **The keys go back where they were** when a dialog, Search, a drop menu or View ▸ Hotkeys closes —
+  however it closed: its own button, Escape, or a press outside. The paper's caret if the writer was
+  writing; otherwise the control that opened it. A dialog that sends the keys somewhere on purpose
+  (the paper of a draft just moved to) is left alone, and a place that has gone is not focused.
+- **Tab stays inside** a dialog, and Shift+Tab wraps round, as `dialogKeys` already did; Search,
+  which is not a `<dialog>`, now keeps Tab too.
+- **A press on the backdrop is Cancel**, through the same `cancel` Escape fires: a dialog that
+  refuses Escape (busy with the disk) refuses this too. A drag that starts in the panel and ends
+  outside it is not a press. **Once the writer has typed into a field, a press outside does
+  nothing**, so typed words are never thrown away by a stray click; Escape and Cancel still work.
+  `dialogKeys(…, { outside: "stay" })` is for a dialog a press outside must never close (none uses
+  it yet).
+- **A workspace switch leaves the keys with the workspace arriving.** The shell takes them from the
+  workspace leaving, so the arriving one's `show` (paper, note, board) takes them with no click;
+  Home's lit row has them on arrival.
+
+**Added to the public module:** `dialogFocus`, `overlayFocus`, `cancelDialog` and the type
+`OutsidePress`. Additions only: **`TOOLBOX_VERSION` stays 3.**
+
+**And two rows in the Editor's command table:** **Scroll Down** (Ctrl+Down) and **Scroll Up**
+(Ctrl+Up) move the paper one line, and bring the caret onto the nearest line in sight when it would
+otherwise be left under a fade. Only the caret moves; the words do not. They are ordinary rows, so
+they are listed in Settings ▸ Hotkeys and View ▸ Hotkeys and can be given other keys.
+Ctrl+Shift+Up and Ctrl+Shift+Down stay the webview's selection keys (`Command.notWithShift`).
