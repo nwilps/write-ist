@@ -183,7 +183,10 @@ function play(sent: readonly Sent[], costs: Costs = WEBKITGTK_SLOW): Played {
     if (pressed.defaultPrevented) {
       // The keymap's own edit (Enter, Tab…), or the pacer's cancel: only the first types.
       if (view().state.doc.eq(before)) advance(costs.cancelled);
-      else typed();
+      else {
+        advance(costs.typing);
+        drawn();
+      }
       continue;
     }
     if (event.key.length !== 1 && event.key !== "Backspace") continue;
@@ -201,15 +204,16 @@ function play(sent: readonly Sent[], costs: Costs = WEBKITGTK_SLOW): Played {
       continue;
     }
     const { from } = view().state.selection;
+    // The typing's cost is spent reading it and in the edit, as the log's transactions show.
+    advance(costs.typing);
     view().dispatch(inputType === "insertText" ? view().state.tr.insertText(event.key) : view().state.tr.delete(from - 1, from));
-    typed();
+    drawn();
   }
   // Whatever the page still has to do once the keys are quiet.
   for (let rest = 0; rest < 30; rest++) drawFrame(16);
   return { edits, arrived };
 
-  function typed(): void {
-    advance(costs.typing);
+  function drawn(): void {
     edits.push(clock);
     // Drawn before the next event is handed over (the log: the next release arrives with the frame).
     drawFrame(costs.draw);
