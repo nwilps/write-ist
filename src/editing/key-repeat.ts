@@ -110,8 +110,12 @@ export interface KeyRepeatOptions {
 export const STALE_REPEAT_MS = 50;
 /** Enough for a repeat rate of 120 a second at 60 frames. */
 export const REPEATS_PER_FRAME = 2;
-/** A quarter of a second without a frame counts as one. */
-export const FRAME_AT_LEAST_MS = 250;
+/**
+ * A tenth of a second without a frame counts as one. Under load WebKitGTK may
+ * draw nothing for a quarter of a second while the keys keep coming (measured
+ * under Xvfb), and at a quarter a held key typed two and then stalled.
+ */
+export const FRAME_AT_LEAST_MS = 100;
 /**
  * A key last pressed longer ago than this is not held, release or none: some
  * systems never send one (macOS, for a key pressed with Command), and a
