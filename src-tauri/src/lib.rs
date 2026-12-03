@@ -11,9 +11,11 @@
 //! given the plugin's recursive remove, and `exile_project`, the one erase,
 //! which takes only a single checked project out of the Graveyard (`folders.rs`). The five `spell_*` commands are here
 //! because spellcheck is ours, in Rust, off the thread that draws (ADR-0032):
-//! see `spelling.rs`.
+//! see `spelling.rs`. `key_log_*` write the key timing log, a diagnostic that is
+//! off unless `WRITE_IST_KEY_LOG` asks for it (`key_log.rs`).
 
 pub mod folders;
+pub mod key_log;
 pub mod spelling;
 
 use std::collections::HashMap;
@@ -229,6 +231,7 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(Landed::default())
+        .manage(key_log::KeyLog::from_env())
         .setup(|app| {
             drop_title_bar(app);
             start_spelling(app);
@@ -245,7 +248,9 @@ pub fn run() {
             spell_suggest,
             spell_add_word,
             spell_remove_word,
-            spell_words
+            spell_words,
+            key_log::key_log_path,
+            key_log::key_log_append
         ])
         .run(tauri::generate_context!())
         .expect("Write-ist could not open a window");

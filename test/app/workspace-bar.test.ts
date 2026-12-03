@@ -407,3 +407,23 @@ describe("the tabs a project shows", () => {
     expect(WORKSPACES.filter((workspace) => workspace.alwaysOn === true).map((workspace) => workspace.id)).toEqual(["editor"]);
   });
 });
+
+/**
+ * **A workspace behind another keeps its layout** (pre-MVP trust fixes,
+ * 2026-12-02). Hidden with `display: none`, the Editor's whole manuscript —
+ * every line and every seam — was laid out afresh each time it came back:
+ * 96 ms to the first frame in Chrome on 1,700 elements, 406 ms at a quarter
+ * of the speed, and the lag the writer felt switching back. It now takes no
+ * room and is not drawn, reached or restyled, and keeps its layout.
+ */
+describe("a workspace out of sight", () => {
+  it("takes no room and is not drawn, but is never display: none", () => {
+    const hidden = rule(".workspace[hidden]");
+    expect(hidden).not.toMatch(/display:\s*none/);
+    expect(hidden).toMatch(/content-visibility:\s*hidden/);
+    expect(hidden).toMatch(/height:\s*0/);
+    expect(hidden).toMatch(/overflow:\s*hidden/);
+    // Inherited, so toggling it restyles every line: not used.
+    expect(hidden).not.toMatch(/(^|[^-])visibility:/);
+  });
+});

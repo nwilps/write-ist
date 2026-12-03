@@ -14,6 +14,8 @@ import { basename, join, type Filesystem } from "./filesystem.ts";
 import { MARKER_FILE, type Project } from "./bundle.ts";
 import { lineOfOpenDraft, TRUNK } from "./drafts.ts";
 import { parseMarker, type ProjectMarker } from "./marker.ts";
+import { isNoteFile, NOTES_FOLDER } from "../notes/notes-folder.ts";
+import { PLAN_FILE } from "../plan/plan-session.ts";
 
 // Lenient, and the only lenient decode in the application: nothing downstream
 // ever writes this text back. A marker full of replacement characters simply
@@ -25,8 +27,9 @@ const decoder = new TextDecoder("utf-8", { fatal: false });
 export interface ProjectsListing {
   /**
    * Every folder that is a project, **most recently edited first**: by when
-   * the newest of its open drafts — `manuscript.fountain`, or a branch's
-   * `manuscript 2a.fountain` — was last written, newest at the top. Projects
+   * the newest of its writing — its open drafts (`manuscript.fountain`, or a
+   * branch's `manuscript 2a.fountain`), its notes and its plan — was last
+   * written, newest at the top. Projects
    * edited at the same moment go by name without case, and a project whose
    * time cannot be read is still listed, after the dated ones, by name.
    */
@@ -79,6 +82,8 @@ export async function listProjects(
     // those are, is `drafts.ts`'s to say: every open draft, the trunk's and
     // each branch's, so an edit on a branch counts as an edit (Noah, on #168).
     // Locked drafts are never written, and `drafts.md` is not the writing.
+    // Writing in Notes or Plan is an edit too (2026-12-02): before, a project
+    // whose writer had spent the day in its notes sank down Home's list.
     projects.push({ project: { path, marker }, edited: await lastEdited(filesystem, path) });
   }
 
@@ -93,15 +98,29 @@ export async function listProjects(
   return { projects: projects.map((listed) => listed.project), unreadable: unreadable.sort() };
 }
 
-/** When the newest of a project's open drafts was written, or `undefined` when none has a time to read. */
+/**
+ * When the newest of a project's writing was written — its open drafts, its
+ * notes and its plan — or `undefined` when none has a time to read. Reading
+ * the times writes nothing.
+ */
 async function lastEdited(filesystem: Filesystem, path: string): Promise<number | undefined> {
   let files: string[];
   try {
     files = (await filesystem.readDirectory(path))
-      .filter((entry) => !entry.isDirectory && lineOfOpenDraft(entry.name) !== undefined)
+      .filter((entry) => !entry.isDirectory && (lineOfOpenDraft(entry.name) !== undefined || entry.name === PLAN_FILE))
       .map((entry) => entry.name);
   } catch {
-    files = [TRUNK.file];
+    files = [TRUNK.file, PLAN_FILE];
+  }
+  try {
+    const notes = join(path, NOTES_FOLDER);
+    if (await filesystem.exists(notes)) {
+      for (const entry of await filesystem.readDirectory(notes)) {
+        if (!entry.isDirectory && isNoteFile(entry.name)) files.push(`${NOTES_FOLDER}/${entry.name}`);
+      }
+    }
+  } catch {
+    // A notes folder that will not list: the project is dated by the rest of its writing.
   }
   let newest: number | undefined;
   for (const file of files) {

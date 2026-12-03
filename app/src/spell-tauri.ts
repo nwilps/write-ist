@@ -9,14 +9,20 @@
  */
 import { invoke } from "@tauri-apps/api/core";
 import type { SpellEngine } from "../../src/screenplay/spelling.ts";
+import { watchedEngine } from "../../src/spelling/plain.ts";
 import type { SettingsDictionary } from "./screens/settings.ts";
 
-export const tauriSpellEngine: SpellEngine = {
+/**
+ * The application's one dictionary, watched (`watchedEngine`): Settings ▸
+ * Dictionary and every workspace's spellcheck change it through here, so
+ * every pass hears a word added or taken out at once, wherever it was.
+ */
+export const tauriSpellEngine: SpellEngine = watchedEngine({
   misspelled: (words) => invoke<string[]>("spell_misspelled", { words }),
   suggest: (word) => invoke<string[]>("spell_suggest", { word }),
   addWord: (word) => invoke<boolean>("spell_add_word", { word }),
   removeWord: (word) => invoke<boolean>("spell_remove_word", { word }),
-};
+});
 
 /** The writer's own words, for Settings ▸ Dictionary: the same engine, and the same file. */
 export const tauriDictionary: SettingsDictionary = {

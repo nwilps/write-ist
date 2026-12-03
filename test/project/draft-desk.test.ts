@@ -79,6 +79,48 @@ describe("the first draft on the paper", () => {
   });
 });
 
+describe("the draft left on the paper (2026-12-02)", () => {
+  it("opens again on a locked draft, read, with the open draft written in waiting, writing nothing", async () => {
+    await branchFrom(nodeFilesystem, project, "1");
+    const index = readFileSync(join(project.path, "drafts.md"), "utf8");
+    const { paper, shown } = fakePaper();
+    const on = desk(paper);
+
+    await on.start(lockedDraftFile("1"));
+
+    expect(shown).toEqual([lockedDraftFile("1")]);
+    expect(on.readOnly()).toBe(true);
+    expect(on.live().file).toBe("manuscript 1a.fountain");
+    expect(readFileSync(join(project.path, "drafts.md"), "utf8")).toBe(index);
+  });
+
+  it("opens again on an open draft that is not the one drafts.md says, without changing drafts.md", async () => {
+    await branchFrom(nodeFilesystem, project, "1");
+    const index = readFileSync(join(project.path, "drafts.md"), "utf8");
+    const { paper, shown } = fakePaper();
+    const on = desk(paper);
+
+    await on.start(MANUSCRIPT_FILE);
+
+    expect(shown).toEqual([MANUSCRIPT_FILE]);
+    expect(on.readOnly()).toBe(false);
+    expect(readFileSync(join(project.path, "drafts.md"), "utf8")).toBe(index);
+  });
+
+  it("gives way to the open draft written in when it is gone or will not read, then to the trunk's", async () => {
+    await branchFrom(nodeFilesystem, project, "1");
+    const gone = fakePaper();
+    await desk(gone.paper).start("drafts/9.fountain");
+    expect(gone.shown).toEqual(["manuscript 1a.fountain"]);
+
+    const unreadable = fakePaper();
+    unreadable.state.unreadable.add(lockedDraftFile("1"));
+    unreadable.state.unreadable.add("manuscript 1a.fountain");
+    await desk(unreadable.paper).start(lockedDraftFile("1"));
+    expect(unreadable.shown).toEqual([MANUSCRIPT_FILE]);
+  });
+});
+
 describe("moving to another open draft", () => {
   it("puts the one before back, and drafts.md with it, when the other will not read", async () => {
     await branchFrom(nodeFilesystem, project, "1");

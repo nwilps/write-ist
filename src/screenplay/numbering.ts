@@ -124,15 +124,27 @@ export function startOfManuscriptElement(
  * title page or between elements.
  */
 export function elementAt(doc: EditorNode, at: number): ElementAt | undefined {
-  const $at = doc.resolve(at);
-  if ($at.depth !== 1 || $at.parent.type.name !== "element") return undefined;
-  const type = $at.parent.attrs["type"];
-  if (typeof type !== "string") return undefined;
-  return {
-    element: paperIndex($at.index(0) - leadingTitleLines(doc)),
-    offset: $at.parentOffset,
-    type: type as ElementType,
-  };
+  // Out of the document is the error it always was.
+  if (at < 0 || at > doc.content.size) doc.resolve(at);
+  // Found among the lines by halves, not by resolving the position: resolving
+  // walks the document's children one by one, and the comments ask this of
+  // every end of every comment on every keystroke (2026-12-02).
+  const lines = walkOf(doc).paper;
+  let low = 0;
+  let high = lines.length - 1;
+  while (low <= high) {
+    const middle = (low + high) >> 1;
+    const line = lines[middle]!;
+    const inside = line.pos + 1;
+    if (at < inside) high = middle - 1;
+    else if (at > inside + line.node.content.size) low = middle + 1;
+    else {
+      const type = line.node.attrs["type"];
+      if (typeof type !== "string") return undefined;
+      return { element: paperIndex(middle), offset: at - inside, type: type as ElementType };
+    }
+  }
+  return undefined;
 }
 
 /**

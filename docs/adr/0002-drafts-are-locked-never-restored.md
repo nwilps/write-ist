@@ -288,3 +288,24 @@ choice of Noah's: the conservative reading of what is above, made consistent.
   locked draft, and one saved as `manuscript 2a.fountain` replaced a branch's open draft.
   `drafts.ts` now says once which files are the project's drafts (`draftFileAt`), and both
   refuse every one of them.
+
+## Amended 2026-12-02: the project opens on the draft left on the paper (pre-MVP trust fixes)
+
+Reopening a project put the writer in the open draft named in `drafts.md`, whatever had been on
+the paper — a locked draft being read was closed behind them, and the window opened with the
+caret's line centred rather than where they had been reading. Noah's rule for the MVP: **reopening
+puts the writer exactly where they left** — the same draft, open or locked, the same caret, the
+same scroll.
+
+- **Which draft was on the paper is the Editor's own place** (ADR-0045's one place store, in app
+  data, never the bundle): `paper="drafts/1.fountain"`. It is kept when the writer moves to another
+  draft, never on opening. The project opens on it while it is still one of the project's drafts;
+  else on the open draft written in (`drafts.md`), else the trunk's — each giving way to the next if
+  it will not read.
+- **A locked draft opens read**, with the open draft written in waiting, as when it is read from the
+  Draft Tree; nothing types into it.
+- **Opening writes nothing in the project.** `drafts.md` still names the open draft written in, and
+  only a move changes it (ADR-0008).
+- **Each draft's place gains its scroll**, at the paper's own size, so it opens on the same lines at
+  any zoom. A draft whose caret is no longer where it was opens with the caret's line centred, as
+  before.

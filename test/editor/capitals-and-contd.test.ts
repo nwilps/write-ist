@@ -7,7 +7,8 @@
 import { describe, expect, it } from "vitest";
 import { TextSelection, type EditorState } from "prosemirror-state";
 import { editorStateFor, manuscriptOf } from "../../src/screenplay/editing.ts";
-import { cycleType, splitElement } from "../../src/screenplay/element-keys.ts";
+import { cycleType, cycleTypeBack, splitElement } from "../../src/screenplay/element-keys.ts";
+import { redo, undo } from "prosemirror-history";
 import { parse } from "../../src/screenplay/parse.ts";
 import { serialise } from "../../src/screenplay/serialise.ts";
 import type { ElementType } from "../../src/screenplay/document.ts";
@@ -104,6 +105,57 @@ describe("capitals as the writer types", () => {
     const state = pressAtEnd(opened("EDWARD\nHello."), 0, cycleType);
     expect(types(state)[0]).toBe("dialogue");
     expect(manuscriptOf(state.doc).elements[0]!.text).toBe("EDWARD");
+  });
+
+  it("gives the writer's own casing back when a line is cycled through a capitals type (2026-12-02)", () => {
+    const fountain = "INT. KITCHEN - DAY\n\nMary makes toast.";
+    const start = opened(fountain);
+    // Action → Character: shown, and saved, in capitals, and it reads back as a cue.
+    const cue = pressAtEnd(start, 1, cycleType);
+    expect(types(cue)[1]).toBe("character");
+    expect(manuscriptOf(cue.doc).elements[1]!.text).toBe("MARY MAKES TOAST.");
+    expect(parse(saved(cue)).elements.map((element) => element.type)).toEqual(["scene-heading", "character"]);
+    // → back to Action: the writing is what it was, byte for byte.
+    const back = pressAtEnd(cue, 1, cycleTypeBack);
+    expect(types(back)[1]).toBe("action");
+    expect(saved(back)).toBe(fountain);
+    // All the way round the cycle, through every capitals type, and home again.
+    let around = cue;
+    for (let i = 0; i < 12 && (i === 0 || types(around)[1] !== "action"); i++) around = pressAtEnd(around, 1, cycleType);
+    expect(types(around)[1]).toBe("action");
+    expect(saved(around)).toBe(fountain);
+  });
+
+  it("saves a cue with no speech under it yet so that it reads back as a cue (2026-12-02)", () => {
+    // Tabbed to a cue at the end of the script and saved before its dialogue
+    // is typed: unforced, Fountain would read it back as action.
+    const cue = pressAtEnd(opened("INT. KITCHEN - DAY\n\nMary"), 1, cycleType);
+    expect(saved(cue)).toBe("INT. KITCHEN - DAY\n\n@MARY");
+    expect(parse(saved(cue)).elements.map((element) => [element.type, element.text])).toEqual([
+      ["scene-heading", "INT. KITCHEN - DAY"],
+      ["character", "MARY"],
+    ]);
+  });
+
+  it("keeps what was typed while a line was a cue, in the case it was typed (2026-12-02)", () => {
+    let state = pressAtEnd(opened("Mary makes toast."), 0, cycleType);
+    state = type(state, 0, 4, " slowly");
+    expect(manuscriptOf(state.doc).elements[0]!.text).toBe("MARY SLOWLY MAKES TOAST.");
+    state = remove(state, 0, 0, 1);
+    state = pressAtEnd(state, 0, cycleTypeBack);
+    expect(types(state)).toEqual(["action"]);
+    expect(manuscriptOf(state.doc).elements[0]!.text).toBe("ary slowly makes toast.");
+  });
+
+  it("undoes a cycle back to the writer's casing, and redoes it to capitals", () => {
+    const cue = pressAtEnd(opened("Mary makes toast."), 0, cycleType);
+    let state = cue;
+    undo(state, (tr) => (state = state.apply(tr)));
+    expect(manuscriptOf(state.doc).elements[0]).toMatchObject({ type: "action", text: "Mary makes toast." });
+    redo(state, (tr) => (state = state.apply(tr)));
+    expect(manuscriptOf(state.doc).elements[0]).toMatchObject({ type: "character", text: "MARY MAKES TOAST." });
+    state = pressAtEnd(state, 0, cycleTypeBack);
+    expect(manuscriptOf(state.doc).elements[0]).toMatchObject({ type: "action", text: "Mary makes toast." });
   });
 
   it("leaves a lowercase forced cue as it is on import and save (ADR-0020)", () => {

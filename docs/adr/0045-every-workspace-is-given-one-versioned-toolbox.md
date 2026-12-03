@@ -440,3 +440,24 @@ hearing a key, and stay.
 
 `docs/WORKSPACES.md`, the template and `docs/TOOLBOX-SURVEY.md` move with this.
 `test/app/toolbox-survey.test.ts` holds each step; `test/app/toolbox.test.ts` checks the version is 3.
+
+## Amended 2026-12-02: a workspace is told it is leaving while it is still on screen
+
+The shell hid a workspace's host and then called its `hide`. WebKit lays nothing out inside a
+hidden element, so a scroll read in `hide` was 0: Notes kept 0 as the note's scroll, and reopening
+a project — or only switching back to Notes — brought the caret back and not the scroll. `hide` is
+now called first, with the workspace still laid out, and the host hidden after. A workspace should
+still keep the scroll it tracks rather than trust a read made while hidden (Notes and the Editor
+both do). `toolbox.spelling.whenChanged` is added (no version change): the dictionary says when a
+word is added or taken out anywhere, so a pass that keeps verdicts can ask again.
+
+**And it keeps its layout while it is out of sight** (same day). The shell hid a workspace with
+`display: none`, which throws away the layout of everything in it; coming back to the Editor on a
+long manuscript laid out every line and every seam again, at once — 96 ms to the first frame in
+Chrome on an invented 1,700-element script, 406 ms at a quarter of the speed. A hidden workspace now
+takes no room, is not drawn, reached or restyled (`content-visibility: hidden`, height 0), and keeps
+its layout: 30 ms and 75 ms. The `hidden` attribute still says which workspaces are out of sight.
+A workspace going out of sight lets go of the window's selection if it holds it: left in the hidden
+Editor, it made the browser lay the whole hidden script out again when Notes took focus, and
+switching *to* Notes went from 95 to 120 ms at a quarter of the speed. Let go, it is 35 ms. The
+caret is the workspace's own and comes back with its focus.

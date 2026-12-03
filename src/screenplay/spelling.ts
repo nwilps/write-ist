@@ -46,6 +46,11 @@ export interface SpellEngine {
    * the word was among the writer's own words.
    */
   removeWord(word: string): Promise<boolean>;
+  /**
+   * Hear every word added to the dictionary or taken out of it, by anyone
+   * (`watchedEngine`, 2026-12-02). Answers how to stop.
+   */
+  whenChanged?(heard: (word: string) => void): () => void;
 }
 
 /** A word in a line of text. */
@@ -215,6 +220,11 @@ export class Spelling {
     const removed = await this.engine.removeWord(forEngine(word));
     this.forget(word);
     return removed;
+  }
+
+  /** The dictionary changed for `word`, by whoever changed it: its verdicts are asked for again. */
+  heard(word: string): void {
+    this.forget(word);
   }
 
   private forget(word: string): void {

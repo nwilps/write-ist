@@ -168,9 +168,22 @@
   padding: 0 var(--space-roomy);
 }
 
-/* A workspace out of sight behind another is still mounted (`shell.ts`). */
+/*
+ * A workspace out of sight behind another is still mounted (`shell.ts`), and
+ * still laid out: it takes no room, is not drawn, and nothing in it can be
+ * reached, but its layout is kept for when it comes back. `display: none`
+ * threw the layout of every line of a long manuscript away, and coming back
+ * to the Editor laid all of it out again at once — the lag switching back to
+ * it (2026-12-02).
+ */
 .workspace[hidden] {
-  display: none;
+  flex: 0 0 0;
+  height: 0;
+  min-height: 0;
+  overflow: hidden;
+  /* Not drawn, not reached by the keys or a screen reader, and not restyled:
+     `visibility` would be, being inherited, line by line. */
+  content-visibility: hidden;
 }
 
 /*

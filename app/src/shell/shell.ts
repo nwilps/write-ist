@@ -359,8 +359,11 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
     const leaving = active;
     if (leaving !== undefined) {
       leaving.scroll = view.scrollTop;
-      leaving.host.hidden = true;
+      // Told while it is still on screen, so what it reads of itself — a
+      // scroll, a caret's place — is real: WebKit lays nothing out in a hidden
+      // host, and read there a scroll is 0 (2026-12-02).
       leaving.mounted?.hide?.();
+      leaving.host.hidden = true;
     }
     const arriving = hosted.get(manifest.id);
     if (arriving === undefined) {

@@ -86,7 +86,9 @@ export function typeBeforeTab(type: ElementType): ElementType | undefined {
  * never typed.
  */
 function attrsForType(from: Attrs, type: ElementType): Attrs {
-  return { type, omitted: from["omitted"] };
+  // The writer's casing goes with the line, so it can be given back when the
+  // line leaves the capitals (`./maintenance.ts`).
+  return { type, omitted: from["omitted"], casing: from["casing"] };
 }
 
 /**
