@@ -94,7 +94,8 @@ class Writer {
   }
 
   /** Press a key; whether the editor took it. */
-  press(name: string): boolean {
+  /** Press a key on the paper; `stopped` is told if the key went no further than the paper. */
+  press(name: string, stopped?: () => void): boolean {
     const view = {
       get state() {
         return writer.state;
@@ -102,7 +103,14 @@ class Writer {
       dispatch: this.dispatch,
     } as unknown as EditorView;
     const writer = this;
-    const event = { key: name, shiftKey: false, ctrlKey: false, altKey: false, metaKey: false };
+    const event = {
+      key: name,
+      shiftKey: false,
+      ctrlKey: false,
+      altKey: false,
+      metaKey: false,
+      stopPropagation: () => stopped?.(),
+    };
     for (const plugin of this.state.plugins) {
       const handle = plugin.props.handleKeyDown;
       if (handle?.call(plugin, view, event as KeyboardEvent) === true) return true;
@@ -326,6 +334,18 @@ describe("never in the way", () => {
     writer.press("Enter");
     expect(writer.elements.find((line) => line.text === "EDW")).toEqual({ type: "character", text: "EDW" });
     expect(writer.state.selection.$head.parent.attrs["type"]).toBe("dialogue");
+  });
+
+  it("keeps the Escape that closes the offer from the window, which would take the writer Home", () => {
+    // Measured in the app (WebKitGTK, 2026-12-03): the offer closed, and the
+    // same Escape then reached the window's Escape, which closed the project.
+    let stopped = 0;
+    const writer = new Writer().newLine("character").type("ed");
+    expect(writer.press("Escape", () => (stopped += 1))).toBe(true);
+    expect(stopped).toBe(1);
+    // With nothing on offer, Escape is the window's, as it always was.
+    expect(writer.press("Escape", () => (stopped += 1))).toBe(false);
+    expect(stopped).toBe(1);
   });
 
   it("offers again on another line", () => {

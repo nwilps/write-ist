@@ -336,6 +336,8 @@ export function autocomplete(options: AutocompleteOptions): Plugin<Held> {
         if (event.key === "Escape" && bare(event)) {
           const at = lineStart(view.state);
           if (at === null) return false;
+          // The offer's, not the window's: Escape here is not Home.
+          event.stopPropagation();
           view.dispatch(view.state.tr.setMeta(key, { do: "close", at } satisfies Move));
           return true;
         }
