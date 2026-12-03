@@ -379,6 +379,80 @@ describe("never in the way", () => {
   });
 });
 
+/** Six people whose names begin ED, a use each: more than the list shows. */
+const CROWD = ["EDDIE", "EDGAR", "EDITH", "EDNA", "EDWARD", "EDWINA"].map((name) => `@${name}\nHello.\n`).join("\n");
+
+describe("the best three", () => {
+  it("are all the list shows, in the lists' own order, the first lit and taken by Tab as before", () => {
+    const writer = new Writer(CROWD).newLine("character").type("ed");
+    expect(writer.offer?.choices).toEqual(["EDDIE", "EDGAR", "EDITH"]);
+    expect(writer.offer?.selected).toBe(0);
+    writer.press("Tab");
+    expect(writer.last).toEqual({ type: "character", text: "EDDIE" });
+  });
+
+  it("narrow as the writer types, and the arrows go round the three", () => {
+    const writer = new Writer(CROWD).newLine("character").type("ed");
+    writer.press("ArrowUp");
+    expect(writer.offer?.selected).toBe(2);
+    writer.press("ArrowDown");
+    expect(writer.offer?.selected).toBe(0);
+    writer.type("w");
+    expect(writer.offer?.choices).toEqual(["EDWARD", "EDWINA"]);
+  });
+
+  it("hold for a heading's prefixes and times too", () => {
+    const names = new Writer().names;
+    expect(completions("scene-heading", "I", names)?.choices).toEqual(["INT. ", "INT./EXT. ", "I/E. "]);
+    expect(completions("scene-heading", "INT. HALL - M", names)?.choices).toEqual(["MORNING", "MOMENTS LATER"]);
+  });
+
+  it("take a click on a choice as Tab takes the lit one: one transaction, one undo step", () => {
+    let drawn: { choose?: (at: number) => void; choices: readonly string[] } | undefined;
+    const document = parse(CROWD);
+    const holder: { names?: NameLists } = {};
+    let state = editorStateFor(document, {
+      autocomplete: {
+        names: () => holder.names!,
+        draw: (drawing) => {
+          drawn = drawing;
+          return {} as HTMLElement;
+        },
+      },
+    });
+    const names = (holder.names = namesOf(state.doc));
+    const dispatch = (transaction: Parameters<EditorState["apply"]>[0]): void => {
+      const before = state.doc;
+      state = state.apply(transaction);
+      syncNames(names, before, state.doc);
+    };
+    state = state.apply(state.tr.setSelection(Selection.atEnd(state.doc)));
+    splitElement(state, dispatch);
+    setElementType("character")(state, dispatch);
+    for (const letter of "ed") dispatch(state.tr.insertText(letter));
+    const before = state.doc;
+    const view = {
+      get state() {
+        return state;
+      },
+      dispatch,
+      focus: () => {},
+    } as unknown as EditorView;
+    // The view draws the widget: its `toDOM`, handed the view, as `prosemirror-view` calls it.
+    for (const plugin of state.plugins) {
+      const set = plugin.props.decorations?.call(plugin, state) as DecorationSet | null | undefined;
+      for (const widget of set?.find() ?? []) (widget as unknown as { type: { toDOM: (view: EditorView) => unknown } }).type.toDOM(view);
+    }
+    expect(drawn?.choices).toEqual(["EDDIE", "EDGAR", "EDITH"]);
+    drawn!.choose!(2);
+    expect(manuscriptOf(state.doc).elements.at(-1)).toMatchObject({ type: "character", text: "EDITH" });
+    // The caret stays on the name, as Tab leaves it: nothing more was done.
+    expect(state.selection.$head.parent.attrs["type"]).toBe("character");
+    undo(state, dispatch);
+    expect(state.doc.eq(before)).toBe(true);
+  });
+});
+
 describe("the cost of a keystroke with an offer open", () => {
   it("is measured with the measurer's own cost inside it, and is far under a frame", () => {
     const writer = new Writer().newLine("character");

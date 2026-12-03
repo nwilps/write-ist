@@ -49,7 +49,9 @@ import type { Filesystem } from "./filesystem.ts";
 import type { Ledger } from "./ledger.ts";
 import {
   readNamesFile,
+  withWholeHeadings,
   writeNamesFile,
+  type ListedByHand,
   type ListsByHand,
 } from "./names-file.ts";
 import { openProject, type ManuscriptFormat, type OpenedProject } from "./open.ts";
@@ -164,7 +166,8 @@ export interface ManuscriptRead {
    * `undefined` when the names file could not be read — then the lists are
    * not changed by hand this session, and the file is not written.
    */
-  readonly namesByHand: ListsByHand | undefined;
+  /** What the names file holds; a file of only the two listed kinds is read as having no whole scene headings by hand. */
+  readonly namesByHand: ListedByHand | ListsByHand | undefined;
   /** The project's goals, or `undefined` when the file could not be read — then it is not written. */
   readonly goals: Goals | undefined;
 }
@@ -186,7 +189,10 @@ export async function readManuscript(
   const opened = await openProject(filesystem, project, format, file);
   let namesByHand: ListsByHand | undefined;
   try {
-    namesByHand = await (namesFile === undefined ? readNamesFile(filesystem, project) : namesFile.read());
+    // The names file keeps the two listed kinds; whole scene headings have nothing by hand.
+    namesByHand = await (namesFile === undefined
+      ? readNamesFile(filesystem, project).then(withWholeHeadings)
+      : namesFile.read());
   } catch (error) {
     report(
       `Write-ist could not read this project's character and location lists, so it will not change them. ` +
@@ -396,7 +402,7 @@ export function manuscriptSession<T extends HostedTypes>(ports: SessionPorts<T>,
 
   state = editing.stateFor(opened.document, { autocomplete, spellcheck, undo });
   words = counts.words(state.doc);
-  settle({ replaced: read.namesByHand ?? hosted.names.nothingByHand });
+  settle({ replaced: read.namesByHand === undefined ? hosted.names.nothingByHand : withWholeHeadings(read.namesByHand) });
   visit = lineAt(state.selection.head);
 
   const tracker = new GoalsTracker(read.goals ?? NO_GOALS, ports.instant === undefined ? {} : { instant: ports.instant });

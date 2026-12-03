@@ -49,7 +49,12 @@ import { NamedThings, normaliseName, type NamedEntry } from "../names/named-thin
 import { characterName } from "./continuations.ts";
 import type { Element } from "./document.ts";
 
-export type NameKind = "character" | "location";
+/**
+ * What a line names: a character (a cue), a location (a heading's place), or
+ * a **whole scene heading** — a standalone heading such as `LATER:`, a heading
+ * in its own right, offered whole rather than as a place (ADR-0046).
+ */
+export type NameKind = "character" | "location" | "whole-heading";
 
 /** The least of an element the lists need to see. */
 export interface NameLine {
@@ -127,6 +132,8 @@ function blanked(text: string, pattern: RegExp): string {
  * one parse for both the name and its span.
  */
 function locationSegments(heading: string): { readonly text: string; readonly from: number; readonly to: number }[] | undefined {
+  // A whole scene heading (`LATER:`) is a heading in its own right, and names no place.
+  if (wholeHeadingName(heading) !== undefined) return undefined;
   const bare = blanked(blanked(blanked(heading, SCENE_NUMBER), ASIDE), PREFIX);
   const start = /^[\s\-–—]*/.exec(bare)![0].length;
   const segments: { text: string; from: number; to: number }[] = [];
@@ -151,6 +158,29 @@ function locationSegments(heading: string): { readonly text: string; readonly fr
   return segments;
 }
 
+/** A colon at the end of a heading: `LATER:`, `MONTAGE:`, `BACK TO SCENE:`. */
+const TRAILING_COLON = /:\s*$/;
+
+/**
+ * The whole scene heading a heading is, or undefined when it is not one
+ * (ADR-0046, amended 2026-12-02). **A standalone heading** — no `INT.` or
+ * `EXT.` — that ends with a colon (`LATER:`, `MONTAGE:`), or that is only a
+ * time of day (`LATER`, `MOMENTS LATER`), names no place: it is a heading in
+ * its own right, so `LATER` and `LATER:` are read alike. Read off the script,
+ * with no list of such words beyond the times of day: a forced heading that is
+ * neither (`.KITCHEN`, `.THE RIVER - LATER`) still names a place. A scene
+ * number and any `[aside]` are set aside; the rest is kept as written, in
+ * capitals, so it is offered as the writer wrote it.
+ */
+export function wholeHeadingName(heading: string): string | undefined {
+  if (PREFIX.test(heading.trimStart())) return undefined;
+  const bare = normaliseName(heading.replace(SCENE_NUMBER, "").replace(ASIDE, ""));
+  if (bare === "") return undefined;
+  if (TRAILING_COLON.test(bare)) return bare;
+  const segments = bare.split(new RegExp(SEPARATOR.source, "g")).filter((segment) => segment.trim() !== "");
+  return segments.length > 0 && segments.every(isTimeOfDay) ? bare : undefined;
+}
+
 /** What one element contributes to the lists, if anything. */
 export function nameOf(line: NameLine): { readonly kind: NameKind; readonly name: string } | undefined {
   if (line.omitted === true) return undefined;
@@ -159,6 +189,8 @@ export function nameOf(line: NameLine): { readonly kind: NameKind; readonly name
     return name === "" ? undefined : { kind: "character", name };
   }
   if (line.type === "scene-heading") {
+    const whole = wholeHeadingName(line.text);
+    if (whole !== undefined) return { kind: "whole-heading", name: whole };
     const name = locationName(line.text);
     return name === undefined ? undefined : { kind: "location", name };
   }
@@ -169,13 +201,13 @@ export type { NameEntry } from "../names/named-things.ts";
 
 export interface NameListOptions {
   /** Names the writer added by hand, from the names file. */
-  readonly added?: Readonly<Record<NameKind, Iterable<string>>>;
+  readonly added?: Readonly<Partial<Record<NameKind, Iterable<string>>>>;
   /** Names the writer removed, from the names file. */
-  readonly removed?: Readonly<Record<NameKind, Iterable<string>>>;
+  readonly removed?: Readonly<Partial<Record<NameKind, Iterable<string>>>>;
 }
 
-/** The two kinds the screenplay tracks, in the names file's order. */
-export const NAME_KINDS: readonly NameKind[] = ["character", "location"];
+/** The kinds the screenplay tracks, in the names file's order. */
+export const NAME_KINDS: readonly NameKind[] = ["character", "location", "whole-heading"];
 
 /** What each line names, read by `nameOf`: none, or one entry. */
 function entriesOf(lines: readonly NameLine[]): NamedEntry<NameKind>[] {

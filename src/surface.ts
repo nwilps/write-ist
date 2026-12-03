@@ -129,6 +129,11 @@ export interface OfferDrawing {
   readonly ghost: string;
   readonly choices: readonly string[];
   readonly selected: number;
+  /**
+   * Take the choice at this place in the list, as Tab takes the lit one: what
+   * a click on it does. An addition (2026-12-02): `SURFACE_VERSION` stays 1.
+   */
+  readonly choose?: (at: number) => void;
 }
 
 /** A place on the window, as `EditorView.coordsAtPos` gives it. */
@@ -217,6 +222,12 @@ export interface SurfaceNameKind<K extends string = string> extends NamedKind<K>
   readonly title: string;
   /** One of them, in the dialog's words: `character`. */
   readonly noun: string;
+  /**
+   * Whether the Edit menu has a list of this kind, to add to and remove from.
+   * Absent is yes. The screenplay's whole scene headings say no (ADR-0046,
+   * amended 2026-12-02). An addition: `SURFACE_VERSION` stays 1.
+   */
+  readonly listed?: boolean;
 }
 
 /** A caret place, as the toolbox's place memory keeps it: a few named whole numbers. */

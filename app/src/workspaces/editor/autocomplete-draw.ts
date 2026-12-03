@@ -2,8 +2,8 @@
  * The autocomplete offer, drawn (slice 2, step 9).
  *
  * The rest of the first choice as ghost text after the caret, and — when there
- * is more than one choice — a short list under it with the one Tab or Enter
- * would take marked. All of it is the DOM of a widget decoration
+ * is more than one choice — a short list under it, three at most, with the one
+ * Tab or Enter would take marked. A press on a choice takes it. All of it is the DOM of a widget decoration
  * (`src/screenplay/autocomplete.ts`): never in the document, never in the
  * file, and not selectable or copyable as text on the paper.
  *
@@ -22,15 +22,22 @@ export function drawOffer(drawing: Drawing): HTMLElement {
           element(
             "span",
             { className: "drop-menu autocomplete__list" },
-            drawing.choices.map((choice, at) =>
-              element("span", {
+            drawing.choices.map((choice, at) => {
+              const row = element("span", {
                 className:
                   at === drawing.selected
                     ? "drop-menu__item autocomplete__choice autocomplete__choice--selected"
                     : "drop-menu__item autocomplete__choice",
                 textContent: choice.trimEnd(),
-              }),
-            ),
+              });
+              // A press, not a click, so the paper keeps the keys and its caret.
+              row.addEventListener("mousedown", (event) => {
+                if (event.button !== 0) return;
+                event.preventDefault();
+                drawing.choose?.(at);
+              });
+              return row;
+            }),
           ),
         ]
       : [];

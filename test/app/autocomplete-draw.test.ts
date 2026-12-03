@@ -28,6 +28,19 @@ describe("the drawn offer", () => {
     ]);
   });
 
+  it("takes a press on a choice, and keeps the paper's keys where they are", () => {
+    const chosen: number[] = [];
+    const drawn = drawOffer({ ghost: "DIE", choices: ["EDDIE", "EDGAR", "EDITH"], selected: 0, choose: (at) => chosen.push(at) });
+    const rows = [...drawn.querySelectorAll(".autocomplete__choice")];
+    const press = new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 });
+    rows[2]!.dispatchEvent(press);
+    expect(chosen).toEqual([2]);
+    expect(press.defaultPrevented).toBe(true);
+    // Not the other buttons: a right-click is the paper's menu.
+    rows[1]!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 2 }));
+    expect(chosen).toEqual([2]);
+  });
+
   it("is not the writer's text: not editable, not announced", () => {
     const drawn = drawOffer({ ghost: "X", choices: ["X"], selected: 0 });
     expect(drawn.contentEditable).toBe("false");

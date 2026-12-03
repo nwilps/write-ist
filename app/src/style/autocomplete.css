@@ -44,6 +44,11 @@
   text-align: left;
 }
 
+/* The ghost lets the pointer through to the paper; the list takes a press on a choice. */
+.drop-menu.autocomplete__list {
+  pointer-events: auto;
+}
+
 .autocomplete__choice {
   white-space: pre;
 }

@@ -348,7 +348,7 @@ const ownCommands = (surface: HostedSurface): readonly Command[] => [
   { id: "edit-goals", label: "Edit Goals…", icon: Target, menu: { name: "Edit", group: "goals" }, run: (host) => host.editGoals() },
   // A list for each kind of named thing the surface tracks (ADR-0046): its
   // title is the surface's — Character List, Location List.
-  ...surface.names.kinds.map(
+  ...surface.names.kinds.filter((kind) => kind.listed !== false).map(
     (kind, at): Command => ({
       id: `${kind.id}-list`,
       label: kind.title,
