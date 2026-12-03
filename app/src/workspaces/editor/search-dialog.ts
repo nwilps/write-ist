@@ -15,7 +15,7 @@ import { createElement, ArrowUpDown, Search } from "lucide";
 import type { Node as EditorNode } from "prosemirror-model";
 import type { FoundText as Match } from "../../../../src/surface.ts";
 import { FIRST_SURFACE, type HostedSurface } from "../../surfaces/index.ts";
-import { element } from "../../toolbox/index.ts";
+import { element, overlayFocus } from "../../toolbox/index.ts";
 
 export interface SearchDialog {
   readonly close: () => void;
@@ -84,6 +84,7 @@ export function openSearch(into: HTMLElement, options: SearchDialogOptions): Sea
     if (done) return;
     done = true;
     backdrop.remove();
+    giveBack();
     options.closed();
   };
 
@@ -157,10 +158,9 @@ export function openSearch(into: HTMLElement, options: SearchDialogOptions): Sea
       choose(chosen - 1);
     }
   });
-  // A click on the veil, not on the panel, dismisses it.
-  backdrop.addEventListener("mousedown", (event) => {
-    if (event.target === backdrop) close();
-  });
+  // The one focus rule (`dialog-focus.ts`): Tab stays on the panel, a press
+  // on the veil dismisses it, and the keys go back where they were.
+  const giveBack = overlayFocus(backdrop, panel, close);
 
   into.append(backdrop);
   query.focus();

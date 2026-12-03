@@ -132,6 +132,8 @@ export { message, trouble } from "../screens/trouble.ts";
 export { dialogAction } from "../screens/dialog-action.ts";
 /** A dialog's keys: the arrows between its rows, Enter in a field, Escape. */
 export { dialogKeys, enterSubmits } from "../screens/dialog-keys.ts";
+/** The one focus rule (`dialogKeys` applies it): the keys back where they were, and a press outside is Cancel. */
+export { cancelDialog, dialogFocus, overlayFocus, type OutsidePress } from "../screens/dialog-focus.ts";
 /** A drop-down drawn as the application's own, never the system's. */
 export { dialogSelect, type DialogSelect, type DialogSelectSpec } from "../screens/dialog-select.ts";
 /** A switch: on or off. */

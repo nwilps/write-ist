@@ -95,7 +95,8 @@ describe("The project search", () => {
     s.rows()[0]!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
     expect(s.chosen).toHaveBeenCalledWith(projects[0]);
     const t = open();
-    t.into.querySelector(".search")!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    // A whole press on the veil, down and up (`dialog-focus.ts`).
+    for (const gesture of ["mousedown", "click"]) t.into.querySelector(".search")!.dispatchEvent(new MouseEvent(gesture, { bubbles: true }));
     expect(t.into.querySelector(".search")).toBeNull();
   });
 });

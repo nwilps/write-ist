@@ -21,7 +21,7 @@ import {
   type Timer,
 } from "./ghostwriter.ts";
 import { LOGO } from "./logo.ts";
-import { menu, navigable } from "./menu.ts";
+import { menu, navigable, SELECTED } from "./menu.ts";
 import type { Gesture, KeyPress } from "./shortcuts.ts";
 import { trouble as troublePanel } from "./trouble.ts";
 
@@ -115,5 +115,13 @@ export function renderHome(into: HTMLElement, screen: HomeScreen): DrawnHome {
     ]),
   );
 
-  return { gestures, navigate: navigable(list, gestures), stop: ghost.stop };
+  const navigate = navigable(list, gestures);
+  // The keys land on the lit row, with no click (the one focus rule,
+  // `dialog-focus.ts`) — unless something has them, a dialog over Home among them.
+  const active = document.activeElement;
+  const lost = active === null || active === document.body || !active.isConnected;
+  if (lost && document.querySelector("dialog[open]") === null) {
+    list.querySelector<HTMLButtonElement>(`button.gesture.${SELECTED}`)?.focus({ preventScroll: true });
+  }
+  return { gestures, navigate, stop: ghost.stop };
 }
