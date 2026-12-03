@@ -418,10 +418,14 @@ describe("Notes", () => {
     alt("2");
     const anchor = document.getSelection()!.anchorNode;
     expect(anchor === null || !paper.contains(anchor)).toBe(true);
+    // The keys left with it (the one focus rule): the hidden paper keeps neither them nor the selection.
+    expect(paper.contains(document.activeElement)).toBe(false);
 
     alt("1");
     expect(editor.state.selection.head).toBe(caret);
     expect(paper.contains(document.getSelection()!.anchorNode)).toBe(true);
+    // And they come back to it, with no click.
+    expect(document.activeElement).toBe(paper);
   });
 
   it("closes a tab with ×, saving it and keeping its file; with the last closed, waits quietly", async () => {

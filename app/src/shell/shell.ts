@@ -358,6 +358,11 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
     if (active?.manifest.id === manifest.id) return;
     const leaving = active;
     if (leaving !== undefined) {
+      // The keys leave with it (the one focus rule, `dialog-focus.ts`): a
+      // workspace out of sight must not keep them, or the one arriving, seeing
+      // them taken, would not take them — and the writer would have to click.
+      const had = leaving.host.ownerDocument.activeElement;
+      if (had instanceof HTMLElement && leaving.host.contains(had)) had.blur();
       leaving.scroll = view.scrollTop;
       // Told while it is still on screen, so what it reads of itself — a
       // scroll, a caret's place — is real: WebKit lays nothing out in a hidden

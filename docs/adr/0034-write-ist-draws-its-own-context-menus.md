@@ -20,6 +20,12 @@ therefore the acknowledged exception** the consequences below ask for: they have
 menu, and cut, copy and paste in them are the keys. The paper's menu also opens on **Ctrl+Alt+Enter**,
 a command in the table the writer can rebind, beside the fixed Menu key and Shift+F10.
 
+**Update, 2026-12-02: where the keys go when a menu closes (keyboard and dialog feel).** Every
+right-click menu already named where to give the keys back. The drop menus (File, Edit, View) now
+give them back to where the writer was when the menu opened — the paper's caret after Alt+F and
+Escape — rather than to the menu's own button, by the one focus rule of ADR-0045 (amended
+2026-12-02). The button keeps them only when it had them.
+
 ## The forcing reason
 
 [ADR-0029](0029-spellcheck-is-the-systems-and-skips-names-and-headings.md) kept right-click the

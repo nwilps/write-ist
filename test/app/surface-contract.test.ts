@@ -169,9 +169,11 @@ describe("screenplay fills every part", () => {
   });
 
   it("names its kinds of named thing, *Jump to*'s title and what starts a range, its comments and exports", () => {
-    expect(screenplay.names.kinds.map((kind) => [kind.id, kind.title, kind.noun])).toEqual([
-      ["character", "Character List", "character"],
-      ["location", "Location List", "location"],
+    // Whole scene headings (`LATER:`) are the third kind since 2026-12-02 (ADR-0046), with no list in the Edit menu.
+    expect(screenplay.names.kinds.map((kind) => [kind.id, kind.title, kind.noun, kind.listed !== false])).toEqual([
+      ["character", "Character List", "character", true],
+      ["location", "Location List", "location", true],
+      ["whole-heading", "Scene Heading List", "scene heading", false],
     ]);
     expect(screenplay.jumpTo.title).toBe("Scenes");
     expect(screenplay.jumpTo.startsRange("scene-heading")).toBe(true);

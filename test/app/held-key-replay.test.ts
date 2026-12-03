@@ -49,6 +49,25 @@ vi.mock("prosemirror-view", async (actual) => {
   return { ...real, EditorView: Kept };
 });
 vi.mock("../../app/src/spell-tauri.ts", () => ({ tauriSpellEngine: fakeEngine() }));
+// Scroll Up and Down (Ctrl+Up, Ctrl+Down) measure the window, which jsdom does
+// not lay out: played here as the paper moving a line and the caret brought
+// along onto the next one. The rule itself is `test/app/paper-scroll.test.ts`'s.
+const scrolled = vi.hoisted(() => ({ times: [] as number[], clock: (): number => 0 }));
+vi.mock("../../app/src/workspaces/editor/paper-scroll.ts", async (actual) => {
+  const real = await actual<typeof import("../../app/src/workspaces/editor/paper-scroll.ts")>();
+  const { TextSelection: Selection } = await import("prosemirror-state");
+  return {
+    ...real,
+    scrollPaper: (editor: EditorView, direction: 1 | -1) => {
+      scrolled.times.push(scrolled.clock());
+      const { state } = editor;
+      const $head = state.selection.$head;
+      const next = direction === 1 ? $head.after(1) + 1 : $head.before(1) - 1;
+      if (next < 0 || next > state.doc.content.size) return;
+      editor.dispatch(state.tr.setSelection(Selection.near(state.doc.resolve(next), direction)));
+    },
+  };
+});
 const { editorWorkspace } = await import("../../app/src/workspaces/editor/editor.ts");
 
 const view = (): EditorView => paper.view as EditorView;
@@ -77,6 +96,7 @@ interface Sent {
   readonly ts: number;
   readonly repeat?: boolean;
   readonly shiftKey?: boolean;
+  readonly ctrlKey?: boolean;
   readonly isComposing?: boolean;
 }
 
@@ -168,12 +188,14 @@ function play(sent: readonly Sent[], costs: Costs = WEBKITGTK_SLOW): Played {
       code: event.code,
       repeat: event.repeat ?? false,
       shiftKey: event.shiftKey ?? false,
+      ctrlKey: event.ctrlKey ?? false,
       isComposing: event.isComposing ?? false,
       bubbles: true,
       cancelable: true,
     });
     Object.defineProperty(pressed, "timeStamp", { value: event.ts });
     const before = view().state.doc;
+    const scrolls = scrolled.times.length;
     dom.dispatchEvent(pressed);
     if (event.type === "keyup") {
       advance(0.3);
@@ -181,8 +203,8 @@ function play(sent: readonly Sent[], costs: Costs = WEBKITGTK_SLOW): Played {
     }
     advance(costs.keydown);
     if (pressed.defaultPrevented) {
-      // The keymap's own edit (Enter, Tab…), or the pacer's cancel: only the first types.
-      if (view().state.doc.eq(before)) advance(costs.cancelled);
+      // The keymap's own edit (Enter, Tab…), or a scroll, or the pacer's cancel: only the first two cost.
+      if (view().state.doc.eq(before) && scrolled.times.length === scrolls) advance(costs.cancelled);
       else {
         advance(costs.typing);
         drawn();
@@ -250,6 +272,8 @@ beforeEach(async () => {
 
   // From here the page's clock and frames are the test's.
   clock = 10_000;
+  scrolled.times = [];
+  scrolled.clock = () => clock;
   frames = [];
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
   vi.spyOn(performance, "now").mockImplementation(() => clock);
@@ -377,5 +401,95 @@ describe("what a held key never takes with it, through the Editor", () => {
     const before = view().state.doc.textContent.length;
     play(sent);
     expect(view().state.doc.textContent.length - before).toBe(1 + (sent.length - 2) / 2);
+  });
+});
+
+describe("a held key and the Editor's other keys, together (merged with #179's Scroll Down and offer)", () => {
+  it("Ctrl+Down held on Wayland: the paper keeps scrolling, stops when it is let go, and the caret comes along", () => {
+    const from = 10_100;
+    const holdMs = 1_750;
+    const ctrl = { key: "Control", code: "ControlLeft" };
+    const sent: Sent[] = [
+      { at: from - 60, type: "keydown", ...ctrl, ts: from - 60, ctrlKey: true },
+      ...held({ key: "ArrowDown", code: "ArrowDown", from, holdMs, shape: "wayland" }).map((event) => ({ ...event, ctrlKey: true })),
+      { at: from + holdMs + 40, type: "keyup", ...ctrl, ts: from + holdMs + 40 },
+    ];
+    const textBefore = view().state.doc.textContent;
+    const caretBefore = view().state.selection.head;
+    play(sent);
+    const after = scrolled.times.filter((at) => at > from + holdMs);
+    console.log(
+      `Wayland replay, Ctrl+Down held ${holdMs} ms at 40/s: ${scrolled.times.length} scrolls of ${1 + (sent.length - 4) / 2} sent, ` +
+        `${after.length} after the release, ran on ${Math.max(0, (after.at(-1) ?? from + holdMs) - (from + holdMs)).toFixed(0)} ms`,
+    );
+    // It repeats, and stops with the hand: at worst the scroll under way when the key came up.
+    expect(scrolled.times.length).toBeGreaterThanOrEqual(15);
+    expect(after.length).toBeLessThanOrEqual(1);
+    // Only the caret moved, a line a scroll; never a word.
+    expect(view().state.doc.textContent).toBe(textBefore);
+    expect(view().state.selection.head).toBeGreaterThan(caretBefore);
+  });
+
+  it("a letter held while the offer is showing: Down goes round the list, the offer follows the letter, and Backspace, Escape and Tab after it are each heard", () => {
+    // A second "S" name, SAMMY (invented), then a new cue, "S", after the action line: the offer is up, a list of two.
+    const { state } = view();
+    const { schema } = state;
+    const line_ = (type: string, text: string) => schema.nodes["element"]!.create({ type }, schema.text(text));
+    let end = state.selection.$head.after(1);
+    const sammy = [line_("character", "SAMMY"), line_("dialogue", "Hey.")];
+    view().dispatch(state.tr.insert(end, sammy));
+    end += sammy[0]!.nodeSize + sammy[1]!.nodeSize;
+    view().dispatch(view().state.tr.insert(end, line_("character", "S")));
+    view().dispatch(view().state.tr.setSelection(TextSelection.create(view().state.doc, end + 2)));
+    // The offer: the rest of the first choice as ghost text, and a list when there is more than one.
+    const offer = (): HTMLElement | null => view().dom.querySelector(".autocomplete");
+    const list = (): HTMLElement | null => view().dom.querySelector(".autocomplete__list");
+    expect(offer()).not.toBeNull();
+    expect([...list()!.children].map((row) => row.textContent)).toEqual(["SAMMY", "STEEL"]);
+    const line = (): string => view().state.selection.$head.parent.textContent;
+
+    // Home's Escape is the window's, heard after the paper: it must not hear the offer's.
+    const heardByWindow: string[] = [];
+    const windowKeys = (event: KeyboardEvent): void => void heardByWindow.push(event.key);
+    window.addEventListener("keydown", windowKeys);
+
+    // Down held through the list: the offer's, not the caret's; it goes round, and stops when let go.
+    play(held({ key: "ArrowDown", code: "ArrowDown", from: 10_100, holdMs: 700, shape: "wayland" }));
+    expect(line()).toBe("S");
+    expect(list()!.querySelectorAll(".autocomplete__choice--selected")).toHaveLength(1);
+
+    // "T" held on a paper that cannot keep up, then let go.
+    const from = 11_100;
+    const holdMs = 900;
+    const sent = held({ key: "T", code: "KeyT", from, holdMs, shape: "wayland" });
+    play(sent);
+    const typed = line();
+    expect(typed).toMatch(/^ST+$/);
+    expect(typed.length - 1).toBeLessThanOrEqual(1 + (sent.length - 2) / 2);
+    expect(offer()).toBeNull();
+
+    // Back to "ST", one tap at a time — every tap taken — and the offer is up again.
+    let at = from + holdMs + 200;
+    const taps: Sent[] = [];
+    for (let n = 0; n < typed.length - 2; n++, at += 90) taps.push(...tap("Backspace", "Backspace", at, 30));
+    play(taps);
+    expect(line()).toBe("ST");
+    expect(offer()?.querySelector(".autocomplete__ghost")?.textContent).toBe("EEL");
+
+
+    // Escape closes the offer and is not the window's; the line keeps what was typed.
+    play(tap("Escape", "Escape", (at += 200)));
+    expect(offer()).toBeNull();
+    expect(line()).toBe("ST");
+    expect(heardByWindow).not.toContain("Escape");
+    window.removeEventListener("keydown", windowKeys);
+
+    // Closed until the caret leaves the line: off and back, and Tab takes the name.
+    view().dispatch(view().state.tr.setSelection(TextSelection.create(view().state.doc, end - 1)));
+    view().dispatch(view().state.tr.setSelection(TextSelection.create(view().state.doc, end + 3)));
+    expect(offer()).not.toBeNull();
+    play(tap("Tab", "Tab", (at += 200)));
+    expect(line()).toBe("STEEL");
+    expect(view().state.selection.$head.parent.attrs["type"]).toBe("character");
   });
 });

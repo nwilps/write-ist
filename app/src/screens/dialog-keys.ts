@@ -14,7 +14,13 @@
  * which is how an open `dialogSelect` keeps the arrows and Escape. Escape that
  * nobody used is the `<dialog>`'s own, and cancels it. Enter that nobody used
  * confirms the dialog (`enterSubmits`).
+ *
+ * **And the one focus rule** (`dialog-focus.ts`): the keys go back where they
+ * were when the dialog closes, and a press outside it is Cancel. Every dialog
+ * is walked by this, so every dialog has the rule; `outside: "stay"` is for one
+ * a press outside must never close.
  */
+import { dialogFocus, type OutsidePress } from "./dialog-focus.ts";
 
 export interface DialogKeys {
   /** Put focus in a text field, ready to type. */
@@ -37,7 +43,12 @@ const usable = (control: HTMLElement): boolean =>
 /** The place `by` steps from `index`, going round. */
 const around = (index: number, by: number, length: number): number => (index + by + length) % length;
 
-export function dialogKeys(modal: HTMLDialogElement, rows: readonly (readonly HTMLElement[])[]): DialogKeys {
+export function dialogKeys(
+  modal: HTMLDialogElement,
+  rows: readonly (readonly HTMLElement[])[],
+  options: { readonly outside?: OutsidePress } = {},
+): DialogKeys {
+  dialogFocus(modal, options);
   let editing: HTMLElement | undefined;
   let escapeUsed = false;
   // The control last on in each row, to come back to it from above or below.

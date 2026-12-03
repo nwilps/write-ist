@@ -94,7 +94,8 @@ describe("the search dialog", () => {
 
   it("closes on a click on the veil", () => {
     const { into, closed } = open();
-    into.querySelector(".search")!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    // A whole press on the veil, down and up (`dialog-focus.ts`).
+    for (const gesture of ["mousedown", "click"]) into.querySelector(".search")!.dispatchEvent(new MouseEvent(gesture, { bubbles: true }));
     expect(closed).toHaveBeenCalledOnce();
   });
 

@@ -653,9 +653,9 @@ describe("one page, nothing scrolled, in the app's window", () => {
   });
 
   it("packs inside 1100 by 820 with room to spare, as wide as it was", () => {
-    // Editor: 9 keys of its own and Everywhere's 10 on the left; the screenplay's 7 and the Tab order on the right.
+    // Editor: 11 keys of its own and Everywhere's 10 on the left; the screenplay's 7 and the Tab order on the right.
     expect(glanceAt("editor").map((one) => [one.heading, one.rows.length])).toEqual([
-      ["Editor", 9],
+      ["Editor", 11],
       ["Screenplay", 7],
       // Home, Save, Previous and Next Workspace, Undo, Redo and Hotkeys, and a tab's key for each workspace.
       ["Everywhere", 7 + WORKSPACES.length],
@@ -664,9 +664,11 @@ describe("one page, nothing scrolled, in the app's window", () => {
     // Was 675.6 when the list was the Editor's own, in File, Edit, View and Writing. Now the left column is
     // the Editor's 9 and Everywhere's 10 (523.2), the right the screenplay's 7 and the Tab order (429.6), and
     // the title adds a label's line and the form's gap (32.9): 82 + 32.9 + 523.2 + 44 = 682.1.
-    expect(packed().left).toBeCloseTo(523.2, 5);
+    // Scroll Up and Scroll Down (Ctrl+Up, Ctrl+Down) are two more of the Editor's, a 24px row each:
+    // 523.2 + 48 = 571.2 on the left, and 682.1 + 48 = 730.1 high, still inside 820.
+    expect(packed().left).toBeCloseTo(571.2, 5);
     expect(packed().right).toBeCloseTo(429.6, 5);
-    expect(packed().height).toBeCloseTo(682.1, 5);
+    expect(packed().height).toBeCloseTo(730.1, 5);
     expect(packed().left).toBeGreaterThan(packed().right);
     expect(packed().width + px("--space-loose") * 2).toBeLessThanOrEqual(appWindow.width);
     expect(packed().height + px("--space-loose") * 2).toBeLessThanOrEqual(appWindow.height);

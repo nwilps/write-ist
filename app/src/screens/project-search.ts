@@ -20,6 +20,7 @@
 import { createElement, ArrowUpDown, Search } from "lucide";
 import type { Project } from "../../../src/project/bundle.ts";
 import { element } from "./element.ts";
+import { overlayFocus } from "./dialog-focus.ts";
 
 export interface ProjectSearch {
   readonly close: () => void;
@@ -104,6 +105,7 @@ export function openProjectSearch(into: HTMLElement, options: ProjectSearchOptio
     if (done) return;
     done = true;
     backdrop.remove();
+    giveBack();
     options.closed?.();
   };
 
@@ -176,10 +178,9 @@ export function openProjectSearch(into: HTMLElement, options: ProjectSearchOptio
       choose(chosen - 1);
     }
   });
-  // A click on the veil, not on the panel, dismisses it.
-  backdrop.addEventListener("mousedown", (event) => {
-    if (event.target === backdrop) close();
-  });
+  // The one focus rule (`dialog-focus.ts`): Tab stays on the panel, a press
+  // on the veil dismisses it, and the keys go back where they were.
+  const giveBack = overlayFocus(backdrop, panel, close);
 
   into.append(backdrop);
   query.focus();

@@ -564,3 +564,42 @@ keep them by the choice's `setting`. Export As's two bold switches are still the
 session's `HostedTypes` still names the screenplay's document, now only through the export formats
 the surface supplies. Each is unchanged on screen.
 
+
+## Amended 2026-12-02: the `LATER:` fix built, and three offers (keyboard and dialog feel)
+
+The fix planned above is built, as Noah decided on 2026-12-01. **A whole scene heading is the
+screenplay's third kind of named thing** (`whole-heading`, `src/screenplay/names.ts`,
+`wholeHeadingName`). A scene heading is one when it is **standalone** — no `INT.`, `EXT.` or their
+kin — and either **ends with a colon** (`LATER:`, `MONTAGE:`, `BACK TO SCENE:`) or is **only times
+of day** (`LATER`, `MOMENTS LATER`). Nothing else is a word list: the times of day are the ones the
+reader already knew, and every other such heading is found in the manuscript as the writer used it.
+A forced heading that names a place (`.KITCHEN`, `.THE RIVER - LATER`) still names a place.
+
+- **Off the Location List.** `LATER:` and `LATER` name no place, so neither is listed, and typing
+  `INT. LA` no longer offers `LATER: - ` as a place. That was measured first, on an invented
+  script: the test was red on `af9b692` and is green now (`test/screenplay/whole-headings.test.ts`).
+- **Still a scene in *Jump to*.** Jump to reads elements, not the lists, so nothing changed there;
+  a test holds it.
+- **Offered whole.** At the start of a heading line, autocomplete offers `INT.`/`EXT.` first, as
+  before, then the whole scene headings the script has used: `LA` offers `LATER:`, and taking it
+  writes the heading whole, with no ` - ` and no time of day after it. After `INT. ` the place
+  offers are unchanged.
+- **`LATER` and `LATER:` are alike**: neither is a place, both are offered whole, each as written.
+- **No list in the Edit menu.** The kind is declared with `listed: false` (`SurfaceNameKind.listed`,
+  absent meaning yes), so the Edit menu still has two lists. `names.txt` keeps its two kinds; a
+  project's file reads and writes byte for byte as before.
+- **The file is untouched.** `.LATER:` saves and reopens as it did; the round trip tests pass
+  unchanged.
+
+**Three offers, and a click takes one.** Autocomplete shows at most **three** choices (it showed up
+to six), in the lists' own order, the first lit and taken by Tab or Enter as before; Up and Down
+move the light, Escape puts the list away. A press on a choice takes it, as Tab takes the lit one:
+one change, one Undo, and the paper keeps the keys. The list is drawn over the paper, so nothing on
+the paper moves. `OfferDrawing.choose` is how the Editor's drawing hands a click back to the offer.
+
+**`SURFACE_VERSION` stays 1.** Both `SurfaceNameKind.listed` and `OfferDrawing.choose` are optional
+additions; nothing was removed, renamed or made to promise something else.
+
+**Not measured, said plainly.** The plan above asked for the corpus's Location List and
+whole-scene-heading counts before and after. This change was made without the corpus (it stays
+unset in agent sessions), so those numbers are still to be taken by hand.

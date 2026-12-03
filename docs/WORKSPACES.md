@@ -6,7 +6,7 @@ full reference underneath for when you need it.
 
 The rules behind it are [ADR-0045](adr/0045-every-workspace-is-given-one-versioned-toolbox.md)
 (the toolbox, and its amendments: one place store, 2026-11-30; the Editor on the toolbox, and then
-version 2 and one rule for keys, 2026-12-01) and
+version 2 and one rule for keys, 2026-12-01; then version 3, global keys, and its 2026-12-02 additions) and
 [ADR-0005](adr/0005-surfaces-are-engines-formats-are-manifests.md) (surfaces, formats and
 workspaces, and its 2026-12-01 amendment: surfaces built by hand are welcome). Where this guide and the code disagree, the code is right and this guide is a bug.
 
@@ -228,6 +228,13 @@ The one module a workspace imports from the application. It holds:
   (a drop-down), `dialogToggle` (a switch), `field` and `chevron` (a labelled field), `confirmDialog`
   (the confirm, with a body of your own), and the list cells Settings draws with: `cell`,
   `emptyLine`, `rowAction`, `onEnterWhileEditing`.
+- **The one focus rule** (added 2026-12-02; `TOOLBOX_VERSION` stays 3): `dialogKeys` applies it, so a
+  dialog built from these pieces has it already. When the dialog closes — its button, Escape, or a
+  press on the backdrop — the keys go back where they were; Tab stays inside; a press outside the
+  panel is Cancel, the same `cancel` Escape fires, unless the writer has typed in a field (then it
+  does nothing). `dialogKeys(modal, rows, { outside: "stay" })` for a dialog a press outside must
+  never close. `overlayFocus(veil, panel, cancel)` gives an overlay that is not a `<dialog>` the same
+  rule; `cancelDialog(modal)` cancels as Escape does; `dialogFocus` is the rule on its own.
 - **Your keys:** `declareHotkeys(workspace, keys)`, with `DeclaredHotkey` and `DeclaredHotkeys` —
   see [Hotkeys](#hotkeys--declared-in-the-manifest-every-one-rebindable). A surface's keys are made
   with `declareSurfaceHotkeys(surface, host, keys)`, at the surface's own level (added 2026-12-01,
@@ -286,7 +293,7 @@ can talk to you:
 | ------------ | -------- | --------------------------------- |
 | `unmount()`  | yes      | The project is closing, or the writer turned you off. Do the last save, keep the place, and take away what you added. Answer `true` once your work is on disk; answer **`false` if the save failed** — you then stay up, with the trouble said, so the writer's words are never thrown away. |
 | `hide()`     | no       | The writer chose another tab. You stay mounted, out of sight. Save what is waiting, keep the place, stop answering keys. |
-| `show()`     | no       | Back on screen after `hide`. Take the keys again. |
+| `show()`     | no       | Back on screen after `hide`. Take the keys again: the shell has taken them from the workspace that left, so focus your natural place (the paper, the note, the board). |
 | `focus()`    | no       | Give the keys back, when one of the application's menus closes. |
 | `relocate(move)` | no   | The project is being renamed, which moves its folder. Run `move` at a moment you are not writing, and go on writing where it went. An open file does this for you: `file.relocate(move)`. Any workspace that writes files should have it. |
 
@@ -819,8 +826,9 @@ What a surface fills in, grouped as the Editor uses it:
   the layout and where pages break, the seams' contents (`(MORE)`, `(CONT'D)`), and where a click
   inside something it draws its own way lands.
 - **Counts:** `counts` — words, the counts pill's words, the caret's page, the printed pages.
-- **Named things:** `names` — its kinds (each with the title its list's menu item and dialog use),
-  and the reader: what a line names. The lists themselves are the toolbox's (`toolbox.names`).
+- **Named things:** `names` — its kinds (each with the title its list's menu item and dialog use,
+  and `listed: false` for a kind with no list in the Edit menu, such as the screenplay's whole scene
+  headings), and the reader: what a line names. The lists themselves are the toolbox's (`toolbox.names`).
 - ***Jump to*:** `jumpTo` — which elements start a range, and the panel's title ("Scenes"). The
   list is the toolbox's (`toolbox.jumpTo`).
 - **Comments and marks:** `comments` — its delimiters and how a comment is kept in the document.
@@ -908,4 +916,4 @@ application. Still to come, each its own decision (ADR-0045, *Not yet*):
   toolbox. Today only a test stops a workspace in this repository importing past it.
 - **Install and signing** — how a writer adds one, knows who made it, and takes it out cleanly.
 
-None of these should change a call. A workspace written against version 2 should run in each.
+None of these should change a call. A workspace written against version 3 should run in each.

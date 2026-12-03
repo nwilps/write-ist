@@ -30,6 +30,7 @@
  * them, and Up and Down move on as from any item.
  */
 import { Check, createElement, Minus, Plus, type IconNode } from "lucide";
+import { canTakeFocus } from "../screens/dialog-focus.ts";
 import { element } from "../screens/element.ts";
 import { asksForMenu, isCapturedKey } from "../screens/shortcuts.ts";
 
@@ -367,10 +368,20 @@ export function dropMenu(trigger: HTMLButtonElement, spec: MenuSpec): DropMenu {
     menu.close(false);
   };
 
+  // Where the keys were before the menu opened, to give them back when it
+  // closes (the one focus rule, `dialog-focus.ts`): the paper's caret after
+  // Alt+F and Escape, not the File row. A press on the row may move them to
+  // it before it opens, so where they were is read as the press begins.
+  let opener: Element | null = null;
+  let pressedFrom: Element | null = null;
+  trigger.addEventListener("pointerdown", () => {
+    if (!menu.isOpen()) pressedFrom = trigger.ownerDocument.activeElement;
+  });
   trigger.addEventListener("click", () => (menu.isOpen() ? menu.close(true) : menu.open()));
   trigger.addEventListener("keydown", (event) => {
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
     event.preventDefault();
+    pressedFrom = null;
     menu.open();
     move(event.key === "ArrowDown" ? "first" : "last");
   });
@@ -381,6 +392,7 @@ export function dropMenu(trigger: HTMLButtonElement, spec: MenuSpec): DropMenu {
     if (!trigger.isConnected || trigger.closest("[hidden]") !== null) return;
     event.preventDefault();
     event.stopPropagation();
+    pressedFrom = null;
     if (menu.isOpen()) menu.close(true);
     else menu.open();
   };
@@ -393,6 +405,8 @@ export function dropMenu(trigger: HTMLButtonElement, spec: MenuSpec): DropMenu {
     anchor,
     open: () => {
       if (!list.hidden) return;
+      opener = pressedFrom ?? trigger.ownerDocument.activeElement;
+      pressedFrom = null;
       claimMenu(menu);
       refresh();
       list.hidden = false;
@@ -406,7 +420,9 @@ export function dropMenu(trigger: HTMLButtonElement, spec: MenuSpec): DropMenu {
       trigger.setAttribute("aria-expanded", "false");
       document.removeEventListener("pointerdown", outsideClick, true);
       releaseMenu(menu);
-      if (returnFocus) trigger.focus();
+      if (!returnFocus) return;
+      if (opener !== trigger && !anchor.contains(opener) && canTakeFocus(opener)) opener.focus({ preventScroll: true });
+      else trigger.focus();
     },
     isOpen: () => !list.hidden,
     dispose: () => {

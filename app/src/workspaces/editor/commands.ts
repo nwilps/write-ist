@@ -93,6 +93,7 @@ import {
 } from "../../toolbox/index.ts";
 import { FIRST_SURFACE, hotkeysOf, SURFACES, type HostedSurface } from "../../surfaces/index.ts";
 import { ZOOM_LEVELS } from "./paper-zoom.ts";
+import { scrollPaper } from "./paper-scroll.ts";
 import { jumpToScene, type SceneHeading } from "./scene-jump.ts";
 
 /** The Editor's manifest id: whose keys these are (`editorWorkspace.id`). */
@@ -244,6 +245,11 @@ export interface Command {
    * toolbox survey, 1e). Never listed as a row of the Editor's own.
    */
   readonly declaredKeys?: DeclaredHotkeys;
+  /**
+   * Its key with Shift held is not this command's: the webview's own
+   * selection keys (Ctrl+Shift+Down selects to the paragraph's end) stay theirs.
+   */
+  readonly notWithShift?: true;
   /** For an item that is on or off. */
   readonly checked?: (host: CommandHost) => boolean;
   /**
@@ -265,6 +271,12 @@ const writable = (host: CommandHost): boolean => host.readOnly?.() !== true;
 function toScene(host: CommandHost, direction: -1 | 1): void {
   const view = host.view();
   if (view !== undefined) jumpToScene(view, direction, host.jumpTo?.());
+}
+
+/** Scroll Up or Scroll Down, once the manuscript has been read. */
+function toScroll(host: CommandHost, direction: -1 | 1): void {
+  const view = host.view();
+  if (view !== undefined) scrollPaper(view, direction);
 }
 
 /** The caret, where a command that acts at a place is not told where. */
@@ -336,7 +348,7 @@ const ownCommands = (surface: HostedSurface): readonly Command[] => [
   { id: "edit-goals", label: "Edit Goals…", icon: Target, menu: { name: "Edit", group: "goals" }, run: (host) => host.editGoals() },
   // A list for each kind of named thing the surface tracks (ADR-0046): its
   // title is the surface's — Character List, Location List.
-  ...surface.names.kinds.map(
+  ...surface.names.kinds.filter((kind) => kind.listed !== false).map(
     (kind, at): Command => ({
       id: `${kind.id}-list`,
       label: kind.title,
@@ -387,6 +399,12 @@ const ownCommands = (surface: HostedSurface): readonly Command[] => [
   // `>` are Shift+, and Shift+. on a US keyboard, so either is heard.
   { id: "previous-scene", label: "Previous Scene", chord: { key: "<", alsoKeys: [","], mod: true }, run: (host) => toScene(host, -1) },
   { id: "next-scene", label: "Next Scene", chord: { key: ">", alsoKeys: ["."], mod: true }, run: (host) => toScene(host, 1) },
+
+  // The paper a line up or down, and the caret along with it when it would
+  // leave the window (`paper-scroll.ts`): it is always where the writer looks.
+  // Heard while the paper has the keys; a held key scrolls on.
+  { id: "scroll-up", label: "Scroll Up", chord: { key: "ArrowUp", mod: true }, notWithShift: true, run: (host) => toScroll(host, -1) },
+  { id: "scroll-down", label: "Scroll Down", chord: { key: "ArrowDown", mod: true }, notWithShift: true, run: (host) => toScroll(host, 1) },
 
   // The right-click menu, at the caret, from the keyboard (Noah). The Menu key
   // and Shift+F10 open it too, as a native menu opens (ADR-0034); those two are
@@ -552,7 +570,10 @@ export function chordsOf(command: Command): readonly Chord[] {
 /** The command a key press asks for in this place, if it asks for one. */
 export function commandForKey(press: KeyPress, place: KeyPlace, table: readonly Command[] = COMMANDS): Command | undefined {
   return table.find(
-    (command) => (command.keys ?? "editor") === place && chordsOf(command).some((chord) => chordMatches(chord, press)),
+    (command) =>
+      (command.keys ?? "editor") === place &&
+      !(command.notWithShift === true && press.shiftKey === true) &&
+      chordsOf(command).some((chord) => chordMatches(chord, press)),
   );
 }
 
@@ -569,6 +590,7 @@ export function keyTakenAway(press: KeyPress, place: KeyPlace, table: readonly C
       (command) =>
         isRebindable(command) &&
         (command.keys ?? "editor") === place &&
+        !(command.notWithShift === true && press.shiftKey === true) &&
         defaultChords(command).some((chord) => chordMatches(chord, press)),
     )
   );

@@ -31,6 +31,8 @@ export interface KeyPress {
   readonly altKey: boolean;
   readonly ctrlKey: boolean;
   readonly metaKey: boolean;
+  /** Read only by a command that leaves its key with Shift to someone else (`Command.notWithShift`). */
+  readonly shiftKey?: boolean;
 }
 
 /** How leaving a screen is asked for, everywhere. */

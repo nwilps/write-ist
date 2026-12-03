@@ -14,7 +14,9 @@
  *   is on the list once it is used, or added by hand, and off it once the
  *   writer removes it (`names.ts`). The line being typed never offers itself.
  * - **A heading, a piece at a time** (ADR-0021's prefixes): `INT.`/`EXT.` at the
- *   start; a location on the list after the prefix; a time of day after ` - `.
+ *   start, and beside them any whole scene heading the script has used
+ *   (`LATER:`, ADR-0046), offered whole; a location on the list after the
+ *   prefix; a time of day after ` - `.
  *   Accepting a piece inserts it and the separator that follows, so the caret
  *   lands where the next piece begins and the three accepted pieces spell
  *   `INT. KITCHEN - DAY`.
@@ -34,7 +36,8 @@
  *
  * With an offer showing: **Tab** or **Enter** accept; **Escape** closes it
  * (until the caret leaves the line); **Up** and **Down** move through a list of
- * more than one. Any other key is the writer's typing and the offer simply
+ * more than one — the best three at most, the first lit; a click on one takes
+ * it, as Tab does. Any other key is the writer's typing and the offer simply
  * follows it. After a cue is accepted, the key goes on to do what it always
  * does and starts the dialogue, inside the same undo step, so `(CONT'D)`
  * follows by ADR-0026's rule and not before. Tab only takes the name: Tab's
@@ -55,8 +58,8 @@ import { splitElement, structural } from "./element-keys.ts";
 import type { NameLists } from "./names.ts";
 import { screenplaySchema } from "./schema.ts";
 
-/** What a piece of the offer completes. */
-export type Piece = "cue" | "prefix" | "location" | "time";
+/** What a piece of the offer completes: a whole scene heading (`LATER:`) is the whole line. */
+export type Piece = "cue" | "prefix" | "heading" | "location" | "time";
 
 /** `INT.` and its kin, as offered (ADR-0021's canonical spellings). */
 const PREFIXES: readonly string[] = ["INT.", "EXT.", "INT./EXT.", "EXT./INT.", "I/E.", "EST."];
@@ -69,8 +72,8 @@ export const TIMES_OF_DAY: readonly string[] = [
 /** A heading's prefix, finished: the forms ADR-0021 reads, then a dot and/or space. */
 const DONE_PREFIX = /^(?:INT\.?\s*\/\s*EXT|EXT\.?\s*\/\s*INT|I\s*\/\s*E|INT|EXT|EST)(?:\.\s*|\s+)/i;
 
-/** The most choices drawn at once. */
-export const MOST_OFFERED = 6;
+/** The most choices drawn at once: the best three, first the one Tab takes. */
+export const MOST_OFFERED = 3;
 
 /** What is on offer for the line the caret ends. */
 export interface Offer {
@@ -105,8 +108,19 @@ export function completions(
 
   const typed = text.toUpperCase();
   const prefixes = PREFIXES.filter((prefix) => prefix.startsWith(typed) && prefix !== typed);
-  if (prefixes.length > 0) {
-    return { piece: "prefix", start: 0, choices: prefixes.map((prefix) => `${prefix} `) };
+  // A whole scene heading the script has used (`LATER:`, ADR-0046), offered
+  // whole after `INT.` and `EXT.`, which keep their places. Typed in full, with
+  // its colon or without, it has nothing left to offer (`LATER` is `LATER:`).
+  const unfinished = withoutColon(typed);
+  const wholes = names
+    .startingWith("whole-heading", text)
+    .filter((heading) => heading.startsWith(typed) && withoutColon(heading) !== unfinished);
+  if (prefixes.length > 0 || wholes.length > 0) {
+    return {
+      piece: prefixes.length > 0 ? "prefix" : "heading",
+      start: 0,
+      choices: cap([...prefixes.map((prefix) => `${prefix} `), ...wholes]),
+    };
   }
 
   const done = DONE_PREFIX.exec(text);
@@ -133,7 +147,12 @@ export function completions(
   const times = TIMES_OF_DAY.filter((word) => word.startsWith(time) && word !== time);
   return times.length === 0
     ? undefined
-    : { piece: "time", start: done[0].length + dash + 3, choices: times };
+    : { piece: "time", start: done[0].length + dash + 3, choices: cap(times) };
+}
+
+/** A heading with any colon at its end taken off: `LATER:` and `LATER` are one. */
+function withoutColon(heading: string): string {
+  return heading.replace(/\s*:\s*$/, "");
 }
 
 function cap(choices: readonly string[]): readonly string[] {
@@ -167,6 +186,8 @@ export interface Drawing {
   readonly ghost: string;
   readonly choices: readonly string[];
   readonly selected: number;
+  /** Take the choice at this place in the list, as Tab takes the lit one: a click on it. */
+  readonly choose?: (at: number) => void;
 }
 
 export interface AutocompleteOptions {
@@ -324,6 +345,8 @@ export function autocomplete(options: AutocompleteOptions): Plugin<Held> {
         if (event.key === "Escape" && bare(event)) {
           const at = lineStart(view.state);
           if (at === null) return false;
+          // The offer's, not the window's: Escape here is not Home.
+          event.stopPropagation();
           view.dispatch(view.state.tr.setMeta(key, { do: "close", at } satisfies Move));
           return true;
         }
@@ -356,8 +379,16 @@ export function autocomplete(options: AutocompleteOptions): Plugin<Held> {
           choices: offer.choices,
           selected: offer.selected,
         };
+        // A click on a choice takes it, as Tab would take it lit: one
+        // transaction, so one undo step, and the line stays where it is.
+        const choose = (view: EditorView) => (at: number): void => {
+          const now = current(view.state);
+          if (now === undefined || at < 0 || at >= now.choices.length) return;
+          view.dispatch(accept(view.state, { ...now, selected: at }));
+          view.focus();
+        };
         return DecorationSet.create(state.doc, [
-          Decoration.widget(offer.to, () => (drawn = options.draw(drawing)), {
+          Decoration.widget(offer.to, (view) => (drawn = options.draw({ ...drawing, choose: choose(view) })), {
             side: 1,
             // Redrawn when what it shows changes, and only then.
             key: `autocomplete:${offer.selected}:${offer.typed}:${offer.choices.join("|")}`,

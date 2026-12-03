@@ -19,7 +19,7 @@ import { SCREENPLAY_COMMENTS } from "../comments.ts";
 import { MANUSCRIPT_FILE } from "../project/bundle.ts";
 import { EXPORT_FORMATS } from "../project/export-formats.ts";
 import { FORMATS } from "../project/marker.ts";
-import { NOTHING_BY_HAND, SCREENPLAY_NAME_KINDS } from "../project/names-file.ts";
+import { NOTHING_BY_HAND, SCREENPLAY_NAME_KINDS, WHOLE_HEADING_KIND, withWholeHeadings } from "../project/names-file.ts";
 import { SURFACE_VERSION, type Surface, type SurfaceCommand, type SurfaceNameKind } from "../surface.ts";
 import { caretPlaceFrom, caretPlaceOf, selectionAtPlace } from "./caret-place.ts";
 import { pasteInto } from "./clipboard.ts";
@@ -117,12 +117,23 @@ const COMMANDS: readonly SurfaceCommand[] = [
   atPlace("remove-page-break", "Remove Page Break", "page-break", canRemovePageBreak, removePageBreak),
 ];
 
-/** The named things it tracks: character and location, as `names.txt` has always kept them. */
-const NAME_KINDS: readonly SurfaceNameKind<NameKind>[] = SCREENPLAY_NAME_KINDS.map((kind) => ({
-  ...kind,
-  title: kind.id === "character" ? "Character List" : "Location List",
-  noun: kind.id,
-}));
+/** What the Edit menu and the dialog call each kind. */
+const KIND_WORDS: Readonly<Record<NameKind, { readonly title: string; readonly noun: string }>> = {
+  character: { title: "Character List", noun: "character" },
+  location: { title: "Location List", noun: "location" },
+  "whole-heading": { title: "Scene Heading List", noun: "scene heading" },
+};
+
+/**
+ * The named things it tracks: character and location, as `names.txt` has
+ * always kept them, and whole scene headings (`LATER:`, ADR-0046, amended
+ * 2026-12-02), which autocomplete offers whole and which have no list of their
+ * own in the Edit menu.
+ */
+const NAME_KINDS: readonly SurfaceNameKind<NameKind>[] = [
+  ...SCREENPLAY_NAME_KINDS.map((kind) => ({ ...kind, ...KIND_WORDS[kind.id] })),
+  { ...WHOLE_HEADING_KIND, ...KIND_WORDS["whole-heading"], listed: false },
+];
 
 export const screenplaySurface: Surface<ScreenplayTypes> = {
   version: SURFACE_VERSION,
@@ -179,13 +190,14 @@ export const screenplaySurface: Surface<ScreenplayTypes> = {
 
   names: {
     kinds: NAME_KINDS,
-    nothingByHand: NOTHING_BY_HAND,
+    nothingByHand: withWholeHeadings(NOTHING_BY_HAND),
     listsOf: (doc, byHand) =>
       namesOf(doc, { added: byHand, ...(byHand.removed === undefined ? {} : { removed: byHand.removed }) }),
     byHandOf: (lists) => ({
       character: lists.added("character"),
       location: lists.added("location"),
-      removed: { character: lists.removed("character"), location: lists.removed("location") },
+      "whole-heading": lists.added("whole-heading"),
+      removed: { character: lists.removed("character"), location: lists.removed("location"), "whole-heading": lists.removed("whole-heading") },
     }),
     sync: (lists, before, after) => void syncNames(lists, before, after),
     lineAt: (doc, position) => {

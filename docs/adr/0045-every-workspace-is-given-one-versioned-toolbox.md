@@ -7,7 +7,8 @@ of the application's. The toolbox is a public contract with a version: a call ma
 time; a call is removed or renamed, or its promise changed, only by a dated amendment here.**
 
 **Status: built, 2026-11-25 (Noah's request, after PR #164). Version 1; version 2 since
-2026-12-01 (amended below: the earlier calls retired, and one rule for keys).** This is the seed of a
+2026-12-01 (amended below: the earlier calls retired, and one rule for keys); version 3 since
+2026-12-02 (global keys, one Undo, Ctrl+K everywhere, the File rows).** This is the seed of a
 framework for workspaces made by someone other than the people who made Write-ist — a doorway, not
 a plugin system. See *Not yet* below.
 
@@ -461,3 +462,33 @@ A workspace going out of sight lets go of the window's selection if it holds it:
 Editor, it made the browser lay the whole hidden script out again when Notes took focus, and
 switching *to* Notes went from 95 to 120 ms at a quarter of the speed. Let go, it is 35 ms. The
 caret is the workspace's own and comes back with its focus.
+
+## Amended 2026-12-02: one focus rule, and a press outside is Cancel (keyboard and dialog feel)
+
+**One rule for where the keys go** (`app/src/screens/dialog-focus.ts`), applied by `dialogKeys`, so
+every dialog built from the toolbox's pieces has it without asking:
+
+- **The keys go back where they were** when a dialog, Search, a drop menu or View ▸ Hotkeys closes —
+  however it closed: its own button, Escape, or a press outside. The paper's caret if the writer was
+  writing; otherwise the control that opened it. A dialog that sends the keys somewhere on purpose
+  (the paper of a draft just moved to) is left alone, and a place that has gone is not focused.
+- **Tab stays inside** a dialog, and Shift+Tab wraps round, as `dialogKeys` already did; Search,
+  which is not a `<dialog>`, now keeps Tab too.
+- **A press on the backdrop is Cancel**, through the same `cancel` Escape fires: a dialog that
+  refuses Escape (busy with the disk) refuses this too. A drag that starts in the panel and ends
+  outside it is not a press. **Once the writer has typed into a field, a press outside does
+  nothing**, so typed words are never thrown away by a stray click; Escape and Cancel still work.
+  `dialogKeys(…, { outside: "stay" })` is for a dialog a press outside must never close (none uses
+  it yet).
+- **A workspace switch leaves the keys with the workspace arriving.** The shell takes them from the
+  workspace leaving, so the arriving one's `show` (paper, note, board) takes them with no click;
+  Home's lit row has them on arrival.
+
+**Added to the public module:** `dialogFocus`, `overlayFocus`, `cancelDialog` and the type
+`OutsidePress`. Additions only: **`TOOLBOX_VERSION` stays 3.**
+
+**And two rows in the Editor's command table:** **Scroll Down** (Ctrl+Down) and **Scroll Up**
+(Ctrl+Up) move the paper one line, and bring the caret onto the nearest line in sight when it would
+otherwise be left under a fade. Only the caret moves; the words do not. They are ordinary rows, so
+they are listed in Settings ▸ Hotkeys and View ▸ Hotkeys and can be given other keys.
+Ctrl+Shift+Up and Ctrl+Shift+Down stay the webview's selection keys (`Command.notWithShift`).

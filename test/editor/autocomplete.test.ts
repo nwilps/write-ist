@@ -94,7 +94,8 @@ class Writer {
   }
 
   /** Press a key; whether the editor took it. */
-  press(name: string): boolean {
+  /** Press a key on the paper; `stopped` is told if the key went no further than the paper. */
+  press(name: string, stopped?: () => void): boolean {
     const view = {
       get state() {
         return writer.state;
@@ -102,7 +103,14 @@ class Writer {
       dispatch: this.dispatch,
     } as unknown as EditorView;
     const writer = this;
-    const event = { key: name, shiftKey: false, ctrlKey: false, altKey: false, metaKey: false };
+    const event = {
+      key: name,
+      shiftKey: false,
+      ctrlKey: false,
+      altKey: false,
+      metaKey: false,
+      stopPropagation: () => stopped?.(),
+    };
     for (const plugin of this.state.plugins) {
       const handle = plugin.props.handleKeyDown;
       if (handle?.call(plugin, view, event as KeyboardEvent) === true) return true;
@@ -328,6 +336,18 @@ describe("never in the way", () => {
     expect(writer.state.selection.$head.parent.attrs["type"]).toBe("dialogue");
   });
 
+  it("keeps the Escape that closes the offer from the window, which would take the writer Home", () => {
+    // Measured in the app (WebKitGTK, 2026-12-03): the offer closed, and the
+    // same Escape then reached the window's Escape, which closed the project.
+    let stopped = 0;
+    const writer = new Writer().newLine("character").type("ed");
+    expect(writer.press("Escape", () => (stopped += 1))).toBe(true);
+    expect(stopped).toBe(1);
+    // With nothing on offer, Escape is the window's, as it always was.
+    expect(writer.press("Escape", () => (stopped += 1))).toBe(false);
+    expect(stopped).toBe(1);
+  });
+
   it("offers again on another line", () => {
     const writer = new Writer().newLine("character").type("ed");
     writer.press("Escape");
@@ -376,6 +396,80 @@ describe("never in the way", () => {
     expect(writer.offer).toBeDefined();
     expect(manuscriptOf(writer.state.doc).elements.at(-1)!.text).toBe("ED");
     expect(writer.state.doc.textContent).not.toContain("EDWARD (");
+  });
+});
+
+/** Six people whose names begin ED, a use each: more than the list shows. */
+const CROWD = ["EDDIE", "EDGAR", "EDITH", "EDNA", "EDWARD", "EDWINA"].map((name) => `@${name}\nHello.\n`).join("\n");
+
+describe("the best three", () => {
+  it("are all the list shows, in the lists' own order, the first lit and taken by Tab as before", () => {
+    const writer = new Writer(CROWD).newLine("character").type("ed");
+    expect(writer.offer?.choices).toEqual(["EDDIE", "EDGAR", "EDITH"]);
+    expect(writer.offer?.selected).toBe(0);
+    writer.press("Tab");
+    expect(writer.last).toEqual({ type: "character", text: "EDDIE" });
+  });
+
+  it("narrow as the writer types, and the arrows go round the three", () => {
+    const writer = new Writer(CROWD).newLine("character").type("ed");
+    writer.press("ArrowUp");
+    expect(writer.offer?.selected).toBe(2);
+    writer.press("ArrowDown");
+    expect(writer.offer?.selected).toBe(0);
+    writer.type("w");
+    expect(writer.offer?.choices).toEqual(["EDWARD", "EDWINA"]);
+  });
+
+  it("hold for a heading's prefixes and times too", () => {
+    const names = new Writer().names;
+    expect(completions("scene-heading", "I", names)?.choices).toEqual(["INT. ", "INT./EXT. ", "I/E. "]);
+    expect(completions("scene-heading", "INT. HALL - M", names)?.choices).toEqual(["MORNING", "MOMENTS LATER"]);
+  });
+
+  it("take a click on a choice as Tab takes the lit one: one transaction, one undo step", () => {
+    let drawn: { choose?: (at: number) => void; choices: readonly string[] } | undefined;
+    const document = parse(CROWD);
+    const holder: { names?: NameLists } = {};
+    let state = editorStateFor(document, {
+      autocomplete: {
+        names: () => holder.names!,
+        draw: (drawing) => {
+          drawn = drawing;
+          return {} as HTMLElement;
+        },
+      },
+    });
+    const names = (holder.names = namesOf(state.doc));
+    const dispatch = (transaction: Parameters<EditorState["apply"]>[0]): void => {
+      const before = state.doc;
+      state = state.apply(transaction);
+      syncNames(names, before, state.doc);
+    };
+    state = state.apply(state.tr.setSelection(Selection.atEnd(state.doc)));
+    splitElement(state, dispatch);
+    setElementType("character")(state, dispatch);
+    for (const letter of "ed") dispatch(state.tr.insertText(letter));
+    const before = state.doc;
+    const view = {
+      get state() {
+        return state;
+      },
+      dispatch,
+      focus: () => {},
+    } as unknown as EditorView;
+    // The view draws the widget: its `toDOM`, handed the view, as `prosemirror-view` calls it.
+    for (const plugin of state.plugins) {
+      const set = plugin.props.decorations?.call(plugin, state) as DecorationSet | null | undefined;
+      for (const widget of set?.find() ?? []) (widget as unknown as { type: { toDOM: (view: EditorView) => unknown } }).type.toDOM(view);
+    }
+    expect(drawn?.choices).toEqual(["EDDIE", "EDGAR", "EDITH"]);
+    drawn!.choose!(2);
+    expect(manuscriptOf(state.doc).elements.at(-1)).toMatchObject({ type: "character", text: "EDITH" });
+    // The caret stays on the name, as Tab leaves it: nothing more was done.
+    expect(state.selection.$head.parent.attrs["type"]).toBe("character");
+    undo(state, dispatch);
+    expect(state.doc.eq(before)).toBe(true);
   });
 });
 

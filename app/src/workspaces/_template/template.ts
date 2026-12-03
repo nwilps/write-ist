@@ -27,7 +27,7 @@
  * the counts pill, a key and a right-click menu of its own, and a confirm
  * before it is emptied.
  *
- * Written against toolbox version 2 (`TOOLBOX_VERSION`, ADR-0045).
+ * Written against toolbox version 3 (`TOOLBOX_VERSION`, ADR-0045).
  */
 import { FileText, Eraser } from "lucide";
 import {
