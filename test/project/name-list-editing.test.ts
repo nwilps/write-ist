@@ -159,6 +159,8 @@ describe("in a project", () => {
     session.apply(session.state.tr.setSelection(TextSelection.create(session.state.doc, 1)));
     expect(session.nameList("character")).toEqual(["EDNA"]);
     expect(completions("character", "EDW", session.names)).toBeUndefined();
+    // The names file is written behind; done before the folder is taken away.
+    await session.settled();
   });
 
   it("brings it back when a new cue is typed, once the caret leaves it, and the file forgets it was removed", async () => {
@@ -187,6 +189,8 @@ describe("in a project", () => {
     typeCue(session, "EDWARD");
     moveAway(session);
     expect(session.nameList("character")).toEqual(["EDNA", "EDWARD"]);
+    // The names file is written behind; done before the folder is taken away.
+    await session.settled();
   });
 
   it("does not bring back a removed name a longer one passes through as it is typed", async () => {
@@ -199,6 +203,8 @@ describe("in a project", () => {
     moveAway(session);
     expect(session.nameList("character")).toEqual(["EDGAR", "EDNA", "EDWARD"]);
     expect(session.names.isRemoved("character", "ED")).toBe(true);
+    // The names file is written behind; done before the folder is taken away.
+    await session.settled();
   });
 
   it("brings back a removed location typed in a new scene heading", async () => {
@@ -212,6 +218,8 @@ describe("in a project", () => {
     expect(session.nameList("location")).toEqual([]);
     moveAway(session);
     expect(session.nameList("location")).toEqual(["KITCHEN"]);
+    // The names file is written behind; done before the folder is taken away.
+    await session.settled();
   });
 
   it("brings back a name typed in the line the caret is still in when the project closes", async () => {
