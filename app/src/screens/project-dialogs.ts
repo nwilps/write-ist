@@ -386,6 +386,10 @@ export interface ExileProjectDialog {
  * Graveyard). Delete Project's dialog, dressed in the alarm colour so it reads
  * as the serious one: Cancel [Esc] is where focus starts, and Exile [Enter]
  * is the only way through.
+ *
+ * **Only what Exile does** (Noah, pre-MVP polish, 2026-12-03): the question
+ * and one short line. Nothing about metrics or the writer's history — that
+ * the ledger keeps its days is ADR-0044's to say, not the pop-up's.
  */
 export function showExileProject(
   into: HTMLElement,
@@ -394,7 +398,7 @@ export function showExileProject(
   return showConfirm(into, {
     label: "Exile Project",
     question: `Exile "${name}"?`,
-    lines: ["This permanently deletes the project. It cannot be recovered.", "Your writing history for it stays in your metrics."],
+    lines: ["It will be erased for good."],
     confirm: "Exile",
     alarm: true,
     act: onExile,
