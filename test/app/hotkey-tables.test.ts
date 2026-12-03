@@ -18,7 +18,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { openSettingsDialog } from "../../app/src/screens/settings.ts";
+import { HOTKEY_NOTE_FADES, HOTKEY_NOTE_STAYS, openSettingsDialog } from "../../app/src/screens/settings.ts";
 import {
   applicationRows,
   declareHotkeys,
@@ -327,6 +327,80 @@ describe("Settings ▸ Hotkeys from Home, as `main.ts` opens it, with every work
     const notes = WORKSPACES.find((workspace) => workspace.id === "notes")!.hotkeys as DeclaredHotkeys;
     expect(notes.hint("spellcheck")).toBe("[Ctrl + ;]");
     expect(ownerOf({ key: "k", mod: true }, "notes")).toBe("Hotkeys");
+  });
+
+  describe("the note that says a key is taken (pre-MVP polish, 2026-12-03)", () => {
+    afterEach(() => void vi.useRealTimers());
+
+    const refuse = (modal: HTMLElement): HTMLElement => {
+      change(modal, "Spellcheck (Notes)", "Ctrl + ;");
+      press("k", { ctrlKey: true });
+      return cellOf(modal, "Spellcheck (Notes)").querySelector<HTMLElement>(".settings__cell-note")!;
+    };
+
+    it("stays a few seconds, then fades and goes, by itself", () => {
+      vi.useFakeTimers();
+      const { modal } = openFromHome();
+      const note = refuse(modal);
+      expect(note.hidden).toBe(false);
+      expect(note.dataset["fading"]).toBeUndefined();
+      vi.advanceTimersByTime(HOTKEY_NOTE_STAYS - 1);
+      expect(note.hidden).toBe(false);
+      expect(note.dataset["fading"]).toBeUndefined();
+      vi.advanceTimersByTime(1);
+      // Fading: still there for a screen reader to have heard, going for the eye.
+      expect(note.dataset["fading"]).toBe("true");
+      expect(note.hidden).toBe(false);
+      vi.advanceTimersByTime(HOTKEY_NOTE_FADES);
+      expect(note.hidden).toBe(true);
+      expect(note.textContent).toBe("");
+      expect(note.dataset["fading"]).toBeUndefined();
+    });
+
+    it("starts its time again when another key is refused while it is up", () => {
+      vi.useFakeTimers();
+      const { modal } = openFromHome();
+      const note = refuse(modal);
+      vi.advanceTimersByTime(HOTKEY_NOTE_STAYS - 10);
+      change(modal, "Spellcheck (Notes)", "Ctrl + ;");
+      press("s", { ctrlKey: true });
+      expect(note.textContent).toBe("Ctrl + S is already used by Save.");
+      vi.advanceTimersByTime(HOTKEY_NOTE_STAYS - 1);
+      expect(note.hidden).toBe(false);
+      expect(note.dataset["fading"]).toBeUndefined();
+      vi.advanceTimersByTime(1 + HOTKEY_NOTE_FADES);
+      expect(note.hidden).toBe(true);
+    });
+
+    it("is said politely, with an icon as well as a colour", () => {
+      const { modal } = openFromHome();
+      const note = refuse(modal);
+      expect(note.getAttribute("role")).toBe("status");
+      expect(note.getAttribute("aria-live")).toBe("polite");
+      expect(note.querySelector("svg[aria-hidden='true']")).not.toBeNull();
+    });
+
+    it("is red, and floats: the cell and its row keep their size and place", () => {
+      const css = readFileSync(join(root, "app", "src", "style", "settings.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+      const body = (selector: string): string => {
+        const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const found = new RegExp(`(?:^|\\})\\s*${escaped}\\s*\\{([^}]*)\\}`, "m").exec(css);
+        if (found === null) throw new Error(`no rule for ${selector}`);
+        return found[1]!.replace(/\s+/g, " ");
+      };
+      const note = body(".settings__cell-note");
+      expect(note).toContain("position: absolute");
+      expect(note).toContain("color: var(--colour-alarm)");
+      expect(note).toContain("pointer-events: none");
+      expect(body(".settings__cell:has(.settings__cell-line)")).toContain("position: relative");
+      const fading = body('.settings__cell-note[data-fading="true"]');
+      expect(fading).toContain("opacity: 0");
+      expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\.settings__cell-note \{\s*transition: none;/);
+      // The code's durations are the stylesheet's.
+      const tokens = readFileSync(join(root, "app", "src", "style", "tokens.css"), "utf8");
+      expect(tokens).toContain(`--duration-hotkey-note: ${HOTKEY_NOTE_STAYS / 1000}s;`);
+      expect(tokens).toContain(`--duration-hotkey-note-fade: ${HOTKEY_NOTE_FADES}ms;`);
+    });
   });
 
   it("refuses a global key a workspace's key has, naming the workspace", () => {

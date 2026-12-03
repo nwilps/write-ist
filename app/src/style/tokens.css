@@ -414,6 +414,16 @@
   /* --- Motion ---------------------------------------------------------- */
 
   --duration-quick: 90ms;
+
+  /**
+   * Settings ▸ Hotkeys' "already used" note (pre-MVP polish, 2026-12-03):
+   * how long it stays, how long it takes to fade, and that it floats over
+   * the row under its cell. `HOTKEY_NOTE_STAYS` and `HOTKEY_NOTE_FADES` in
+   * `settings.ts` say the same two durations.
+   */
+  --duration-hotkey-note: 4s;
+  --duration-hotkey-note-fade: 400ms;
+  --layer-hotkey-note: 2;
 }
 
 /* --- Drop-down menus (the desk design, §2.4) ------------------------------ */
