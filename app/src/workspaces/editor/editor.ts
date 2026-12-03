@@ -987,6 +987,15 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
       commentLayer.flush();
       void session?.save();
       void keepPlace();
+      // The window's selection let go of the hidden paper. Left in it, the next
+      // workspace taking focus made the browser lay the whole hidden script out
+      // again to move it — switching to Notes, 95 -> 120 ms at 4x throttle
+      // once a hidden workspace kept its layout (2026-12-02). The caret is the
+      // session's, not the window's: `focus` on the way back puts it back.
+      const selection = page.ownerDocument.getSelection();
+      if (selection !== null && view !== undefined && selection.anchorNode !== null && view.dom.contains(selection.anchorNode)) {
+        selection.removeAllRanges();
+      }
     },
     show: () => {
       hidden = false;

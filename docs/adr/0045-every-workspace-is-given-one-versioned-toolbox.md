@@ -457,3 +457,7 @@ long manuscript laid out every line and every seam again, at once — 96 ms to t
 Chrome on an invented 1,700-element script, 406 ms at a quarter of the speed. A hidden workspace now
 takes no room, is not drawn, reached or restyled (`content-visibility: hidden`, height 0), and keeps
 its layout: 30 ms and 75 ms. The `hidden` attribute still says which workspaces are out of sight.
+A workspace going out of sight lets go of the window's selection if it holds it: left in the hidden
+Editor, it made the browser lay the whole hidden script out again when Notes took focus, and
+switching *to* Notes went from 95 to 120 ms at a quarter of the speed. Let go, it is 35 ms. The
+caret is the workspace's own and comes back with its focus.
