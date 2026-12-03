@@ -621,3 +621,28 @@ The session asks for it only when the selection is not empty, so the typing path
 is a caret — never counts anything more (`manuscript-session.test.ts` holds it to that; the
 keystroke budget is unchanged). Notes says its own selection the same way, `w. 3 of 6`, from its
 own count (`wordsOf`, the same rule).
+
+## Amended 2026-12-03: Export As's options — which draft, and what a format may set (pre-MVP polish)
+
+Noah's list asked for four export options: blank lines before scene headings, which draft or
+revision, the draft's number in the file's name, and in the title page's notes. The export flow
+stays general — the dialog lists the surface's formats and knows none by name — so each option is
+one of two kinds:
+
+- **The Editor's, for every format: which draft.** Export As's Draft row offers every draft of the
+  project, the one on the paper chosen to begin with, each named as the draft pill names it
+  (`exportDrafts`, `draft-pill.ts`). The paper's draft is exported from its live words, unsaved
+  typing included, as before; any other is read from its file (`openProject`), **only read**, so a
+  locked draft is never written. The two switches that add the draft's name — after the file's
+  name (`Night Ferry - Draft 1.1.pdf`) and as one more line of the title page's notes — start off,
+  and are the export's alone (`ExportJob.nameSuffix`, `ExportJob.titlePageNote`).
+- **The surface's, declared on each format row** (additions to `ExportFormat`, so
+  `SURFACE_VERSION` stays 1): `formatting`, the ids of the surface's own formatting choices
+  (`SurfaceProject.formattingChoices`) an export may set for itself — the PDF declares
+  `blank-lines`, starting at the project's own value, and the Fountain copy declares none, its
+  blank lines being the script's; and `titlePageNote`, whether the format has a title page to put
+  a line in (PDF and Fountain do; Final Draft, unwritten, does not).
+
+Left as it opens, an export is byte for byte what it was (`test/project/export-options.test.ts`),
+and exporting changes no file in the project (`test/app/export-dialog.test.ts` compares every byte
+of an invented project, a locked draft exported from it).

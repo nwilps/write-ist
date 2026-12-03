@@ -329,3 +329,6 @@ the desk between the project's name and the Goal pill, on every draft:
   Goal pill opens Goals.
 - **It reads `drafts/` and `drafts.md`, and writes nothing.** It is said again when a draft goes on
   the paper and after a lock.
+- **Export As can export any draft** (ADR-0046, amended 2026-12-03): the one on the paper to begin
+  with, or any other, open or locked, read from its file and never written. The draft's name can go
+  in the file's name and the title page's notes, for that export only.

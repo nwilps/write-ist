@@ -16,7 +16,7 @@
  * a key repeated, are not shown at all and stay in the file exactly as they
  * were (ADR-0020: the writer's words are theirs).
  */
-import type { TitlePageField } from "./document.ts";
+import type { ScreenplayDocument, TitlePageField } from "./document.ts";
 import { TITLE_PAGE_CONTINUATION_INDENT } from "./document.ts";
 import { renderMarks } from "./marks.ts";
 import { parse } from "./parse.ts";
@@ -129,4 +129,20 @@ export function sameTitlePage(a: readonly TitlePageField[], b: readonly TitlePag
   const text = (fields: readonly TitlePageField[]): string =>
     serialise({ titlePage: fields, elements: [], comments: [], endsWithNewline: false });
   return text(a) === text(b);
+}
+
+/**
+ * The script with `note` as one more line of its title page's notes, for one
+ * export (pre-MVP polish, 2026-12-03: the draft's name, `Draft 1.1`). Under
+ * what the Notes box already says, or a Notes of its own when there is none —
+ * built by the dialog's own `applyForm`, so it is written as the writer would
+ * have written it. The document handed in is not changed.
+ */
+export function withTitlePageNote(document: ScreenplayDocument, note: string): ScreenplayDocument {
+  const line = note.trim();
+  if (line === "") return document;
+  const form = formOf(document.titlePage);
+  const notes = form.values.Notes === "" ? line : `${form.values.Notes}\n${line}`;
+  const applied = applyForm(document.titlePage, { values: { ...form.values, Notes: notes } });
+  return "problem" in applied ? document : { ...document, titlePage: applied.titlePage };
 }

@@ -57,6 +57,7 @@ import { KeyRepeatPacer } from "../../../../src/editing/key-repeat.ts";
 import { drawAttributesInPlace } from "../../../../src/editing/document-attributes.ts";
 import { keyLogCost, keyLogEdit, keyLogNote, keyLogOn } from "../../../../src/editing/key-timing.ts";
 import { exportScript } from "../../../../src/project/export-formats.ts";
+import { openProject } from "../../../../src/project/open.ts";
 import { GOALS_FILE, MANUSCRIPT_FILE } from "../../../../src/project/bundle.ts";
 import { chosenPlaceDisk } from "../../../../src/project/workspace-files.ts";
 import { DRAFTS_FOLDER, DRAFTS_INDEX, lockNames, openDraftFile, readDrafts } from "../../../../src/project/drafts.ts";
@@ -64,7 +65,7 @@ import { draftDesk, fileOnPaper, type OnPaper } from "../../../../src/project/dr
 import { openLockDialog } from "./lock-dialog.ts";
 import { openDraftTree } from "./draft-tree-dialog.ts";
 import { lockedDraftPill } from "./locked-pill.ts";
-import { draftPillFor } from "./draft-pill.ts";
+import { draftPillFor, exportDrafts } from "./draft-pill.ts";
 import type { CourierPrimeFaces } from "../../../../src/pdf/render.ts";
 import {
   manuscriptSession,
@@ -479,28 +480,83 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
   // bundle, read from the model as it is *now* and nowhere near the save
   // routine, so an unsaved edit is in the file and nothing is saved as a side
   // effect. Cancelling writes nothing; success is silent (ADR-0031).
+  /**
+   * File ▸ Export As…: every format, and (pre-MVP polish, 2026-12-03) which
+   * draft — the one on the paper to begin with, its live words, unsaved typing
+   * included; any other read from its file, **only read**, a locked one never
+   * written — the surface's formatting an export may set, and the draft's name
+   * in the file's name or the title page's notes. Nothing in the project is
+   * written: the file goes only where the writer chooses.
+   */
   const exportAs = (): void => {
     if (session === undefined || view === undefined || into.querySelector("dialog[open]") !== null) return;
     const writing = session;
-    openExportDialog(into, {
-      formats: surface.exports.formats,
-      rangeProblem: surface.exports.rangeProblem,
-      pageCount: () => surface.counts.printedPages(writing.manuscript(), formatting),
-      write: (format, range, emphasis) =>
-        exportScript(format, {
-          // Outside the project: only to the place the writer has just chosen.
-          filesystem: chosenPlaceDisk(toolbox.writeChosen),
-          project: toolbox.project,
-          places: toolbox,
-          document: writing.manuscript,
-          faces: courierPrimeFaces,
-          range,
-          formatting,
-          ...(emphasis === undefined ? {} : { emphasis }),
-        }),
-      report: toolbox.report,
-      closed: () => view?.focus(),
-    });
+    const showing = desk.showing();
+    const paperFile = showing === undefined ? undefined : fileOnPaper(showing);
+    // Every draft's name, as the draft pill says it; none when the drafts would not read.
+    void readDrafts(disk, toolbox.project)
+      .then((drafts) => exportDrafts(drafts), () => undefined)
+      .then((offered) => {
+        if (gone || session !== writing || into.querySelector("dialog[open]") !== null) return;
+        const read = new Map<string, ReturnType<typeof writing.manuscript>>();
+        const documentOf = (file: string | undefined): ReturnType<typeof writing.manuscript> => {
+          if (file === undefined || file === paperFile) return writing.manuscript();
+          const found = read.get(file);
+          if (found === undefined) throw new Error("That draft could not be read.");
+          return found;
+        };
+        const formattingWith = (chosen: Readonly<Record<string, number>> = {}): Formatting => ({ ...formatting, ...chosen }) as Formatting;
+        const offeredFormatting = surface.project.formattingChoices
+          .filter((choice) => choice.kind === "choice")
+          .filter((choice) => surface.exports.formats.some((format) => format.formatting.includes(choice.id)))
+          .map((choice) => ({ choice, initial: Number((formatting as unknown as Record<string, unknown>)[choice.setting]) }));
+        openExportDialog(into, {
+          formats: surface.exports.formats,
+          rangeProblem: surface.exports.rangeProblem,
+          pageCount: (file, chosen) => {
+            try {
+              return surface.counts.printedPages(documentOf(file), formattingWith(chosen));
+            } catch {
+              return 0;
+            }
+          },
+          ...(offered === undefined || paperFile === undefined
+            ? {}
+            : {
+                drafts: {
+                  choices: offered,
+                  initial: paperFile,
+                  read: async (file) => {
+                    if (file === paperFile || read.has(file)) return undefined;
+                    try {
+                      // Read, never opened for writing: nothing is saved over it.
+                      read.set(file, (await openProject(disk, toolbox.project, surface, file)).document);
+                      return undefined;
+                    } catch (error) {
+                      return `Write-ist could not read that draft, so it cannot be exported. Nothing has been changed. ${message(error)}`;
+                    }
+                  },
+                },
+              }),
+          formatting: offeredFormatting,
+          write: (format, range, emphasis, more) =>
+            exportScript(format, {
+              // Outside the project: only to the place the writer has just chosen.
+              filesystem: chosenPlaceDisk(toolbox.writeChosen),
+              project: toolbox.project,
+              places: toolbox,
+              document: () => documentOf(more.draft),
+              faces: courierPrimeFaces,
+              range,
+              formatting: formattingWith(more.formatting),
+              ...(emphasis === undefined ? {} : { emphasis }),
+              ...(more.nameSuffix === undefined ? {} : { nameSuffix: more.nameSuffix }),
+              ...(more.titlePageNote === undefined ? {} : { titlePageNote: more.titlePageNote }),
+            }),
+          report: toolbox.report,
+          closed: () => view?.focus(),
+        });
+      });
   };
 
   // The title page is the surface's extra hook (ADR-0046): its own dialog,
