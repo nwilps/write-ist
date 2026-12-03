@@ -160,6 +160,25 @@
   color: var(--colour-accent);
 }
 
+/*
+ * Every other tab is dimmed, so the note in front is the one the eye finds
+ * (Noah, pre-MVP polish, 2026-12-03): its name faint, its fill sunk toward
+ * the desk, its edge the quieter one. Only colours change, so no tab moves.
+ * The pointer or the keys on it bring it back to a pill's own look.
+ */
+.notes-tab:not([aria-selected="true"]) {
+  color: var(--colour-notes-tab-behind);
+  background: var(--colour-notes-tab-behind-fill);
+  border-color: var(--colour-border);
+}
+
+.notes-tab:not([aria-selected="true"]):hover,
+.notes-tab:not([aria-selected="true"]):focus-visible {
+  color: var(--colour-text);
+  background: var(--colour-raised);
+  border-color: var(--colour-border-strong);
+}
+
 .notes-tab__name {
   flex: 1 1 auto;
   min-width: 0;

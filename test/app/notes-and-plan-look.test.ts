@@ -26,6 +26,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { MOST_OPEN_NOTES } from "../../src/notes/tabs.ts";
 import { MOST_OPEN_CARDS } from "../../src/plan/open-cards.ts";
+import { contrast, mixHex } from "../support/colour.ts";
 
 const app = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "app", "src");
 
@@ -296,6 +297,36 @@ describe("Notes' bar of pills", () => {
     }
     expect(token("--size-notes-bar")).toBe("var(--size-pill)");
     expect(rule(NOTES, '.notes-tab[aria-selected="true"]')).toContain("color: var(--colour-accent)");
+  });
+
+  it("dims every tab but the note in front, and brings one back while the pointer or the keys are on it (pre-MVP polish, 2026-12-03)", () => {
+    const behind = rule(NOTES, '.notes-tab:not([aria-selected="true"])');
+    expect(behind).toContain("color: var(--colour-notes-tab-behind)");
+    expect(behind).toContain("background: var(--colour-notes-tab-behind-fill)");
+    expect(behind).toContain("border-color: var(--colour-border)");
+    // Only a colour: the tab keeps its size and place.
+    expect(behind).not.toMatch(/width|height|padding|margin|opacity/);
+    const lit = rule(NOTES, '.notes-tab:not([aria-selected="true"]):hover, .notes-tab:not([aria-selected="true"]):focus-visible');
+    expect(lit).toContain("color: var(--colour-text)");
+    expect(lit).toContain("background: var(--colour-raised)");
+    // The note in front is as it was.
+    expect(rule(NOTES, '.notes-tab[aria-selected="true"]')).toContain("color: var(--colour-accent)");
+    expect(token("--colour-notes-tab-behind")).toMatch(/^color-mix\(in srgb, var\(--colour-muted\) \d+%, var\(--colour-faint\)\)$/);
+    expect(token("--colour-notes-tab-behind-fill")).toMatch(/^color-mix\(in srgb, var\(--colour-raised\) \d+%, var\(--colour-base\)\)$/);
+  });
+
+  it("keeps a dimmed tab's name readable: at least 4.5 to 1 against its fill", () => {
+    const hex = (name: string): string => {
+      const value = token(name);
+      const named = /^var\((--[\w-]+)\)$/.exec(value);
+      return named === null ? value : hex(named[1]!);
+    };
+    const share = (name: string): number => Number(/(\d+)%/.exec(token(name))![1]) / 100;
+    const fill = mixHex(hex("--colour-raised"), hex("--colour-base"), share("--colour-notes-tab-behind-fill"));
+    const ink = mixHex(hex("--colour-muted"), hex("--colour-faint"), share("--colour-notes-tab-behind"));
+    expect(contrast(ink, fill)).toBeGreaterThanOrEqual(4.5);
+    // And dimmer than a tab's name was before: the muted ink on a pill.
+    expect(contrast(ink, fill)).toBeLessThan(contrast(hex("--colour-muted"), hex("--colour-raised")));
   });
 
   it("greys + while six tabs are open, as an unavailable button is greyed elsewhere", () => {
