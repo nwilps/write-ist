@@ -55,7 +55,7 @@ import { Selection, TextSelection } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { KeyRepeatPacer } from "../../../../src/editing/key-repeat.ts";
 import { drawAttributesInPlace } from "../../../../src/editing/document-attributes.ts";
-import { keyLogCost, keyLogDropped, keyLogEdit, keyLogOn } from "../../../../src/editing/key-timing.ts";
+import { keyLogCost, keyLogEdit, keyLogNote, keyLogOn } from "../../../../src/editing/key-timing.ts";
 import { exportScript } from "../../../../src/project/export-formats.ts";
 import { GOALS_FILE, MANUSCRIPT_FILE } from "../../../../src/project/bundle.ts";
 import { chosenPlaceDisk } from "../../../../src/project/workspace-files.ts";
@@ -263,26 +263,66 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
       owed = false;
       if (from !== 0) keyLogCost("settle", performance.now() - from);
     };
+    /**
+     * What typing the last press taken and drawing it cost: its own work (the
+     * key's handling and the edit), and then however much longer than a frame
+     * the frame after it took. WebKitGTK lays out and paints after a frame's
+     * callbacks, on a timer of its own, so a task after one frame comes before
+     * that work; the next frame cannot start until it is done. A held key's
+     * repeat is typed no faster than this (`KeyRepeatPacer.measured`).
+     */
+    let paintAsked = false;
+    let frameLength = Number.POSITIVE_INFINITY;
+    let workFrom = 0;
+    let workTo = 0;
+    const askPainted = (now: number): void => {
+      workFrom = now;
+      workTo = performance.now();
+      if (paintAsked) return;
+      paintAsked = true;
+      nextFrame(() => {
+        const first = performance.now();
+        nextFrame(() => {
+          paintAsked = false;
+          const between = performance.now() - first;
+          // The shortest gap between two frames seen: a frame's own length, nothing drawn in it.
+          frameLength = Math.min(frameLength, Math.max(between, 1));
+          pacer.measured(workTo - workFrom + Math.max(0, between - Math.min(frameLength, 1000 / 30)));
+          if (keyLogOn()) keyLogCost("painted", pacer.cost);
+        });
+      });
+    };
+    /** The edit a press made is part of what it cost. */
+    const worked = (): void => {
+      if (paintAsked) workTo = performance.now();
+    };
     const held = {
       holding: (): boolean => pacer.holding,
       down: (event: KeyboardEvent): boolean => {
-        if (pacer.drop(event, performance.now())) {
-          keyLogDropped(event);
+        const now = performance.now();
+        const dropped = pacer.drop(event, now);
+        if (keyLogOn()) keyLogNote(event, pacer.last);
+        if (dropped) {
           event.preventDefault();
           return true;
         }
+        askPainted(now);
         if (pacer.holding) askFrame();
         return false;
       },
       /** The webview's own typing of a press that was dropped is dropped with it. */
       input: (event: InputEvent): boolean => {
         if (!pacer.input(event, performance.now())) return false;
-        keyLogDropped(event);
+        if (keyLogOn()) keyLogNote(event, { dropped: "pace" });
         event.preventDefault();
         return true;
       },
       up: (event: KeyboardEvent, writing: ManuscriptSession): boolean => {
-        pacer.release(event.code);
+        // A repeat's own release (Wayland), dated with the press: the key is still down.
+        if (!pacer.release(event.code, event.timeStamp, performance.now())) {
+          if (keyLogOn()) keyLogNote(event, { repeat: true });
+          return false;
+        }
         if (!pacer.holding) catchUp(writing);
         return false;
       },
@@ -291,6 +331,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
         catchUp(writing);
         return false;
       },
+      worked,
       /** An edit while a key is held: the panels and cards wait for the catch-up. */
       owe: (): void => {
         owed = true;
@@ -881,6 +922,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
         } else shown(writing);
         if (from !== 0) keyLogEdit(performance.now() - from);
         if (transaction.docChanged || transaction.selectionSet) restPlace();
+        keys.worked();
       },
       // The explicit save ADR-0028 pairs with autosave, and the other keys
       // the Editor answers while the paper has focus — all from the command

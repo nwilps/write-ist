@@ -27,6 +27,7 @@ import {
   KeyRepeatPacer,
   REPEATS_PER_FRAME,
   STALE_REPEAT_MS,
+  TYPED_SPACING,
   type KeyPressTimed,
 } from "../../src/editing/key-repeat.ts";
 import type { Filesystem } from "../../src/project/filesystem.ts";
@@ -56,6 +57,12 @@ interface Held {
   readonly flagged?: boolean;
   /** How long the system waits before the first repeat. */
   readonly delayMs?: number;
+  /**
+   * Whether each repeat comes as a release and a press, both dated with the
+   * first press's time, the real release dated when it happened: GTK on
+   * Wayland, as Noah's key log showed it.
+   */
+  readonly paired?: boolean;
 }
 
 interface Played {
@@ -80,12 +87,16 @@ const SYSTEM_CLOCK = 1000;
 function hold(held: Held, pacer?: KeyRepeatPacer): Played {
   const delay = held.delayMs ?? 300;
   // The system's clock is not the page's: it stands a second ahead here.
-  const stamp = (at: number): number => SYSTEM_CLOCK + (held.dated === false ? 0 : at);
-  const sent: { at: number; press: KeyPressTimed | "release" }[] = [{ at: 0, press: { key: "a", code: "KeyA", repeat: false, timeStamp: stamp(0) } }];
+  const frozen = held.dated === false || held.paired === true;
+  const stamp = (at: number): number => SYSTEM_CLOCK + (frozen ? 0 : at);
+  type Sent = { at: number; press: KeyPressTimed | { release: number } };
+  const sent: Sent[] = [{ at: 0, press: { key: "a", code: "KeyA", repeat: false, timeStamp: stamp(0) } }];
   for (let at = delay; at < held.holdMs; at += 1000 / held.rate) {
-    sent.push({ at, press: { key: "a", code: "KeyA", repeat: held.flagged !== false, timeStamp: stamp(at) } });
+    if (held.paired === true) sent.push({ at, press: { release: stamp(at) } });
+    sent.push({ at, press: { key: "a", code: "KeyA", repeat: held.paired !== true && held.flagged !== false, timeStamp: stamp(at) } });
   }
-  sent.push({ at: held.holdMs, press: "release" });
+  // The real release is dated when it happened, whatever the repeats were.
+  sent.push({ at: held.holdMs, press: { release: SYSTEM_CLOCK + held.holdMs } });
 
   let now = 0;
   let nextFrame = 1000 / 60;
@@ -95,14 +106,17 @@ function hold(held: Held, pacer?: KeyRepeatPacer): Played {
   let lastTaken = 0;
   for (const [index, { at, press }] of sent.entries()) {
     now = Math.max(now, at);
-    longestQueue = Math.max(longestQueue, sent.slice(index).filter((each) => each.at <= now).length);
+    // Presses waiting: a repeat's own release is half of one, not another.
+    longestQueue = Math.max(longestQueue, sent.slice(index).filter((each) => each.at <= now && !("release" in each.press)).length);
     while (nextFrame <= now) {
       pacer?.frame(nextFrame);
       nextFrame += 1000 / 60;
     }
-    if (press === "release") {
-      pacer?.release("KeyA");
-      break;
+    if ("release" in press) {
+      const up = pacer?.release("KeyA", press.release, now) ?? true;
+      if (index === sent.length - 1) break;
+      if (pacer !== undefined && up && held.paired === true) throw new Error("a repeat's own release was taken for the real one");
+      continue;
     }
     const dropped = pacer?.drop(press, now) ?? false;
     if (dropped && index === 0) pressesDropped += 1;
@@ -111,6 +125,8 @@ function hold(held: Held, pacer?: KeyRepeatPacer): Played {
       continue;
     }
     now += held.costMs;
+    // Typed and drawn: the editor says what it cost (`measured`), as the application does two frames on.
+    pacer?.measured(held.costMs);
     lastTaken = now;
     taken += 1;
   }
@@ -133,8 +149,8 @@ describe("a held key, on a system that dates its repeats", () => {
       // Never more waiting than the system sends in that time.
       expect(played.longestQueue).toBeLessThanOrEqual(Math.ceil(((STALE_REPEAT_MS + costMs) * rate) / 1000) + 1);
       expect(played.pressesDropped).toBe(0);
-      // It still repeats, as fast as the editor can.
-      expect(played.taken).toBeGreaterThan(40);
+      // It still repeats: one typed, then half as long again left free, so no queue builds.
+      expect(played.taken).toBeGreaterThanOrEqual(Math.floor(1700 / (costMs * TYPED_SPACING + 1000 / rate)));
     });
   }
 
@@ -179,13 +195,11 @@ describe("a held key, on a system whose repeats say nothing of themselves", () =
     });
   }
 
-  it("drops none, but the one that learns the system's pace, from a system it keeps up with", () => {
+  it("drops none from a system it keeps up with, from the first hold", () => {
     const pacer = new KeyRepeatPacer();
     const sent = 1 + Math.ceil((2000 - 300) / 25);
-    const first = hold({ rate: 40, holdMs: 2000, costMs: 4, flagged: false, dated: false }, pacer);
-    expect(first.taken).toBeGreaterThanOrEqual(sent - 1);
-    // Learnt once, kept: the next hold loses nothing.
     expect(hold({ rate: 40, holdMs: 2000, costMs: 4, flagged: false, dated: false }, pacer).taken).toBe(sent);
+    expect(hold({ rate: 40, holdMs: 2000, costMs: 4, paired: true }, new KeyRepeatPacer()).taken).toBe(sent);
   });
 
   it(`takes at most ${REPEATS_PER_FRAME} repeats between two frames`, () => {
@@ -194,6 +208,62 @@ describe("a held key, on a system whose repeats say nothing of themselves", () =
     pacer.frame(10);
     const taken = Array.from({ length: 6 }, (_, i) => !pacer.drop({ key: "a", code: "KeyA", repeat: true, timeStamp: 0 }, 300 + i * 10)).filter(Boolean);
     expect(taken.length).toBeLessThanOrEqual(REPEATS_PER_FRAME);
+  });
+});
+
+describe("a held key on Wayland, as Noah's key log showed it: each repeat a release and a press, dated with the first", () => {
+  for (const rate of [25, 40, 100]) {
+    for (const costMs of [8, 25, 60, 120]) {
+      it(`stops on release at ${rate} a second, ${costMs} ms a keystroke`, () => {
+        const played = hold({ rate, holdMs: 2000, costMs, delayMs: 250, paired: true }, new KeyRepeatPacer());
+        // At worst the keystroke being typed when the key was let go.
+        expect(played.runOnMs).toBeLessThanOrEqual(costMs);
+        expect(played.pressesDropped).toBe(0);
+        // The queue never more than the system sends while one keystroke is typed, and a little.
+        expect(played.longestQueue).toBeLessThanOrEqual(Math.ceil((costMs * TYPED_SPACING * rate) / 1000) + 2);
+        // It repeats as fast as the paper is drawn, and no faster than the system sends.
+        const sent = 1 + Math.ceil((2000 - 250) / (1000 / rate));
+        expect(played.taken).toBeGreaterThanOrEqual(Math.min(sent, Math.floor(1750 / (costMs * TYPED_SPACING + 1000 / rate))));
+      });
+    }
+  }
+
+  it("ran on for seconds without the pacer — the defect as the log has it", () => {
+    const played = hold({ rate: 40, holdMs: 1750, costMs: 60, delayMs: 250, paired: true });
+    expect(played.runOnMs).toBeGreaterThan(2000);
+  });
+
+  it("takes a release dated with its press for a repeat's, and the one dated later for the real one", () => {
+    const pacer = new KeyRepeatPacer();
+    expect(pacer.drop({ key: "a", code: "KeyA", repeat: false, timeStamp: 5000 }, 5009)).toBe(false);
+    expect(pacer.release("KeyA", 5000, 5400)).toBe(false);
+    pacer.drop({ key: "a", code: "KeyA", repeat: false, timeStamp: 5000 }, 5401);
+    expect(pacer.last.repeat).toBe(true);
+    expect(pacer.holding).toBe(true);
+    expect(pacer.release("KeyA", 6700, 6710)).toBe(true);
+    expect(pacer.holding).toBe(false);
+  });
+
+  it("knows the pairs again after focus went and came back mid-hold", () => {
+    const pacer = new KeyRepeatPacer();
+    pacer.drop({ key: "a", code: "KeyA", repeat: false, timeStamp: 5000 }, 5009);
+    pacer.reset();
+    // The pair's release is heard as a release; the press dated no later than it is a repeat.
+    expect(pacer.release("KeyA", 5000, 5400)).toBe(true);
+    pacer.drop({ key: "a", code: "KeyA", repeat: false, timeStamp: 5000 }, 5401);
+    expect(pacer.last.repeat).toBe(true);
+  });
+});
+
+describe("a held key on X11 that does not mark its repeats: a release and a press made together", () => {
+  it("takes the press dated with the release before it for a repeat", () => {
+    const pacer = new KeyRepeatPacer();
+    pacer.drop({ key: "a", code: "KeyA", repeat: false, timeStamp: 1000 }, 1001);
+    for (let at = 1300; at < 1600; at += 25) {
+      expect(pacer.release("KeyA", at, at + 1)).toBe(true);
+      pacer.drop({ key: "a", code: "KeyA", repeat: false, timeStamp: at }, at + 1);
+      expect(pacer.last.repeat).toBe(true);
+    }
   });
 });
 
@@ -219,6 +289,46 @@ describe("what is never dropped", () => {
       expect(pacer.drop(press(code, i * 6), i * 6 + 1)).toBe(false);
       if (i > 0) pacer.release(word[i - 1]);
     });
+  });
+
+  it("very fast typing on Wayland, the paper far behind: every press, doubled or rolled, dated as it was made", () => {
+    const pacer = new KeyRepeatPacer();
+    // Twenty letters 30 ms apart, each down 45 ms (so rolled), doubles up 25 ms after they went down; all arriving late, in a burst.
+    const codes = ["KeyL", "KeyL", "KeyE", "KeyE", "KeyT", "KeyO", "KeyO", "KeyK", "KeyS", "KeyS", "Space", "KeyA", "KeyL", "KeyL", "KeyE", "KeyE", "KeyN", "KeyD", "KeyD", "KeyR"];
+    let arrival = 2000;
+    const ups: { code: string; at: number }[] = [];
+    codes.forEach((code, i) => {
+      const at = 1000 + i * 30;
+      for (const up of ups.filter((u) => u.at <= at)) {
+        expect(pacer.release(up.code, up.at, arrival++)).toBe(true);
+        ups.splice(ups.indexOf(up), 1);
+      }
+      expect(pacer.drop(press(code, at), arrival++)).toBe(false);
+      expect(pacer.last.repeat).toBe(false);
+      ups.push({ code, at: at + (codes[i + 1] === code ? 25 : 45) });
+    });
+  });
+
+  it("Backspace tapped quickly, each tap dated as it was made", () => {
+    const pacer = new KeyRepeatPacer();
+    for (let n = 0; n < 12; n++) {
+      const at = 1000 + n * 40;
+      expect(pacer.drop(press("Backspace", at), at + 600)).toBe(false);
+      pacer.measured(60);
+      expect(pacer.release("Backspace", at + 20, at + 661)).toBe(true);
+    }
+  });
+
+  it("letters typed while Shift is held and repeating", () => {
+    const pacer = new KeyRepeatPacer();
+    pacer.drop({ key: "Shift", code: "ShiftLeft", repeat: false, timeStamp: 1000 }, 1001);
+    for (let n = 0; n < 6; n++) {
+      const at = 1300 + n * 60;
+      pacer.release("ShiftLeft", 1000, at);
+      pacer.drop({ key: "Shift", code: "ShiftLeft", repeat: false, timeStamp: 1000 }, at);
+      expect(pacer.drop({ key: "T", code: "KeyT", repeat: false, timeStamp: at + 10 }, at + 11)).toBe(false);
+      expect(pacer.release("KeyT", at + 40, at + 41)).toBe(true);
+    }
   });
 
   it("a press of a key whose release was never heard, once it is not plausibly held", () => {

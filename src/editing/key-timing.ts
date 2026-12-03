@@ -20,6 +20,16 @@
  * (the clock, to set beside a recording), `cost` (what handling it took, in
  * the window's listeners), `dropped` (a held key's repeat the editor let go
  * by: `src/editing/key-repeat.ts`), and `inputType` for an input event.
+ *
+ * Added after the first log from Noah's laptop, for the next (still no text):
+ * `held` (the editor took the press, or the release, as a held key's repeat),
+ * `why` (why a repeat was dropped: `ghost`, `stale`, `pace`, `frame`),
+ * `sameKey` (the same physical key as the key event before it — whether, not
+ * which), `codeKnown` (the system said which physical key at all),
+ * `composing` (an input method's composition was open), `process` (the input
+ * method had the key: `Process`, which `key` writes as `"char"`) and
+ * `shifted` (Shift was down). A `painted` line's `cost` is what the editor
+ * measured typing one press and drawing it to cost.
  */
 interface Line {
   type: string;
@@ -31,6 +41,13 @@ interface Line {
   wall: number;
   cost?: number;
   dropped?: boolean;
+  why?: string;
+  held?: boolean;
+  sameKey?: boolean;
+  codeKnown?: boolean;
+  composing?: boolean;
+  process?: boolean;
+  shifted?: boolean;
   inputType?: string;
 }
 
@@ -44,10 +61,15 @@ export function keyLogOn(): boolean {
   return lines !== undefined;
 }
 
-/** Note on a key event already logged that the editor dropped it as a stale repeat. */
-export function keyLogDropped(event: Event): void {
+/** Note on a key event already logged what the editor made of it: a held key's repeat, and dropped, and why. */
+export function keyLogNote(event: Event, note: { readonly repeat?: boolean; readonly dropped?: string }): void {
   const line = pending.get(event);
-  if (line !== undefined) line.dropped = true;
+  if (line === undefined) return;
+  if (note.repeat === true) line.held = true;
+  if (note.dropped !== undefined) {
+    line.dropped = true;
+    line.why = note.dropped;
+  }
 }
 
 /** Note work done for the keys, by what it was (`settle`, `caret`), and what it cost. */
@@ -120,6 +142,7 @@ function timeFrames(): void {
     });
 }
 let lastKey = Number.NEGATIVE_INFINITY;
+let lastCode: string | undefined;
 
 function heard(event: Event): void {
   const at = performance.now();
@@ -128,7 +151,15 @@ function heard(event: Event): void {
   if (event instanceof KeyboardEvent) {
     line.key = nameOf(event.key);
     line.repeat = event.repeat;
+    // Which physical key, never: only whether it is the one before, and whether the system said.
+    const code = event.code === "" || event.code === "Unidentified" ? undefined : event.code;
+    line.codeKnown = code !== undefined;
+    line.sameKey = code !== undefined && code === lastCode;
+    lastCode = code;
+    if (event.key === "Process" || event.keyCode === 229) line.process = true;
+    if (event.shiftKey) line.shifted = true;
   }
+  if ((event instanceof KeyboardEvent || event instanceof InputEvent) && event.isComposing) line.composing = true;
   if (event instanceof InputEvent) line.inputType = event.inputType;
   pending.set(event, line);
   lines!.push(line);
