@@ -50,6 +50,35 @@ Scrivener, Ulysses, iA Writer, Longform and Manuskript store a manuscript, and
 `prose-publishing-standards.md` ("second pass") covers novelWriter's stated reasons for many
 files. Source files read on 2026-09-12 are cited at the default-branch head of that date.
 
+## Summary for agents
+
+A reading aid added for implementing agents; the evidence below it is the record and wins.
+
+- **What it is:** research for ticket #3 (2026-09-12) on two questions: does a project carry a
+  durable identity, and does anything live above a bundle? "Evidence and trade-offs, **not a
+  recommendation**."
+- **Status:** the decisions were made elsewhere. **ADR-0015** (a project carries an id: a UUID4
+  minted at creation, in the bundle-level metadata file, never changed; it says *which*, not
+  *where*) and **ADR-0016** (the layer above a bundle holds no work: a registry in
+  `appLocalDataDir()`, a config file in `appConfigDir()`; widened by ADR-0017, the ledger). ADR-0014
+  cites it too. Read those ADRs for what is decided; this file is the why.
+- **Findings an implementer usually needs:**
+  - An id file inside the folder is the only mechanism that survives a move between machines and
+    a restore from backup; its cost is that a duplicated folder is a duplicated id.
+  - A registry keyed by path survives no rename or move. Filesystem ids (inodes, file ids) are
+    documented by Apple and Microsoft as unsafe to store.
+  - Cross-project state belongs in the OS's per-user application directory, never in a project.
+    Tauri v2 maps config, data, local-data and cache, but no state dir (`XDG_STATE_HOME`).
+  - When the store disagrees with reality, none of the surveyed tools reconciles eagerly: check
+    at display, never collect the orphan, repair from the id inside the folder, and **fail closed
+    on an ambiguous read** (ADR-0008 rule 3: a failed load never authorises a write).
+- **Words:** *lock*, *workspace* and *bundle* collide with other tools' words; the list above says
+  how.
+- **Where to look:** *Summary*; §1 (each tool's mechanism, with a summary table); §2 (each
+  mechanism under each event); §4 (the layer above a bundle, and Tauri v2's paths); §5 (when the
+  store disagrees with reality); §6 (the options against ADR-0003, 0008, 0009 and 0012, and §6.4,
+  whether ADR-0009 binds outside a bundle); *Open questions I could not settle*.
+
 ---
 
 ## Summary
