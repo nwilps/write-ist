@@ -117,6 +117,15 @@ export interface SessionPorts<T extends HostedTypes = HostedTypes> {
    * selection's, in the total's place, with `aside` saying so (2026-12-03).
    */
   readonly setStatus: (text: string, aside?: StatusAside) => void;
+  /**
+   * Whether a selection made on the paper is still shown: the keys in the
+   * paper (2026-12-03). The editor keeps its selection when they leave — a
+   * click on the desk, on chrome, into a dialog, to another workspace — but
+   * the highlight goes, and so does the selection's count: the total comes
+   * back. Asked only when there is a selection, so never while typing. Left
+   * out, a selection is always shown.
+   */
+  readonly selectionShown?: () => boolean;
   /** The Goal pill: what it says, or `undefined` to hide it. */
   readonly setGoal: (pill: GoalPill | undefined) => void;
   /** The clock the day's words are dated by; a test drives it. */
@@ -459,9 +468,10 @@ export function manuscriptSession<T extends HostedTypes>(ports: SessionPorts<T>,
     // With words selected, their count in the total's place, said to be the
     // selection's, the pill held to the total's width (2026-12-03). Counted
     // only for a selection that is not empty, so typing, whose selection is a
-    // caret, never counts anything here.
+    // caret, never counts anything here. A selection no longer shown — the
+    // keys gone from the paper — is the total again.
     const { from, to, empty } = state.selection;
-    if (empty || counts.selectedWords === undefined) {
+    if (empty || counts.selectedWords === undefined || ports.selectionShown?.() === false) {
       ports.setStatus(line);
       return;
     }

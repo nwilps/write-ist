@@ -39,6 +39,13 @@ export interface NotesSessionPorts {
   readonly setSaved: (state: FileSaveState) => void;
   /** The counts pill: Notes' words, or a selection's in their place, `aside` saying so (2026-12-03). */
   readonly setStatus: (text: string, aside?: StatusAside) => void;
+  /**
+   * Whether a selection in the note is still shown: the keys in the note
+   * (2026-12-03). When they leave, the highlight goes and the total comes
+   * back, though the selection is kept. Asked only when there is a
+   * selection. Left out, a selection is always shown.
+   */
+  readonly selectionShown?: () => boolean;
   /** The spellcheck pill, shown while the pass is on. */
   readonly setSpellcheck: (on: boolean) => void;
   /** The dictionary (`toolbox.spelling`). Without one, spellcheck cannot be turned on. */
@@ -65,6 +72,8 @@ export interface NotesSession {
   readonly text: () => string;
   readonly undo: () => boolean;
   readonly redo: () => boolean;
+  /** Say the count again: the keys came to the note or left it (2026-12-03). */
+  readonly showWords: () => void;
   /** The selection as character offsets in the text, for keeping the writer's place. */
   readonly caret: () => { readonly anchor: number; readonly head: number };
   /** Put the selection at character offsets in the text, clamped to it. */
@@ -110,7 +119,7 @@ export function notesSession(ports: NotesSessionPorts, read: WorkspaceFileRead):
   const showWords = (): void => {
     const { from, to, empty } = state.selection;
     const total = `w. ${withCommas.format(words)}`;
-    if (empty) ports.setStatus(total);
+    if (empty || ports.selectionShown?.() === false) ports.setStatus(total);
     else ports.setStatus(`w. ${withCommas.format(wordsOf(state.doc.textBetween(from, to, "\n")))}`, { label: SELECTION_LABEL, holds: total });
   };
   const countWords = (): void => {
@@ -193,6 +202,7 @@ export function notesSession(ports: NotesSessionPorts, read: WorkspaceFileRead):
       return state;
     },
     apply,
+    showWords,
     text: () => text,
     undo: () => run(undoCommand),
     redo: () => run(redoCommand),

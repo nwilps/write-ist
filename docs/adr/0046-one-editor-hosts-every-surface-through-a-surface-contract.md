@@ -628,6 +628,19 @@ is a caret — never counts anything more (`manuscript-session.test.ts` holds it
 keystroke budget is unchanged). Notes says its own selection the same way, `w. 3` in place of
 `w. 6`, from its own count (`wordsOf`, the same rule).
 
+**Only while the selection is shown** (Noah, after trying it again, 2026-12-03). A click away from
+the paper — on the desk, on chrome, into a dialog, to another workspace — took the highlight off
+the words, but the count stayed until the caret came back. The cause: the count read the editor's
+own selection, which ProseMirror keeps when the keys leave the paper; the highlight is the
+webview's, which goes. Now the session asks its host whether the selection is still shown
+(`SessionPorts.selectionShown`, `NotesSessionPorts.selectionShown`: the keys in the paper, or in the
+note) and says the total when it is not; the Editor and Notes say the count again whenever the keys
+come to their text or leave it. **The window's own focus is not asked**: behind another window
+(alt-tab) the keys and the highlight stay on the paper, so the selection's count stays too, and a
+click anywhere in the app clears it. Asked only when there is a selection, so typing asks nothing
+more (`test/app/select-all.test.ts`, the session tests). Not a contract change: these are the
+session's ports, not the surface's or the toolbox's.
+
 ## Amended 2026-12-03: Export As's options — which draft, and what a format may set (pre-MVP polish)
 
 Noah's list asked for four export options: blank lines before scene headings, which draft or

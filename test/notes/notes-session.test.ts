@@ -56,7 +56,7 @@ afterEach(() => temporary.remove());
 
 const notesPath = () => join(project.path, NOTE);
 
-async function open(engine = fakeEngine()) {
+async function open(engine = fakeEngine(), selectionShown?: () => boolean) {
   const clock = handClock();
   const status: string[] = [];
   const asides: ({ label: string; holds: string } | undefined)[] = [];
@@ -83,6 +83,7 @@ async function open(engine = fakeEngine()) {
       setSpellcheck: (on) => void spellcheck.push(on),
       spellEngine: engine,
       redraw: () => {},
+      ...(selectionShown === undefined ? {} : { selectionShown }),
     },
     read,
   );
@@ -116,6 +117,22 @@ describe("typing in Notes", () => {
     expect(states.at(-1)).toBe("saved");
     // Runs of anything but whitespace, the lone "#" among them, as the Editor counts.
     expect(status.at(-1)).toBe("w. 7");
+  });
+
+  it("says the total while a selection is not shown — the keys out of the note — and its words when it is again (2026-12-03)", async () => {
+    let shown = true;
+    const { session, type, status, asides } = await open(fakeEngine(), () => shown);
+    type("The ferry crosses at night.");
+    session.select(4, 17);
+    expect(status.at(-1)).toBe("w. 2");
+    shown = false;
+    session.showWords();
+    expect(status.at(-1)).toBe("w. 5");
+    expect(asides.at(-1)).toBeUndefined();
+    shown = true;
+    session.showWords();
+    expect(status.at(-1)).toBe("w. 2");
+    expect(asides.at(-1)).toEqual({ label: "Words in selection", holds: "w. 5" });
   });
 
   it("says the words selected in the total's place, across lines, and the total again when the selection goes (2026-12-03)", async () => {

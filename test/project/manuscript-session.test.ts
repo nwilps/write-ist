@@ -170,6 +170,39 @@ describe("the words in a selection (pre-MVP polish, 2026-12-03)", () => {
     expect(heard.asides.at(-1)).toBeUndefined();
   });
 
+  it("give way to the total while the selection is not shown, and come back when it is, never counted meanwhile (2026-12-03)", async () => {
+    let shown = true;
+    const { session, heard } = await aSession({ selectionShown: () => shown });
+    const total = new Intl.NumberFormat("en-US").format(screenplaySurface.counts.words(session.state.doc));
+    const from = startOfElement(session.state, 1);
+    const to = startOfElement(session.state, 4);
+    session.apply(session.state.tr.setSelection(TextSelection.create(session.state.doc, from, to)));
+    expect(heard.asides.at(-1)?.label).toBe("Words in selection");
+    // The keys leave the paper: the selection is kept, its words are not said.
+    shown = false;
+    const counting = vi.spyOn(screenplaySurface.counts, "selectedWords");
+    try {
+      session.showCounts();
+      expect(heard.status.at(-1)).toMatch(new RegExp(`\\| w\\. ${total}$`));
+      expect(heard.asides.at(-1)).toBeUndefined();
+      expect(session.state.selection.empty).toBe(false);
+      expect(counting).not.toHaveBeenCalled();
+    } finally {
+      counting.mockRestore();
+    }
+    shown = true;
+    session.showCounts();
+    expect(heard.asides.at(-1)?.label).toBe("Words in selection");
+  });
+
+  it("never ask whether a caret is shown: typing asks nothing more than it did", async () => {
+    const asked = vi.fn(() => true);
+    const { session } = await aSession({ selectionShown: asked });
+    typeInto(session, 3);
+    typeInto(session, 3, "y");
+    expect(asked).not.toHaveBeenCalled();
+  });
+
   it("are never counted on a keystroke whose selection is a caret: off the typing path", async () => {
     const counting = vi.spyOn(screenplaySurface.counts, "selectedWords");
     try {

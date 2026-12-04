@@ -899,6 +899,11 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
         report: toolbox.report,
         setSaved: toolbox.pills.setSaved,
         setStatus: toolbox.pills.setStatus,
+        // The keys in the paper: a click on the desk, on chrome, into a
+        // dialog or to another workspace takes the highlight off a selection,
+        // and its count with it. Not the window's focus: behind another
+        // window, the keys and the highlight are still on the paper.
+        selectionShown: () => view?.hasFocus() === true,
         setGoal: toolbox.pills.setGoal,
         ledger: toolbox.ledger,
         whenSwitchedAway: toolbox.window.whenSwitchedAway,
@@ -960,7 +965,17 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
         // press (`src/editing/key-repeat.ts`); let go, the paper is laid out.
         keydown: (_editor, event) => keys.down(event),
         keyup: (_editor, event) => keys.up(event, writing),
-        blur: () => keys.away(writing),
+        // A selection's words show only while the keys are in the paper,
+        // where its highlight is (2026-12-03): said again as they come and go.
+        focus: () => {
+          writing.showCounts();
+          return false;
+        },
+        blur: () => {
+          keys.away(writing);
+          writing.showCounts();
+          return false;
+        },
         ...(locked ? {} : { beforeinput: (_editor: EditorView, event: Event) => event instanceof InputEvent && keys.input(event) }),
       },
       dispatchTransaction: (transaction) => {

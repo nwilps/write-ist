@@ -11,6 +11,7 @@
 // @vitest-environment jsdom
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { TextSelection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { answerSelectAll, hearSelectAll, selectAllWith, takesText } from "../../app/src/shell/select-all.ts";
@@ -330,5 +331,233 @@ describe("Ctrl+A where no workspace is on screen (Home)", () => {
     expect(first).toHaveBeenCalledOnce();
     // Not Ctrl+A: not answered.
     expect(answerSelectAll(new KeyboardEvent("keydown", { key: "b", ctrlKey: true, cancelable: true }))).toBe(false);
+  });
+});
+
+/**
+ * The count follows the selection the writer can see (Noah, 2026-12-03). A
+ * click away from the paper or the note — on the desk, on chrome, into a
+ * dialog, to another workspace — takes the highlight off the words, but the
+ * editor still held the range, and the pill went on saying its words until
+ * the caret came back. Now the selection's words show only while the keys are
+ * in its text; the total comes back the moment they leave. The window losing
+ * focus (alt-tab) is not leaving: the keys and the highlight are still there.
+ */
+describe("the selection count, when the selection is no longer shown", () => {
+  /** Words selected in a text, with the keys in it, as a drag would leave them. */
+  const selectIn = (view: EditorView, from: number, to: number): void => {
+    view.focus();
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, from, to)));
+  };
+  /** A click on the empty desk: the keys leave the text for the body. */
+  const clickDesk = (view: EditorView): void => {
+    document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    view.dom.blur();
+  };
+  /** The window put behind another (alt-tab): the text keeps the keys, and hears blur. */
+  const windowAway = (view: EditorView): void => {
+    view.dom.dispatchEvent(new FocusEvent("blur"));
+    window.dispatchEvent(new FocusEvent("blur"));
+  };
+  const total = (into: HTMLElement, words: number): void => {
+    expect(counts(into).textContent).toMatch(new RegExp(`w\\. ${words}$`));
+    expect(counts(into).hasAttribute("title")).toBe(false);
+  };
+  const ofSelection = (into: HTMLElement, words: number): void => {
+    expect(counts(into).textContent).toMatch(new RegExp(`w\\. ${words}$`));
+    expect(counts(into).title).toBe("Words in selection");
+  };
+  /** "The deck rolls" on the paper: 3 words. */
+  const threeWords = (view: EditorView): [number, number] => {
+    let at = 0;
+    view.state.doc.descendants((node, pos) => {
+      if (at === 0 && node.isText && node.text!.startsWith("The deck")) at = pos;
+    });
+    return [at, at + "The deck rolls".length];
+  };
+
+  describe("in the Editor", () => {
+    it("says the total again after a click outside the paper, and the selection's words when the keys come back", async () => {
+      const into = await openProject();
+      const view = paper(into);
+      await vi.waitFor(() => expect(counts(into).hidden).toBe(false));
+      selectIn(view, ...threeWords(view));
+      ofSelection(into, 3);
+      clickDesk(view);
+      total(into, SCENE_WORDS);
+      // The editor still holds the range; the count follows what is shown.
+      expect(view.state.selection.empty).toBe(false);
+      view.focus();
+      ofSelection(into, 3);
+    });
+
+    it("says the total when the keys go to chrome (the name pill)", async () => {
+      const into = await openProject();
+      const view = paper(into);
+      selectIn(view, ...threeWords(view));
+      ofSelection(into, 3);
+      chrome(into).focus();
+      total(into, SCENE_WORDS);
+    });
+
+    it("says the total on a plain blur", async () => {
+      const into = await openProject();
+      const view = paper(into);
+      selectIn(view, ...threeWords(view));
+      view.dom.blur();
+      total(into, SCENE_WORDS);
+    });
+
+    it("says the total while a dialog has the keys, and the selection's words when Escape puts it away", async () => {
+      const into = await openProject();
+      const view = paper(into);
+      selectIn(view, ...threeWords(view));
+      // The Goals dialog, from the Goal… the counts pill.
+      counts(into).click();
+      const dialog = await vi.waitFor(() => {
+        const open = document.querySelector<HTMLDialogElement>("dialog[open]");
+        expect(open).not.toBeNull();
+        return open!;
+      });
+      expect(dialog.contains(document.activeElement)).toBe(true);
+      total(into, SCENE_WORDS);
+      // Esc, as the webview does it: cancel, then close; the keys go back to the paper.
+      document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+      dialog.dispatchEvent(new Event("cancel", { cancelable: true }));
+      dialog.close();
+      await vi.waitFor(() => expect(document.activeElement).toBe(view.dom));
+      ofSelection(into, 3);
+    });
+
+    it("says the total while another workspace is on screen, and the selection's words when the paper is back", async () => {
+      const into = await openProject();
+      const view = paper(into);
+      selectIn(view, ...threeWords(view));
+      alt("2");
+      await vi.waitFor(() => expect(into.querySelector('[data-workspace="notes"] .ProseMirror')).not.toBeNull());
+      alt("1");
+      await vi.waitFor(() => expect(document.activeElement).toBe(view.dom));
+      // The paper takes the keys back with its selection drawn again: so is its count.
+      ofSelection(into, 3);
+      clickDesk(view);
+      total(into, SCENE_WORDS);
+    });
+
+    it("keeps the selection's words while the window is behind another, where the keys and the highlight stay", async () => {
+      const into = await openProject();
+      const view = paper(into);
+      selectIn(view, ...threeWords(view));
+      windowAway(view);
+      ofSelection(into, 3);
+      window.dispatchEvent(new FocusEvent("focus"));
+      view.dom.dispatchEvent(new FocusEvent("focus"));
+      ofSelection(into, 3);
+    });
+
+    it("lets go of a Ctrl+A selection's count with a click away, as of any other", async () => {
+      const into = await openProject();
+      const view = paper(into);
+      chrome(into).focus();
+      ctrlA();
+      ofSelection(into, SCENE_WORDS);
+      expect(counts(into).dataset["holds"]).toBeDefined();
+      chrome(into).focus();
+      total(into, SCENE_WORDS);
+      expect(view.state.selection.empty).toBe(false);
+    });
+
+    it("counts nothing more while typing: the keys in the paper and a caret, the count is the total's", async () => {
+      const into = await openProject();
+      const view = paper(into);
+      view.focus();
+      view.dispatch(view.state.tr.insertText("Rain. ", threeWords(view)[0]));
+      total(into, SCENE_WORDS + 1);
+    });
+  });
+
+  describe("in Notes", () => {
+    const openNotes = async (into: HTMLElement): Promise<EditorView> => {
+      alt("2");
+      await vi.waitFor(() => expect(into.querySelector('[data-workspace="notes"] .ProseMirror:not([hidden])')).not.toBeNull());
+      return note(into);
+    };
+    /** "A boat made": 3 words of Ideas. */
+    const inNote = (view: EditorView): void => selectIn(view, 1, 1 + "A boat made".length);
+
+    it("says the total again after a click outside the note, and the selection's words when the keys come back", async () => {
+      const into = await openProject();
+      const view = await openNotes(into);
+      inNote(view);
+      expect(counts(into).textContent).toBe("w. 3");
+      expect(counts(into).title).toBe("Words in selection");
+      clickDesk(view);
+      expect(counts(into).textContent).toBe("w. 5");
+      expect(counts(into).hasAttribute("title")).toBe(false);
+      view.focus();
+      expect(counts(into).textContent).toBe("w. 3");
+    });
+
+    it("says the total when the keys go to chrome, or on a plain blur", async () => {
+      const into = await openProject();
+      const view = await openNotes(into);
+      inNote(view);
+      into.querySelector<HTMLElement>(".notes-bar__folder")!.focus();
+      expect(counts(into).textContent).toBe("w. 5");
+      inNote(view);
+      expect(counts(into).textContent).toBe("w. 3");
+      view.dom.blur();
+      expect(counts(into).textContent).toBe("w. 5");
+    });
+
+    it("says the total while a dialog has the keys, and the selection's words when Escape puts it away", async () => {
+      const into = await openProject();
+      const view = await openNotes(into);
+      inNote(view);
+      // Any dialog over the note: one with a button that takes the keys.
+      const dialog = document.createElement("dialog");
+      const cancel = Object.assign(document.createElement("button"), { textContent: "Cancel" });
+      dialog.append(cancel);
+      into.append(dialog);
+      dialog.showModal();
+      cancel.focus();
+      expect(counts(into).textContent).toBe("w. 5");
+      cancel.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+      dialog.close();
+      view.focus();
+      expect(counts(into).textContent).toBe("w. 3");
+    });
+
+    it("says the total while another workspace is on screen, and the selection's words when the note is back", async () => {
+      const into = await openProject();
+      const view = await openNotes(into);
+      inNote(view);
+      alt("1");
+      await vi.waitFor(() => expect(document.activeElement).toBe(paper(into).dom));
+      alt("2");
+      await vi.waitFor(() => expect(document.activeElement).toBe(view.dom));
+      expect(counts(into).textContent).toBe("w. 3");
+      chrome(into).focus();
+      expect(counts(into).textContent).toBe("w. 5");
+    });
+
+    it("keeps the selection's words while the window is behind another", async () => {
+      const into = await openProject();
+      const view = await openNotes(into);
+      inNote(view);
+      windowAway(view);
+      expect(counts(into).textContent).toBe("w. 3");
+    });
+
+    it("lets go of a Ctrl+A selection's count with a click away", async () => {
+      const into = await openProject();
+      const view = await openNotes(into);
+      into.querySelector<HTMLElement>(".notes-bar__folder")!.focus();
+      ctrlA();
+      expect(counts(into).textContent).toBe("w. 5");
+      expect(counts(into).title).toBe("Words in selection");
+      clickDesk(view);
+      expect(counts(into).textContent).toBe("w. 5");
+      expect(counts(into).hasAttribute("title")).toBe(false);
+    });
   });
 });

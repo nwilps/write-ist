@@ -374,6 +374,18 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
         view.updateState(writing.state);
         if (transaction.docChanged || transaction.selectionSet) restPlace();
       },
+      // The count says the selection's words only while the keys are in the
+      // note: said again as they come and go (2026-12-03).
+      handleDOMEvents: {
+        focus: () => {
+          active?.session.showWords();
+          return false;
+        },
+        blur: () => {
+          active?.session.showWords();
+          return false;
+        },
+      },
       plugins: [
         keymap({
           // A notepad's Tab types a tab.
@@ -461,6 +473,8 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
       if (!hidden) pad.scrollTop = note.scroll;
       note.tab.scrollIntoView?.({ block: "nearest", inline: "nearest" });
       if (focusIt && !hidden) editing.focus();
+      // Its count as the note now stands: a selection's only with the keys in it.
+      note.session.showWords();
     }
     void keepTabs();
   };
@@ -515,6 +529,9 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
             note.saved = state;
             showSaved();
           },
+          // A selection's words only while the keys are in the note, where
+          // its highlight is (2026-12-03), as in the Editor.
+          selectionShown: () => note !== undefined && note === active && view?.hasFocus() === true,
           setStatus: (text, aside) => {
             said = text;
             saidAside = aside;
