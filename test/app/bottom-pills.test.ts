@@ -199,6 +199,37 @@ describe("the bottom pills", () => {
     expect(pill.hidden).toBe(true);
   });
 
+  /**
+   * Found in the real app (2026-12-03): a press on the Goal pill with the keys
+   * in the paper blurs the paper, the counts are said again, and the pills
+   * were drawn afresh — each pill's words a new text node. WebKitGTK drops a
+   * click whose pressed node has left the document, so the Goals dialog never
+   * opened. Drawn again, the pills keep every node they already had.
+   */
+  it("keep their nodes when drawn again, so a press that set it off still clicks", () => {
+    const { into, context } = shell();
+    const { pills } = context();
+    const beside = document.createElement("button");
+    pills.setGoal({ text: "0 / 1,000", label: "Today's goal: 0 of 1,000 words", kind: "daily", state: "progress" });
+    pills.setDraft({ text: "12az.99", locked: false, label: "Open draft, will lock as Draft 12az.99" });
+    pills.setStatus("p. ~1 / 1 | w. 4", { label: "Words in selection", holds: "p. ~1 / 1 | w. 50" });
+    pills.setBesideBar(beside);
+    const taken: Node[] = [];
+    const watching = new MutationObserver(() => {});
+    watching.observe(into, { childList: true, subtree: true });
+    const words = (selector: string): Node => into.querySelector(selector)!.lastChild!;
+    const before = [words(".pill--goal"), words(".pill--draft"), words(".pill--counts")];
+    // The paper blurred by the press: the total again, and nothing else changed.
+    pills.setStatus("p. ~1 / 1 | w. 50");
+    pills.setBesideBar(beside);
+    for (const record of watching.takeRecords()) taken.push(...record.removedNodes);
+    watching.disconnect();
+    expect(taken).toEqual([]);
+    expect([words(".pill--goal"), words(".pill--draft"), words(".pill--counts")]).toEqual(before);
+    expect(into.querySelector(".pill--counts")!.textContent).toBe("p. ~1 / 1 | w. 50");
+    expect(into.contains(beside)).toBe(true);
+  });
+
   it("show the workspace's counts at the right, and hide the pill until there are some", () => {
     const { into, context } = shell();
     const counts = into.querySelector<HTMLElement>(".pills--right .pill--counts")!;

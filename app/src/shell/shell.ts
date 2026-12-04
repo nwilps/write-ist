@@ -223,7 +223,7 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
   const drawPills = (record: Hosted): void => {
     projectName.hidden = record.manifest.showsProjectName === false;
     for (const fade of fades) fade.hidden = record.manifest.showsPaperFade === false;
-    counts.textContent = record.pills.status;
+    say(counts, record.pills.status);
     counts.hidden = record.pills.status === "";
     // A selection's words in the total's place (2026-12-03): what they are,
     // to a screen reader and as the tooltip, and the total's line for the
@@ -241,7 +241,7 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
     const pill = record.pills.goal;
     goal.hidden = pill === undefined;
     if (pill !== undefined) {
-      goal.textContent = pill.text;
+      say(goal, pill.text);
       // The pill says only the numbers (2026-12-03); what they are is said in
       // full to a screen reader and as the tooltip, so a sprint's orange is
       // never the only sign of it.
@@ -605,6 +605,8 @@ function savePill(): { readonly pill: HTMLElement; readonly set: (state: SaveSta
     if (showing === undefined) draw("saved");
   };
   const draw = (state: SaveState): void => {
+    // Drawn again unchanged, as the pills are when the paper loses the keys: left as it is (`say`).
+    if (pill.dataset["state"] === state && pill.firstChild !== null) return;
     pill.dataset["state"] = state;
     pill.setAttribute("aria-label", SAVE_LABELS[state]);
     const icon = drawings[state].cloneNode(true) as SVGElement;
@@ -621,6 +623,20 @@ function savePill(): { readonly pill: HTMLElement; readonly set: (state: SaveSta
  * hidden while the workspace says none. Its words for a screen reader, and
  * its tooltip, are the workspace's too.
  */
+/**
+ * Put `text` in a pill, changing the words of the text node it has rather than
+ * putting a new one in its place (2026-12-03). The pills are drawn again when
+ * the paper loses the keys, which a press on a pill does; WebKitGTK drops the
+ * click of a press whose node has left the document, so a pill whose words
+ * were swapped under the pointer did not open what it opens.
+ */
+function say(into: HTMLElement, text: string): void {
+  const words = into.firstChild;
+  if (words instanceof Text && words === into.lastChild) {
+    if (words.data !== text) words.data = text;
+  } else into.textContent = text;
+}
+
 function draftPill(): { readonly pill: HTMLButtonElement; readonly set: (draft: DraftPill | undefined) => void } {
   const name = element("span", { className: "pill__draft-name" });
   const pill = element("button", { className: "pill pill--draft", type: "button", hidden: true });
@@ -632,8 +648,9 @@ function draftPill(): { readonly pill: HTMLButtonElement; readonly set: (draft: 
     pill.setAttribute("aria-label", draft.label);
     // The pill shows only an icon and a bare name, so the tooltip says it in full (2026-12-03).
     pill.title = draft.label;
-    name.textContent = draft.text;
-    pill.replaceChildren(draft.locked ? icons.locked : icons.open, name);
+    say(name, draft.text);
+    const shown = draft.locked ? icons.locked : icons.open;
+    if (pill.firstChild !== shown) pill.replaceChildren(shown, name);
   };
   return { pill, set };
 }
@@ -702,6 +719,9 @@ function workspaceBar(
   watching?.observe(strip);
   const setBeside = (shown: HTMLElement | undefined): void => {
     const was = beside.firstElementChild as HTMLElement | null;
+    // The same pill again (the pills drawn afresh): left in place, so a press
+    // on it still clicks (`say`).
+    if ((shown ?? null) === was && beside.childNodes.length === (was === null ? 0 : 1)) return;
     if (was !== null) watching?.unobserve(was);
     beside.replaceChildren(...(shown === undefined ? [] : [shown]));
     beside.hidden = shown === undefined;
