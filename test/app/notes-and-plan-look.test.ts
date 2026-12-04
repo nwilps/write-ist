@@ -317,17 +317,23 @@ describe("Notes' bar of pills", () => {
   });
 
   /**
-   * Dimmed **noticeably more** (Noah, after trying #180, 2026-12-03): a tab
-   * behind is for finding, not for reading, so its name is held to 3:1 — the
-   * least WCAG asks of large text and of the parts of a control — not to body
-   * text's 4.5:1. It was 4.9:1; it is about 3.2:1 now. In every theme the
-   * tokens set (each `:root` block with a desk colour), the dark one's values
+   * Dimmed **noticeably more** (Noah, after trying #180, 2026-12-03), and then
+   * further still the same evening ("clearly receding"): a tab behind is for
+   * finding, not for reading, so its name sits between 2.2 and 2.5 to 1
+   * against its fill — below the 3:1 WCAG asks of the parts of a control, by
+   * the owner's choice, because the pointer or the keys on a tab bring it back
+   * to a pill's full look. It was 4.9:1, then 3.2:1. In every theme the tokens
+   * set (each `:root` block with a desk colour), the dark one's values
    * standing in for any a theme leaves out.
    */
-  it("dims a tab behind well below the 4.9:1 it had, and keeps its name identifiable: at least 3 to 1 against its fill, in every theme", () => {
+  it("dims a tab behind to between 2.2 and 2.5 to 1 against its fill, and hover or the keys bring it back to full, in every theme", () => {
     const share = (name: string): number => Number(/(\d+)%/.exec(token(name))![1]) / 100;
     const blocks = [...tokens.matchAll(/(:root[^{]*)\{([^}]*--colour-base:[^}]*)\}/g)];
     expect(blocks.length).toBeGreaterThan(0);
+    // What hover and the keys put on a tab behind: a pill's own ink and fill.
+    const lit = rule(NOTES, '.notes-tab:not([aria-selected="true"]):hover, .notes-tab:not([aria-selected="true"]):focus-visible');
+    expect(lit).toContain("color: var(--colour-text)");
+    expect(lit).toContain("background: var(--colour-raised)");
     for (const block of blocks) {
       const hex = (name: string): string => {
         const own = new RegExp(`${name}:\\s*(#[0-9a-f]{6});`, "i").exec(block[2]!);
@@ -339,12 +345,9 @@ describe("Notes' bar of pills", () => {
       const fill = mixHex(hex("--colour-raised"), hex("--colour-base"), share("--colour-notes-tab-behind-fill"));
       const ink = mixHex(hex("--colour-faint"), hex("--colour-base"), share("--colour-notes-tab-behind"));
       const theme = block[1]!.trim();
-      expect(contrast(ink, fill), theme).toBeGreaterThanOrEqual(3);
-      // Noticeably dimmer than the 4.9:1 of the first dimming (the muted ink a quarter in), and than the faint ink alone.
-      const before = mixHex(hex("--colour-muted"), hex("--colour-faint"), 0.25);
-      expect(contrast(before, fill) - contrast(ink, fill), theme).toBeGreaterThan(1.25);
-      expect(contrast(ink, fill), theme).toBeLessThan(contrast(hex("--colour-faint"), fill));
-      // Hover and the keys still bring it back to a pill's full text.
+      expect(contrast(ink, fill), theme).toBeGreaterThanOrEqual(2.2);
+      expect(contrast(ink, fill), theme).toBeLessThanOrEqual(2.5);
+      // Hover and the keys bring it back to a pill's full text: 4.5:1 and more.
       expect(contrast(hex("--colour-text"), hex("--colour-raised")), theme).toBeGreaterThanOrEqual(4.5);
     }
   });

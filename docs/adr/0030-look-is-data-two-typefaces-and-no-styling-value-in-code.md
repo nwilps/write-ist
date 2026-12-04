@@ -109,6 +109,16 @@ body text's 4.5:1. It is the faint ink taken a fifth of the way to the desk
 the keys on a tab bring it back to the full text colour. `test/app/notes-and-plan-look.test.ts`
 works the ratio out for every theme the tokens set.
 
+## Amended 2026-12-03 (later): a Notes tab behind is held between 2.2 and 2.5 to 1
+
+Noah, trying it again: the tabs behind should be *clearly receding*. Their names now sit at about
+**2.4:1** against their fill, held **between 2.2 and 2.5 to 1** — the faint ink taken over a third
+of the way to the desk (62% faint, `--colour-notes-tab-behind`). That is **below the 3:1** WCAG asks
+of the parts of a control, at the owner's request: the name is there to find the tab by, and the
+pointer or the keys on a tab bring it back to the full text colour (10.8:1). The 3:1 floor of the
+amendment above is replaced; `test/app/notes-and-plan-look.test.ts` works the range out for every
+theme the tokens set, and that hover and focus restore full contrast.
+
 ## Amended 2026-12-03: a running sprint's Goal pill is orange
 
 The Goal pill lost its words "today" and "sprint" to free room in the row of pills (Noah). A running
