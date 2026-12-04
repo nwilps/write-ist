@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import { TextSelection, type EditorState } from "prosemirror-state";
 import { editorStateFor, manuscriptOf } from "../../src/screenplay/editing.ts";
 import { cycleType, cycleTypeBack, splitElement } from "../../src/screenplay/element-keys.ts";
+import { makeDualDialogue, makeNormalDialogue, swapSpeakers } from "../../src/screenplay/dual-dialogue.ts";
 import { redo, undo } from "prosemirror-history";
 import { parse } from "../../src/screenplay/parse.ts";
 import { serialise } from "../../src/screenplay/serialise.ts";
@@ -249,6 +250,34 @@ describe("(CONT'D) is written when the writer moves from the cue to the dialogue
     expect(saved(state)).toBe(`${INTERRUPTED}EDWARD (CONT'D)\nAgain.`);
     const typed = type(opened(`${INTERRUPTED}EDWARD (CONT'D)\nAgain.`), 5, 6, " now");
     expect(saved(typed)).toBe(`${INTERRUPTED}EDWARD (CONT'D)\nAgain. now`);
+  });
+
+  it("leaves one the writer undoes undone, and every undo before it still works (2026-12-04)", () => {
+    // Each from the menu on TEODOR's name, so the caret ends in his cue; the
+    // click that leaves it writes his `(CONT'D)`, a step of its own.
+    const pair = "INT. ROOM - DAY\n\nTEODOR\nWho is there?\n\nMargo climbs in.\n\nMARGO\nThe lamp is out.\n\nTEODOR ^\nNot me.";
+    let state = opened(pair);
+    const steps = [saved(state)];
+    for (const command of [makeNormalDialogue, makeDualDialogue, swapSpeakers]) {
+      const name = manuscriptOf(state.doc).elements.findLastIndex((element) => element.text.startsWith("TEODOR"));
+      state = caretAt(state, name, 1);
+      command(state.selection.head)(state, (tr) => {
+        state = state.apply(tr);
+      });
+      steps.push(saved(state));
+    }
+    state = caretAt(state, 3, 0);
+    const swapped = steps[3]!;
+    expect(saved(state)).toBe(swapped.replace("TEODOR\nNot me.", "TEODOR (CONT'D)\nNot me."));
+    const end = saved(state);
+
+    for (const step of steps.reverse()) {
+      state = press(state, undo);
+      expect(saved(state)).toBe(step);
+    }
+    expect(types(state)).toEqual(types(opened(pair)));
+    for (let i = 0; i < 4; i++) state = press(state, redo);
+    expect(saved(state)).toBe(end);
   });
 
   it("does not resume across a scene heading", () => {

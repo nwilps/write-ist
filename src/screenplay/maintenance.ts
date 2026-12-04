@@ -40,6 +40,7 @@
  * so a keystroke costs the length of a scene's walk at worst, never the
  * manuscript's (`docs/STANDARDS.md`, *Measure the measurer*).
  */
+import { isHistoryTransaction } from "prosemirror-history";
 import { Plugin, type EditorState, type Transaction } from "prosemirror-state";
 import type { Node as EditorNode } from "prosemirror-model";
 import { appendContinuation, characterName, cueResumes, hasContinuation } from "./continuations.ts";
@@ -51,6 +52,10 @@ const CAPITALS: ReadonlySet<ElementType> = new Set(["scene-heading", "character"
 
 export const maintainElements = new Plugin({
   appendTransaction: (transactions, oldState, state) => {
+    // Undo and redo put back what the writer had, as they had it: a `(CONT'D)`
+    // undone and written again at once could never be undone, and the history
+    // behind it would no longer fit the text (2026-12-04).
+    if (transactions.some(isHistoryTransaction)) return null;
     const changed = transactions.some((transaction) => transaction.docChanged);
     const head = state.selection.$head;
     const left = leftElement(transactions, oldState, state);

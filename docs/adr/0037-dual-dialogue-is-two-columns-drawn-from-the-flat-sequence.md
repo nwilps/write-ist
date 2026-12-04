@@ -45,3 +45,16 @@ from the file without a word.
 7. **A line edit never drops a caret.** Where an edit ends the element that carries one it is written into
    the text exactly as on disk (ADR-0020), including a multi-line deletion that joins a paired cue onto the
    line above. If the whole of the cue's text was selected, it goes with its caret.
+
+## Amended 2026-12-04: the paper follows the whole change, appended transactions too
+
+Nothing here is decided again; this records a defect in how point 4 was kept. A pair made normal,
+made dual again and swapped from the menu leaves the caret in a cue whose speaker now resumes, and
+its `(CONT'D)` waits for the caret to leave (ADR-0026). The next click writes it, in a transaction
+the maintenance plugin appends to the click's. The manuscript session asked only the click whether
+the text had changed, so the decorations stayed those of the text before, nine positions off: the
+right-hand speech dropped down the paper and the rule linked the wrong blocks. The session now reads
+every transaction of the apply, so the decorations and the layout follow the text whatever wrote
+it. The same plugin no longer answers undo and redo, which put back what the writer had (as
+`pageBreaksFollowText` already did): a `(CONT'D)` undone stays undone. A bug fix: no contract
+changed, so `TOOLBOX_VERSION` stays 3 and `SURFACE_VERSION` 1.

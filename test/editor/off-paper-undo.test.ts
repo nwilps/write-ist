@@ -17,8 +17,9 @@ function editor() {
   let state = editorStateFor(parse("INT. KITCHEN - DAY\n\nHe waits.\n"), { undo: history });
   const dispatch = (transaction: Transaction): void => {
     const before = state;
-    state = state.apply(transaction);
-    history.applied(transaction, before, state);
+    const applied = state.applyTransaction(transaction);
+    state = applied.state;
+    history.applied(applied.transactions, before, state);
   };
   let clock = 0;
   return {

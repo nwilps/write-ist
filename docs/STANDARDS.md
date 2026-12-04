@@ -66,6 +66,15 @@ press is half a click, and whatever it set off may redraw the control before the
 > WebKitGTK drops the click of a press whose node has left the document. jsdom does not, so
 > only the real app showed it. `say` in `shell.ts` now changes a pill's words in place.
 
+**What a transaction changed is the whole apply's: read every transaction a plugin appended to
+it, not only the one dispatched.** And a plugin that appends leaves undo and redo alone.
+
+> After a swap, the click off the cue changed no text itself, but the `(CONT'D)` it let be
+> written came in a transaction a plugin appended (2026-12-04). The manuscript session asked
+> only the click whether the text had changed, so the paper kept the decorations drawn for the
+> text before: nine positions off, the right-hand speech dropped down the paper. Undoing that
+> `(CONT'D)` then had it written again at once, and every undo behind it did nothing.
+
 **Ask what an element was holding open before taking it out of flow.** Whatever was quietly
 contributing height goes with it.
 
