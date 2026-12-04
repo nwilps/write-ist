@@ -329,6 +329,31 @@ button.pill:focus-visible {
   color: var(--colour-text);
 }
 
+/*
+ * The counts pill's figures are all one width, so a count never makes the
+ * pill shift by a hair as it changes. While it shows a selection's words in
+ * the total's place (2026-12-03) it says so a step brighter, as the pills do
+ * under the pointer, and keeps the total's width: the total's line sits under
+ * it at no height, so the pill is as wide as the wider of the two, the words
+ * stay where they were, and the spellcheck pill beside it never moves.
+ */
+.pill--counts {
+  font-variant-numeric: tabular-nums;
+}
+
+.pill--counts[data-holds] {
+  flex-direction: column;
+  align-items: flex-start;
+  color: var(--colour-text);
+}
+
+.pill--counts[data-holds]::after {
+  content: attr(data-holds);
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
 /* The Goal pill (ADR-0040): met is the affirm colour, and past the goal the accent. */
 .pill--goal[data-state="met"] {
   color: var(--colour-affirm);

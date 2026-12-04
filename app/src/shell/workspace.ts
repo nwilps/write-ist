@@ -37,6 +37,7 @@ import type { IconNode } from "lucide";
 import type { Project } from "../../../src/project/bundle.ts";
 import type { Ledger } from "../../../src/project/ledger.ts";
 import type { ProjectDetails } from "../../../src/project/details.ts";
+import type { StatusAside } from "../../../src/status-aside.ts";
 import type { WorkspaceFiles } from "../../../src/project/workspace-files.ts";
 import type { WorkspacePlace } from "../../../src/project/workspace-places.ts";
 import type { WordAt } from "../../../src/spelling/plain.ts";
@@ -200,6 +201,8 @@ export interface KeyGlance {
  * A locked one is drawn with a lock; an open one with a question mark, as the
  * name its next lock will take is not yet a draft's.
  */
+export type { StatusAside };
+
 export interface DraftPill {
   /** What it says after its icon: the bare name, `1.1` (2026-12-03). */
   readonly text: string;
@@ -327,8 +330,14 @@ export interface Toolbox {
    * what they say is the workspace's, and each workspace's are its own.
    */
   readonly pills: {
-    /** The counts pill, bottom right: a short line. `""` hides it. */
-    readonly setStatus: (text: string) => void;
+    /**
+     * The counts pill, bottom right: a short line. `""` hides it. With
+     * `aside` (added 2026-12-03, optional, so `TOOLBOX_VERSION` stays 3) the
+     * line is not the usual one — a selection's words in the total's place —
+     * and the pill says what it is (`label`, to a screen reader and as its
+     * tooltip) and keeps the width of the usual line (`holds`).
+     */
+    readonly setStatus: (text: string, aside?: StatusAside) => void;
     /** The Goal pill, bottom left, or hide it with `undefined` (ADR-0040). */
     readonly setGoal: (pill: GoalPill | undefined) => void;
     /** The writer pressed the counts pill or the Goal pill. Answers how to stop listening. */

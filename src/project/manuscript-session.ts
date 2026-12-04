@@ -60,6 +60,7 @@ import type { formattingOf } from "./details.ts";
 import type { NamedThings } from "../names/named-things.ts";
 import type { OfferDrawer, OfferDrawing, PaperLayout, Seam, SpellEngine, SpellIssue, Surface, SurfaceSpellcheck } from "../surface.ts";
 import { autosaved } from "./safe-save.ts";
+import { SELECTION_LABEL, type StatusAside } from "../status-aside.ts";
 import { editingSession } from "./save.ts";
 
 /**
@@ -111,8 +112,11 @@ export interface SessionPorts<T extends HostedTypes = HostedTypes> {
   /** Trouble the writer must see, in words about their file. */
   readonly report: (trouble: string) => void;
   readonly setSaved: (state: SavedState) => void;
-  /** The counts line: the page the caret is on, the pages, the words. */
-  readonly setStatus: (text: string) => void;
+  /**
+   * The counts line: the page the caret is on, the pages, the words — the
+   * selection's, in the total's place, with `aside` saying so (2026-12-03).
+   */
+  readonly setStatus: (text: string, aside?: StatusAside) => void;
   /** The Goal pill: what it says, or `undefined` to hide it. */
   readonly setGoal: (pill: GoalPill | undefined) => void;
   /** The clock the day's words are dated by; a test drives it. */
@@ -451,12 +455,17 @@ export function manuscriptSession<T extends HostedTypes>(ports: SessionPorts<T>,
 
   const showCounts = (): void => {
     const current = counts.pageAt(laid, paper.elementAt(state.doc, state.selection.head));
-    // With words selected, how many of the whole they are (pre-MVP polish,
-    // 2026-12-03). Counted only for a selection that is not empty, so typing,
-    // whose selection is a caret, never counts anything here.
+    const line = counts.text(current, laid.totalPages, words);
+    // With words selected, their count in the total's place, said to be the
+    // selection's, the pill held to the total's width (2026-12-03). Counted
+    // only for a selection that is not empty, so typing, whose selection is a
+    // caret, never counts anything here.
     const { from, to, empty } = state.selection;
-    const selected = empty || counts.selectedWords === undefined ? undefined : counts.selectedWords(state.doc, from, to);
-    ports.setStatus(counts.text(current, laid.totalPages, words, selected));
+    if (empty || counts.selectedWords === undefined) {
+      ports.setStatus(line);
+      return;
+    }
+    ports.setStatus(counts.text(current, laid.totalPages, counts.selectedWords(state.doc, from, to)), { label: SELECTION_LABEL, holds: line });
   };
 
   state = editing.stateFor(opened.document, { autocomplete, spellcheck, undo });

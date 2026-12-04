@@ -59,6 +59,7 @@ const notesPath = () => join(project.path, NOTE);
 async function open(engine = fakeEngine()) {
   const clock = handClock();
   const status: string[] = [];
+  const asides: ({ label: string; holds: string } | undefined)[] = [];
   const states: FileSaveState[] = [];
   const spellcheck: boolean[] = [];
   const reports: string[] = [];
@@ -75,7 +76,10 @@ async function open(engine = fakeEngine()) {
       file: NOTE,
       report: (trouble) => void reports.push(trouble),
       setSaved: (state) => void states.push(state),
-      setStatus: (text) => void status.push(text),
+      setStatus: (text, aside) => {
+        status.push(text);
+        asides.push(aside);
+      },
       setSpellcheck: (on) => void spellcheck.push(on),
       spellEngine: engine,
       redraw: () => {},
@@ -92,7 +96,7 @@ async function open(engine = fakeEngine()) {
     const end = session.state.doc.content.size - 1;
     session.apply(session.state.tr.split(end));
   };
-  return { session, clock, status, states, spellcheck, reports, type, enter, engine };
+  return { session, clock, status, asides, states, spellcheck, reports, type, enter, engine };
 }
 
 describe("typing in Notes", () => {
@@ -114,17 +118,20 @@ describe("typing in Notes", () => {
     expect(status.at(-1)).toBe("w. 7");
   });
 
-  it("says the words selected as so many of the note's, across lines, and the total again when the selection goes (pre-MVP polish, 2026-12-03)", async () => {
-    const { session, type, enter, status } = await open();
+  it("says the words selected in the total's place, across lines, and the total again when the selection goes (2026-12-03)", async () => {
+    const { session, type, enter, status, asides } = await open();
     type("The ferry crosses");
     enter();
     type("at night, slowly.");
     expect(status.at(-1)).toBe("w. 6");
+    expect(asides.at(-1)).toBeUndefined();
     // "ferry crosses" on the first line and "at" on the second.
     session.select(4, 20);
-    expect(status.at(-1)).toBe("w. 3 of 6");
+    expect(status.at(-1)).toBe("w. 3");
+    expect(asides.at(-1)).toEqual({ label: "Words in selection", holds: "w. 6" });
     session.apply(session.state.tr.setSelection(TextSelection.create(session.state.doc, 2)));
     expect(status.at(-1)).toBe("w. 6");
+    expect(asides.at(-1)).toBeUndefined();
   });
 
   it("opens what the file holds, and writes nothing for notes opened and left", async () => {

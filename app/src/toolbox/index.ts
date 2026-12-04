@@ -27,6 +27,7 @@ export {
   type NamesFile,
   type SaveState,
   type SettingsRequest,
+  type StatusAside,
   type ListedHotkey,
   type TakenKey,
   type Toolbox,

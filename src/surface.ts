@@ -394,16 +394,18 @@ export interface Surface<Types extends SurfaceTypes = SurfaceTypes> {
     /** The words in the manuscript, as the pills and the goals count them (ADR-0040). */
     words(doc: EditorNode): number;
     /**
-     * The counts pill's words: the page the caret is on, the pages, the words
-     * — and, with words selected, how many of them are (`selected`). Added
-     * 2026-12-03; an addition, so `SURFACE_VERSION` stays 1.
+     * The counts pill's words: the page the caret is on, the pages, the words.
+     * With words selected, the Editor asks it again with the selection's
+     * words in the total's place (2026-12-03).
      */
-    text(page: number, pages: number, words: number, selected?: number): string;
+    text(page: number, pages: number, words: number): string;
     /**
      * The words between two positions, by the rule `words` counts by: what
-     * the counts pill says of a selection. Asked only when the selection
-     * changes and is not empty, never on the typing path. Optional: a surface
-     * without it shows no selection's count. Added 2026-12-03 (pre-MVP polish).
+     * the counts pill says, in the total's place, while words are selected.
+     * Asked only when the selection changes and is not empty, never on the
+     * typing path. Optional: a surface without it shows no selection's count.
+     * Added 2026-12-03 (pre-MVP polish); an addition, so `SURFACE_VERSION`
+     * stays 1.
      */
     selectedWords?(doc: EditorNode, from: number, to: number): number;
     /** The page the caret is on, from a layout and the element it is in. */

@@ -43,6 +43,7 @@ import { namePill } from "./name-pill.ts";
 import type {
   DetailsRequest,
   DraftPill,
+  StatusAside,
   MountedWorkspace,
   SaveState,
   SettingsRequest,
@@ -128,6 +129,8 @@ export interface MountedShell {
 /** What a workspace has said to the pills, kept while another one is on screen. */
 interface Pills {
   status: string;
+  /** What the counts line is, when it is not the usual one (a selection's words, 2026-12-03). */
+  statusAside: StatusAside | undefined;
   goal: { readonly text: string; readonly kind: string; readonly state: string } | undefined;
   draft: DraftPill | undefined;
   saved: SaveState;
@@ -220,6 +223,19 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
     for (const fade of fades) fade.hidden = record.manifest.showsPaperFade === false;
     counts.textContent = record.pills.status;
     counts.hidden = record.pills.status === "";
+    // A selection's words in the total's place (2026-12-03): what they are,
+    // to a screen reader and as the tooltip, and the total's line for the
+    // pill to keep its width by (`editor.css`), so nothing beside it moves.
+    const aside = record.pills.statusAside;
+    if (aside === undefined) {
+      counts.removeAttribute("title");
+      counts.removeAttribute("aria-label");
+      delete counts.dataset["holds"];
+    } else {
+      counts.title = aside.label;
+      counts.setAttribute("aria-label", `${aside.label}: ${record.pills.status}`);
+      counts.dataset["holds"] = aside.holds;
+    }
     const pill = record.pills.goal;
     goal.hidden = pill === undefined;
     if (pill !== undefined) {
@@ -260,8 +276,9 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
     filesystem: screen.filesystem,
     report: (wrong) => void record.host.append(troublePanel(wrong)),
     pills: {
-      setStatus: (text) => {
+      setStatus: (text, aside) => {
         record.pills.status = text;
+        record.pills.statusAside = aside;
         if (onScreen(record)) drawPills(record);
       },
       setGoal: (pill) => {
@@ -351,7 +368,7 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
       host: element("div", { className: "workspace" }),
       mounted: undefined,
       dispose: () => {},
-      pills: { status: "", goal: undefined, draft: undefined, saved: "saved", spellcheck: false, beside: undefined },
+      pills: { status: "", statusAside: undefined, goal: undefined, draft: undefined, saved: "saved", spellcheck: false, beside: undefined },
       goalsAsked: new Set(),
       draftAsked: new Set(),
       detailsAsked: new Set(),

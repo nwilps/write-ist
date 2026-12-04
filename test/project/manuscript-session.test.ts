@@ -59,6 +59,7 @@ interface Heard {
   reports: string[];
   saved: string[];
   status: string[];
+  asides: ({ label: string; holds: string } | undefined)[];
   reloads: boolean[];
   switchedAway: (() => void)[];
   stopped: number;
@@ -73,6 +74,7 @@ function ports(
     reports: [],
     saved: [],
     status: [],
+    asides: [],
     reloads: [],
     switchedAway: [],
     stopped: 0,
@@ -97,7 +99,10 @@ function ports(
       project: opened.project,
       report: (text) => heard.reports.push(text),
       setSaved: (state) => heard.saved.push(state),
-      setStatus: (text) => heard.status.push(text),
+      setStatus: (text, aside) => {
+        heard.status.push(text);
+        heard.asides.push(aside);
+      },
       setGoal: () => {},
       ledger: () => undefined,
       whenSwitchedAway: (act) => {
@@ -149,17 +154,20 @@ describe("opening a manuscript", () => {
 });
 
 describe("the words in a selection (pre-MVP polish, 2026-12-03)", () => {
-  it("are said in the counts as so many of the whole while words are selected, and go when the selection does", async () => {
+  it("are said in the counts in the total's place while words are selected, and the total comes back when the selection goes", async () => {
     const { session, heard } = await aSession();
-    const total = screenplaySurface.counts.words(session.state.doc);
+    const total = new Intl.NumberFormat("en-US").format(screenplaySurface.counts.words(session.state.doc));
     const from = startOfElement(session.state, 1);
     const to = startOfElement(session.state, 4);
     session.apply(session.state.tr.setSelection(TextSelection.create(session.state.doc, from, to)));
     const selected = screenplaySurface.counts.selectedWords!(session.state.doc, from, to);
     expect(selected).toBeGreaterThan(0);
-    expect(heard.status.at(-1)).toMatch(new RegExp(`\\| w\\. ${selected} of ${new Intl.NumberFormat("en-US").format(total)}$`));
+    expect(heard.status.at(-1)).toMatch(new RegExp(`\\| w\\. ${selected}$`));
+    // What the number is, and the total's line, for the pill to keep its width by.
+    expect(heard.asides.at(-1)).toEqual({ label: "Words in selection", holds: heard.status.at(-1)!.replace(/w\. \d+$/, `w. ${total}`) });
     session.apply(session.state.tr.setSelection(TextSelection.create(session.state.doc, to)));
-    expect(heard.status.at(-1)).toMatch(new RegExp(`\\| w\\. ${new Intl.NumberFormat("en-US").format(total)}$`));
+    expect(heard.status.at(-1)).toMatch(new RegExp(`\\| w\\. ${total}$`));
+    expect(heard.asides.at(-1)).toBeUndefined();
   });
 
   it("are never counted on a keystroke whose selection is a caret: off the typing path", async () => {

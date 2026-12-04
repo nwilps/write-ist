@@ -187,6 +187,43 @@ describe("the bottom pills", () => {
     expect(counts.textContent).toBe("p. ~3 / 112 | w. 18,402");
   });
 
+  /**
+   * A selection's words in the total's place (Noah, after trying #180,
+   * 2026-12-03): the pill says what the number is to a screen reader and as
+   * its tooltip, brightens a step, and keeps the width of the line it
+   * replaces, so the spellcheck pill beside it never moves.
+   */
+  it("show a selection's count in the total's place, say what it is, and keep the total's width", () => {
+    const { into, context } = shell();
+    const counts = into.querySelector<HTMLElement>(".pills--right .pill--counts")!;
+    context().pills.setStatus("p. ~3 / 112 | w. 123", { label: "Words in selection", holds: "p. ~3 / 112 | w. 18,402" });
+    expect(counts.textContent).toBe("p. ~3 / 112 | w. 123");
+    expect(counts.title).toBe("Words in selection");
+    expect(counts.getAttribute("aria-label")).toBe("Words in selection: p. ~3 / 112 | w. 123");
+    expect(counts.dataset["holds"]).toBe("p. ~3 / 112 | w. 18,402");
+    // The selection let go: the total again, and nothing of the selection left on the pill.
+    context().pills.setStatus("p. ~3 / 112 | w. 18,402");
+    expect(counts.textContent).toBe("p. ~3 / 112 | w. 18,402");
+    expect(counts.hasAttribute("title")).toBe(false);
+    expect(counts.hasAttribute("aria-label")).toBe(false);
+    expect(counts.dataset["holds"]).toBeUndefined();
+  });
+
+  it("draw the counts in figures all one width, and hold a selection's pill to the total's width, the words where they were", () => {
+    const counts = editor.match(/\.pill--counts \{([^}]*)\}/)![1]!;
+    expect(counts).toContain("font-variant-numeric: tabular-nums");
+    const holding = editor.match(/\.pill--counts\[data-holds\] \{([^}]*)\}/)![1]!;
+    // A column: the line, and under it the total's line at no height, so the pill is as wide as the wider.
+    expect(holding).toContain("flex-direction: column");
+    expect(holding).toContain("align-items: flex-start");
+    expect(holding).toContain("color: var(--colour-text)");
+    const held = editor.match(/\.pill--counts\[data-holds\]::after \{([^}]*)\}/)![1]!;
+    expect(held).toContain("content: attr(data-holds)");
+    expect(held).toContain("height: 0");
+    expect(held).toContain("visibility: hidden");
+    expect(held).toContain("overflow: hidden");
+  });
+
   it("put the save pill last, saved and green to begin with, and follow the state it is told", () => {
     const { into, context } = shell();
     const right = into.querySelector(".pills--right")!;
@@ -428,7 +465,8 @@ describe("the counts", () => {
  * The words in a selection (pre-MVP polish, 2026-12-03; Noah: "Text Selection
  * to show Relative Word Count"): by the ledger's rule — split on whitespace,
  * cut material (`omitted`) and the title page left out, a comment never a
- * word — and said in the counts pill as `w. 123 of 18,402`.
+ * word — and said in the counts pill in the total's place, `w. 123`
+ * (Noah, after trying #180, 2026-12-03: it replaces the total, no "of").
  */
 describe("the words in a selection", () => {
   const TITLED =
@@ -475,10 +513,10 @@ describe("the words in a selection", () => {
     expect(wordsBetween(doc, rain.from + 2, rain.from + 2)).toBe(0);
   });
 
-  it("is said quietly in the counts pill, and the pill is as it was without one", () => {
-    expect(countsText(3, 112, 18402, 123)).toBe("p. ~3 / 112 | w. 123 of 18,402");
-    expect(countsText(3, 112, 18402, 0)).toBe("p. ~3 / 112 | w. 0 of 18,402");
+  it("is said in the counts pill in the total's place, by the same line: no \"of\"", () => {
+    expect(countsText(3, 112, 123)).toBe("p. ~3 / 112 | w. 123");
     expect(countsText(3, 112, 18402)).toBe("p. ~3 / 112 | w. 18,402");
-    expect(countsText(3, 112, 18402, undefined)).toBe("p. ~3 / 112 | w. 18,402");
+    // The surface's line takes the page, the pages and the words, as it always did.
+    expect(countsText.length).toBe(3);
   });
 });

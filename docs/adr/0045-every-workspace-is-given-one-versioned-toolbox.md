@@ -501,6 +501,11 @@ Additions only, so `TOOLBOX_VERSION` stays 3:
   between the project's name and the Goal pill (ADR-0002, amended 2026-12-03). The shell draws it —
   a lock or a question mark, and the text the workspace gives (the bare name, `1.1`) — and hides it
   while the workspace says none. The `label` is its screen reader's words and its tooltip.
+- `pills.setStatus(text, aside?)`: the optional `aside` (`StatusAside`, `src/status-aside.ts`) says
+  the line is not the usual one — a selection's words in the total's place (ADR-0046, amended
+  2026-12-03) — with what it is (`label`, the pill's screen-reader words and tooltip) and the usual
+  line (`holds`), whose width the pill keeps so nothing beside it moves. A call without it is the
+  same call as before.
 - **The File rows, tidied** (Noah: *"reorder, rename, and prettify some"*): Save Project; Edit
   Project Details…; Settings… (still a group of its own); then the two ways out together, **Open
   Project…** and **Go Home** — renamed so every row starts with a verb but Settings…, and an

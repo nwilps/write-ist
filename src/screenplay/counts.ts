@@ -12,13 +12,12 @@ import type { Node as EditorNode } from "prosemirror-model";
 const WITH_COMMAS = new Intl.NumberFormat("en-US");
 
 /**
- * With words selected, the words say how many of the whole they are:
- * `w. 123 of 18,402` (pre-MVP polish, 2026-12-03). Without, as before.
+ * The counts pill's line. With words selected, `words` is the selection's,
+ * shown in the total's place (2026-12-03): `p. ~3 / 112 | w. 123`.
  */
-export function countsText(page: number, totalPages: number, words: number, selected?: number): string {
+export function countsText(page: number, totalPages: number, words: number): string {
   const here = totalPages <= 0 ? 0 : page;
-  const counted = selected === undefined ? WITH_COMMAS.format(words) : `${WITH_COMMAS.format(selected)} of ${WITH_COMMAS.format(words)}`;
-  return `p. ~${WITH_COMMAS.format(here)} / ${WITH_COMMAS.format(totalPages)} | w. ${counted}`;
+  return `p. ~${WITH_COMMAS.format(here)} / ${WITH_COMMAS.format(totalPages)} | w. ${WITH_COMMAS.format(words)}`;
 }
 
 /**

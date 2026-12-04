@@ -22,6 +22,7 @@ import type { FileSaveState, WorkspaceFileRead } from "../project/workspace-file
 import type { WorkspaceFiles } from "../project/workspace-files.ts";
 import { message } from "../message.ts";
 import { plainSpelling, type PlainSpellEngine } from "../spelling/plain.ts";
+import { SELECTION_LABEL, type StatusAside } from "../status-aside.ts";
 import { docOf, offsetOf, positionOf, textOf, wordsOf } from "./text.ts";
 
 export interface NotesSessionPorts {
@@ -36,8 +37,8 @@ export interface NotesSessionPorts {
   readonly report: (trouble: string) => void;
   /** This note's save state; Notes puts every open note's together for the save pill. */
   readonly setSaved: (state: FileSaveState) => void;
-  /** The counts pill: Notes' words. */
-  readonly setStatus: (text: string) => void;
+  /** The counts pill: Notes' words, or a selection's in their place, `aside` saying so (2026-12-03). */
+  readonly setStatus: (text: string, aside?: StatusAside) => void;
   /** The spellcheck pill, shown while the pass is on. */
   readonly setSpellcheck: (on: boolean) => void;
   /** The dictionary (`toolbox.spelling`). Without one, spellcheck cannot be turned on. */
@@ -102,14 +103,15 @@ export function notesSession(ports: NotesSessionPorts, read: WorkspaceFileRead):
   let text = read.text;
 
   // The note's words, counted when the text changes; and with words
-  // selected, how many of them are (pre-MVP polish, 2026-12-03): counted only
-  // when the selection changes and is not empty, never on a keystroke.
+  // selected, theirs in the total's place (2026-12-03), counted only when the
+  // selection changes and is not empty, never on a keystroke.
   const withCommas = new Intl.NumberFormat("en-US");
   let words = wordsOf(text);
   const showWords = (): void => {
     const { from, to, empty } = state.selection;
-    const total = withCommas.format(words);
-    ports.setStatus(empty ? `w. ${total}` : `w. ${withCommas.format(wordsOf(state.doc.textBetween(from, to, "\n")))} of ${total}`);
+    const total = `w. ${withCommas.format(words)}`;
+    if (empty) ports.setStatus(total);
+    else ports.setStatus(`w. ${withCommas.format(wordsOf(state.doc.textBetween(from, to, "\n")))}`, { label: SELECTION_LABEL, holds: total });
   };
   const countWords = (): void => {
     words = wordsOf(text);
