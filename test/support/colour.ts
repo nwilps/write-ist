@@ -26,6 +26,24 @@ export function contrast(a: string, b: string): number {
   return (light + 0.05) / (dark + 0.05);
 }
 
+/** HSL's hue, in degrees from 0 to 360. */
+export function hue(hex: string): number {
+  const [r, g, b] = channels(hex);
+  const [high, low] = [Math.max(r, g, b), Math.min(r, g, b)];
+  const span = high - low;
+  if (span === 0) return 0;
+  const sixths = high === r ? ((g - b) / span + 6) % 6 : high === g ? (b - r) / span + 2 : (r - g) / span + 4;
+  return sixths * 60;
+}
+
+/** HSL's saturation, from 0 to 1. */
+export function saturation(hex: string): number {
+  const [r, g, b] = channels(hex);
+  const [high, low] = [Math.max(r, g, b), Math.min(r, g, b)];
+  const lightness = (high + low) / 2;
+  return high === low ? 0 : (high - low) / (1 - Math.abs(2 * lightness - 1));
+}
+
 /** `color-mix(in srgb, a share, b)`, as `#rrggbb`. */
 export function mixHex(a: string, b: string, share: number): string {
   const [x, y] = [channels(a), channels(b)];

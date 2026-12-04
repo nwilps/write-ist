@@ -126,3 +126,15 @@ sprint is told by colour instead: **`--colour-goal-sprint`**, the family's orang
 on the pill's fill. Colour is never the only sign: the pill's tooltip and spoken name still say
 *Today's goal: 320 of 500 words* or *Sprint: 210 of 500 words*. A light theme must give its own,
 darker orange there; `test/app/goals-dialog.test.ts` holds it to 4.5:1 in every theme the tokens set.
+
+## Amended 2026-12-04: a sprint's orange brightens under the pointer and the keys
+
+The pills' words step from muted to text with the pointer or the keys on them; a sprint's orange
+did not (Noah). It now steps too, to **`--colour-goal-sprint-hover`**, which names a new palette
+colour, **`--colour-orange-light`** (`#ffab66`): the orange's own hue at full saturation, about ten
+steps of lightness (CIE L*) up. The muted-to-text step is about sixteen; that much turns the orange
+to peach, so it goes ten. A pill keeps its fill under the pointer, so both are read on
+`--colour-raised`: **5.8:1** at rest and **7.9:1** brighter. `test/app/goals-dialog.test.ts` holds
+the brighter one to 4.5:1, above the resting one, and within a few degrees of its hue, in every theme
+the tokens set; a light theme gives its own, as for `--colour-goal-sprint`. A day's goal keeps the
+pills' own muted and text colours.

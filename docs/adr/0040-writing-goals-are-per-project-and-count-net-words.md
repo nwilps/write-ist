@@ -112,3 +112,11 @@ day's goal keeps the pill's usual ink (and met and passed their affirm and accen
 only sign: the pill's tooltip and spoken name say it in full — *Today's goal: 320 of 500 words*,
 *Today's goal, met: …*, *Today's goal, passed: …*, *Sprint: 210 of 500 words* — carried as the pill's
 optional `label` (`GoalPill`). An addition: `TOOLBOX_VERSION` stays 3.
+
+## Amended 2026-12-04: the Goal pill stays beside the name; a sprint brightens under the pointer
+
+The draft pill moved a row up, above the project's name (ADR-0002, amended 2026-12-04), so the Goal
+pill now sits right beside the name in the bottom row. Moving it to the right, beside the counts, was
+offered and Noah turned it down. Under the pointer or the keys a sprint's orange steps brighter
+(`--colour-goal-sprint-hover`, ADR-0030, amended 2026-12-04), as the day's goal steps from muted to
+text.

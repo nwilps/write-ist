@@ -24,7 +24,7 @@ import { wordCount } from "../../src/screenplay/project-files.ts";
 import { wordsIn } from "../../src/screenplay/counts.ts";
 import { editorStateFor } from "../../src/screenplay/editing.ts";
 import { parse } from "../../src/screenplay/parse.ts";
-import { contrast } from "../support/colour.ts";
+import { contrast, hue, saturation } from "../support/colour.ts";
 
 const style = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "app", "src", "style");
 const css = (name: string): string => readFileSync(join(style, name), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
@@ -1010,7 +1010,29 @@ describe("the Goal pill", () => {
       expect(sprint, theme).not.toBe(hex("--colour-muted"));
       expect(contrast(sprint, hex("--colour-raised")), theme).toBeGreaterThanOrEqual(4.5);
       expect(contrast(hex("--colour-muted"), hex("--colour-raised")), theme).toBeGreaterThanOrEqual(4.5);
+      // Under the pointer or the keys (2026-12-04): a brighter orange, as the
+      // other pills step from muted to text. A pill keeps its fill then, so
+      // the hover orange is read on the same `--colour-raised`.
+      const hover = hex("--colour-goal-sprint-hover");
+      expect(hover, theme).toMatch(/^#[0-9a-f]{6}$/i);
+      expect(contrast(hover, hex("--colour-raised")), theme).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(hover, hex("--colour-raised")), theme).toBeGreaterThan(contrast(sprint, hex("--colour-raised")));
+      // The same orange, brighter: hue within a few degrees, still saturated.
+      expect(Math.abs(hue(hover) - hue(sprint)), theme).toBeLessThan(4);
+      expect(saturation(hover), theme).toBeGreaterThan(0.9);
     }
+  });
+
+  it("brightens a sprint's orange under the pointer and the keys, and leaves the day's goal on the pills' own hover", () => {
+    // No raw colour where the pill is painted: the token, after the sprint's own rule.
+    const hoverRule = /button\.pill--goal\[data-kind="sprint"\]:hover,\s*button\.pill--goal\[data-kind="sprint"\]:focus-visible\s*\{([^}]*)\}/.exec(editorCss);
+    expect(hoverRule).not.toBeNull();
+    expect(hoverRule![1]).toMatch(/^\s*color:\s*var\(--colour-goal-sprint-hover\);\s*$/);
+    expect(hoverRule!.index).toBeGreaterThan(editorCss.indexOf('button.pill--goal[data-kind="sprint"] {'));
+    // The token points at a palette orange, not a colour of its own.
+    expect(css("tokens.css")).toMatch(/--colour-goal-sprint-hover:\s*var\(--colour-orange-light\);/);
+    // A day's goal has no hover of its own: `button.pill:hover` steps it from muted to text.
+    expect(editorCss).not.toMatch(/data-kind="daily"\][^{]*:hover/);
   });
 
   it("is a pill like the others: the same class, so the same look", () => {

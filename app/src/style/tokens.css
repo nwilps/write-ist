@@ -914,6 +914,13 @@
    * the paper, is drawn in it too (`--colour-goal-sprint`).
    */
   --colour-orange: #fe8019;
+  /**
+   * The same orange, lighter (2026-12-04): its hue (27°) at full saturation,
+   * about ten steps of lightness (CIE L*) up. The pills' words step from muted
+   * to text under the pointer, about sixteen steps; a full sixteen here turns
+   * the orange to peach, so it goes ten. 7.9:1 on a pill's fill.
+   */
+  --colour-orange-light: #ffab66;
   /** A comment's highlight, underline, connector, dot and lit card's edge. */
   --colour-comment: var(--colour-orange);
 
@@ -925,6 +932,14 @@
    * this one is only 2.0:1 on a light desk.
    */
   --colour-goal-sprint: var(--colour-orange);
+  /**
+   * The same numbers with the pointer or the keys on the pill (2026-12-04): a
+   * step brighter, as the other pills' words are. A pill keeps its fill then,
+   * so this reads on `--colour-raised` too: 7.9:1 (5.8:1 for the sprint at
+   * rest), worked out in every theme by `goals-dialog.test.ts`. A light theme
+   * gives its own here, as for `--colour-goal-sprint`.
+   */
+  --colour-goal-sprint-hover: var(--colour-orange-light);
 
   /** The tint over a comment's words: 16% of the orange, 28% while it is lit. */
   --mix-comment-highlight: 16%;

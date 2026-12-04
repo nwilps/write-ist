@@ -379,11 +379,20 @@ button.pill:focus-visible {
 /*
  * A sprint in its own orange (2026-12-03): the pill no longer says "sprint",
  * so the colour tells it from the day's goal at a glance. Its tooltip and
- * spoken name still say "Sprint". Kept with the pointer or the keys on it:
- * as specific as `button.pill:hover`, and after it.
+ * spoken name still say "Sprint". Orange with the pointer or the keys on it
+ * too: as specific as `button.pill:hover`, and after it.
  */
 button.pill--goal[data-kind="sprint"] {
   color: var(--colour-goal-sprint);
+}
+
+/*
+ * And a step brighter with the pointer or the keys on it (2026-12-04), as
+ * `button.pill:hover` steps the other pills' words from muted to text.
+ */
+button.pill--goal[data-kind="sprint"]:hover,
+button.pill--goal[data-kind="sprint"]:focus-visible {
+  color: var(--colour-goal-sprint-hover);
 }
 
 /* The save pill is a square holding one icon, drawn at 16px (§4). */
