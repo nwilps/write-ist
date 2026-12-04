@@ -584,8 +584,8 @@ function savePill(): { readonly pill: HTMLElement; readonly set: (state: SaveSta
 /**
  * The draft pill: one icon and the draft's name, as the workspace says it —
  * Lucide's Lock for a locked draft, CircleQuestionMark for an open one — and
- * hidden while the workspace says none. Its words for a screen reader are the
- * workspace's too.
+ * hidden while the workspace says none. Its words for a screen reader, and
+ * its tooltip, are the workspace's too.
  */
 function draftPill(): { readonly pill: HTMLButtonElement; readonly set: (draft: DraftPill | undefined) => void } {
   const name = element("span", { className: "pill__draft-name" });
@@ -596,6 +596,8 @@ function draftPill(): { readonly pill: HTMLButtonElement; readonly set: (draft: 
     if (draft === undefined) return;
     pill.dataset["draft"] = draft.locked ? "locked" : "open";
     pill.setAttribute("aria-label", draft.label);
+    // The pill shows only an icon and a bare name, so the tooltip says it in full (2026-12-03).
+    pill.title = draft.label;
     name.textContent = draft.text;
     pill.replaceChildren(draft.locked ? icons.locked : icons.open, name);
   };

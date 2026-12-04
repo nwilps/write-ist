@@ -159,13 +159,15 @@ describe("the bottom pills", () => {
     expect(pill.hidden).toBe(true);
     expect(pill.previousElementSibling?.classList.contains("pill--project")).toBe(true);
     expect(pill.nextElementSibling?.classList.contains("pill--goal")).toBe(true);
-    context().pills.setDraft({ text: "Draft 1.1", locked: false, label: "Open draft, to be locked as Draft 1.1" });
+    context().pills.setDraft({ text: "1.1", locked: false, label: "Open draft, will lock as Draft 1.1" });
     expect(pill.hidden).toBe(false);
-    expect(pill.textContent).toBe("Draft 1.1");
+    expect(pill.textContent).toBe("1.1");
     expect(pill.dataset["draft"]).toBe("open");
-    expect(pill.getAttribute("aria-label")).toBe("Open draft, to be locked as Draft 1.1");
+    // Said in full to a screen reader and as the tooltip: the pill shows only the icon and the name.
+    expect(pill.getAttribute("aria-label")).toBe("Open draft, will lock as Draft 1.1");
+    expect(pill.title).toBe("Open draft, will lock as Draft 1.1");
     expect(pill.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
-    context().pills.setDraft({ text: "Draft 2", locked: true, label: "Locked draft: Draft 2" });
+    context().pills.setDraft({ text: "2", locked: true, label: "Locked draft: Draft 2" });
     expect(pill.dataset["draft"]).toBe("locked");
     expect(pill.querySelectorAll("svg")).toHaveLength(1);
     const pressed = vi.fn();

@@ -251,11 +251,11 @@ describe("the draft pill", () => {
     const left = [...into.querySelector(".pills--left")!.children].map((pill) => pill.classList[1]);
     expect(left).toEqual(["pill--project", "pill--draft", "pill--goal"]);
     // Never locked: the one name its first lock takes, with a question mark.
-    expect(says(into)).toBe("open Draft 1");
+    expect(says(into)).toBe("open 1");
     expect(draftPill(into).querySelector("svg")!.innerHTML).toBe(createElement(CircleQuestionMark).innerHTML);
     // And after the lock, the next: the revision, which the dialog starts on.
     await lockAs(into, "first");
-    await vi.waitFor(() => expect(says(into)).toBe("open Draft 1.1"));
+    await vi.waitFor(() => expect(says(into)).toBe("open 1.1"));
     await openLock(into);
     expect(lockTitle()).toBe("Lock as 1.1?");
   });
@@ -263,18 +263,20 @@ describe("the draft pill", () => {
   it("shows a lock and the draft's name while a locked draft is read, and the open draft's again after", async () => {
     inventedDrafts();
     const into = await editing();
-    await vi.waitFor(() => expect(says(into)).toBe("open Draft 3.1"));
+    await vi.waitFor(() => expect(says(into)).toBe("open 3.1"));
     const before = view();
     await openTree(into);
     nodeCalled("Draft 1, locked").click();
     await newPaper(before);
-    await vi.waitFor(() => expect(says(into)).toBe("locked Draft 1"));
+    await vi.waitFor(() => expect(says(into)).toBe("locked 1"));
     expect(draftPill(into).querySelector("svg")!.innerHTML).toBe(createElement(Lock).innerHTML);
     expect(draftPill(into).getAttribute("aria-label")).toBe("Locked draft: Draft 1. Open the Draft Tree");
+    // The tooltip says it in full too: the pill itself shows only the icon and "1".
+    expect(draftPill(into).title).toBe("Locked draft: Draft 1. Open the Draft Tree");
     const reading = view();
     cardButton(into, "Return to live").click();
     await newPaper(reading);
-    await vi.waitFor(() => expect(says(into)).toBe("open Draft 3.1"));
+    await vi.waitFor(() => expect(says(into)).toBe("open 3.1"));
   });
 
   it("opens the Draft Tree when pressed, as its neighbours open what they name", async () => {
@@ -288,7 +290,7 @@ describe("the draft pill", () => {
     inventedDrafts();
     const index = read(DRAFTS_INDEX);
     const into = await editing();
-    await vi.waitFor(() => expect(says(into)).toBe("open Draft 3.1"));
+    await vi.waitFor(() => expect(says(into)).toBe("open 3.1"));
     expect(read(DRAFTS_INDEX)).toBe(index);
   });
 });

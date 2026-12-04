@@ -103,10 +103,11 @@ describe("the draft pill, on an open draft", () => {
     const open = arrange();
     const pill = await pillFor(open);
     expect(pill.locked).toBe(false);
-    expect(pill.text).toBe(`Draft ${expected}`);
+    // The bare name, no "Draft" (Noah, 2026-12-03): the icon says what it is.
+    expect(pill.text).toBe(expected);
     // The same name the lock takes, never a second rule for it.
-    expect(pill.text).toBe(`Draft ${await lockedByDialog(open)}`);
-    expect(pill.label).toBe(`Open draft, to be locked as Draft ${expected}. Open the Draft Tree`);
+    expect(pill.text).toBe(await lockedByDialog(open));
+    expect(pill.label).toBe(`Open draft, will lock as Draft ${expected}. Open the Draft Tree`);
   });
 });
 
@@ -116,6 +117,6 @@ describe("the draft pill, on a locked draft", () => {
     const drafts = await readDrafts(nodeFilesystem, project);
     const draft = drafts.locked.find((each) => each.name === "1.1")!;
     const pill = draftPillFor({ kind: "locked", draft, live: TRUNK }, drafts);
-    expect(pill).toEqual({ text: "Draft 1.1", locked: true, label: "Locked draft: Draft 1.1. Open the Draft Tree" });
+    expect(pill).toEqual({ text: "1.1", locked: true, label: "Locked draft: Draft 1.1. Open the Draft Tree" });
   });
 });

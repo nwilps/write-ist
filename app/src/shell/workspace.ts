@@ -201,10 +201,10 @@ export interface KeyGlance {
  * name its next lock will take is not yet a draft's.
  */
 export interface DraftPill {
-  /** What it says: `Draft 1.1`. */
+  /** What it says after its icon: the bare name, `1.1` (2026-12-03). */
   readonly text: string;
   readonly locked: boolean;
-  /** What a screen reader hears: `Locked draft: Draft 1.1`. */
+  /** What a screen reader hears, and the tooltip says: `Locked draft: Draft 1.1`. */
   readonly label: string;
 }
 

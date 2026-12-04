@@ -316,7 +316,7 @@ Noah's list: *"A way to see which Draft you are in at a glance???"* The 2026-11-
 an open draft has no pill, because it has no name until it is locked. It now has one, at the foot of
 the desk between the project's name and the Goal pill, on every draft:
 
-- **A locked draft**: Lucide's Lock and its name, `Draft 1.1`. The floating pill beside the
+- **A locked draft**: Lucide's Lock and its name, `1.1`. The floating pill beside the
   workspace bar stays as it was: it carries the two ways on (Return to live, Branch from here); the
   foot's pill only says where the writer is.
 - **An open draft**: Lucide's CircleQuestionMark and **the name its lock will take** if the writer
@@ -329,6 +329,11 @@ the desk between the project's name and the Goal pill, on every draft:
   Goal pill opens Goals.
 - **It reads `drafts/` and `drafts.md`, and writes nothing.** It is said again when a draft goes on
   the paper and after a lock.
+- **It shows the bare name, without the word "Draft"** (Noah, after trying it, 2026-12-03): `🔒 1`,
+  `? 1.1`. The icon says what the name is, and the pill takes less of the room beside the paper.
+  Its words for a screen reader, and its tooltip, stay full: *Locked draft: Draft 1*, *Open draft,
+  will lock as Draft 1.1*. Export As still names a draft `Draft 1.1`, in its list, the file's name
+  and the title page.
 - **Export As can export any draft** (ADR-0046, amended 2026-12-03): the one on the paper to begin
   with, or any other, open or locked, read from its file and never written. The draft's name can go
   in the file's name and the title page's notes, for that export only.

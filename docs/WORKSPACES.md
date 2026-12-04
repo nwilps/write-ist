@@ -443,12 +443,13 @@ const stopGoals = toolbox.pills.whenGoalsAsked(() => openMyGoals()); // the coun
 toolbox.pills.setSaved("unsaved");                           // only if you do not use files.open
 toolbox.pills.setSpellcheck(true);                           // shown while your spellcheck is on
 toolbox.pills.setBesideBar(myPill);                          // a pill of your own beside the workspace bar; undefined removes it
-toolbox.pills.setDraft({ text: "Draft 1.1", locked: false, label: "Open draft, to be locked as Draft 1.1" }); // or undefined
+toolbox.pills.setDraft({ text: "1.1", locked: false, label: "Open draft, will lock as Draft 1.1" }); // or undefined
 const stopDraft = toolbox.pills.whenDraftAsked(() => openMyDrafts()); // the draft pill was pressed
 ```
 
 The draft pill (added 2026-12-03) sits between the project's name and the Goal pill and says which
-draft is on the paper: a lock for a locked one, a question mark for an open one. Only the Editor
+draft is on the paper: a lock for a locked one, a question mark for an open one, then the bare name
+(`1.1`). Your `label` is what a screen reader hears and the tooltip says, so say it in full. Only the Editor
 fills it today; a workspace with no drafts leaves it hidden.
 
 The pill beside the bar is yours to fill and dress; the application floats it just right of the

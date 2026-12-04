@@ -499,8 +499,8 @@ Additions only, so `TOOLBOX_VERSION` stays 3:
 
 - `pills.setDraft(pill | undefined)` and `pills.whenDraftAsked(act)`: the draft pill at the foot,
   between the project's name and the Goal pill (ADR-0002, amended 2026-12-03). The shell draws it —
-  a lock or a question mark, and the text the workspace gives — and hides it while the workspace
-  says none.
+  a lock or a question mark, and the text the workspace gives (the bare name, `1.1`) — and hides it
+  while the workspace says none. The `label` is its screen reader's words and its tooltip.
 - **The File rows, tidied** (Noah: *"reorder, rename, and prettify some"*): Save Project; Edit
   Project Details…; Settings… (still a group of its own); then the two ways out together, **Open
   Project…** and **Go Home** — renamed so every row starts with a verb but Settings…, and an

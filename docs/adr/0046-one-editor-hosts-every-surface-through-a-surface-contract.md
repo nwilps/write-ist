@@ -630,8 +630,8 @@ stays general — the dialog lists the surface's formats and knows none by name 
 one of two kinds:
 
 - **The Editor's, for every format: which draft.** Export As's Draft row offers every draft of the
-  project, the one on the paper chosen to begin with, each named as the draft pill names it
-  (`exportDrafts`, `draft-pill.ts`). The paper's draft is exported from its live words, unsaved
+  project, the one on the paper chosen to begin with, each named as the draft pill names it,
+  with the word "Draft" before it (`exportDrafts`, `draft-pill.ts`). The paper's draft is exported from its live words, unsaved
   typing included, as before; any other is read from its file (`openProject`), **only read**, so a
   locked draft is never written. The two switches that add the draft's name — after the file's
   name (`Night Ferry - Draft 1.1.pdf`) and as one more line of the title page's notes — start off,
