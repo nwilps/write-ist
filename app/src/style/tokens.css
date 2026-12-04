@@ -719,11 +719,13 @@
   --size-notes-tab-close: 20px;
   /**
    * A tab that is not the note in front (pre-MVP polish, 2026-12-03): its
-   * name a little above the faint ink, on a fill half-way from a pill's to
-   * the desk's — greyed, and still at least 4.5:1, which the faint ink alone
-   * is not there (`notes-and-plan-look.test.ts` works it out).
+   * name the faint ink taken a fifth of the way to the desk, on a fill
+   * half-way from a pill's to the desk's. Dimmed well down (Noah, after
+   * trying it: "noticeably more"), about 3.2:1, from the 4.9:1 it first had:
+   * enough to tell one tab from another, not to read like body text. Held to
+   * 3:1 at least (`notes-and-plan-look.test.ts` works it out).
    */
-  --colour-notes-tab-behind: color-mix(in srgb, var(--colour-muted) 25%, var(--colour-faint));
+  --colour-notes-tab-behind: color-mix(in srgb, var(--colour-faint) 80%, var(--colour-base));
   --colour-notes-tab-behind-fill: color-mix(in srgb, var(--colour-raised) 50%, var(--colour-base));
   /**
    * Room round the scrolling row of tabs for the pills' shadows, which reach

@@ -98,3 +98,13 @@ are spread in lightness as well as hue so they stay apart with the two commonest
 blindnesses; `test/app/notes-and-plan-look.test.ts` checks both, and that every face stands off
 every theme's desk (and a light desk, for the light theme to come). A plan file keeps each card's
 colour by name (`CARD_COLOURS`), so nothing on disk changes.
+
+## Amended 2026-12-03: a Notes tab behind is held to 3:1, not 4.5:1
+
+Noah (pre-MVP polish, after trying it): the Notes tabs behind the note in front should be dimmed
+*noticeably more*. A tab behind is there to be found, not read, so its name is held to **3:1**
+against its fill — the least WCAG asks of large text and of the parts of a control — rather than
+body text's 4.5:1. It is the faint ink taken a fifth of the way to the desk
+(`--colour-notes-tab-behind`), about **3.2:1**, down from the 4.9:1 it first had. The pointer or
+the keys on a tab bring it back to the full text colour. `test/app/notes-and-plan-look.test.ts`
+works the ratio out for every theme the tokens set.
