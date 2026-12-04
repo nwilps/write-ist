@@ -1120,6 +1120,17 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
 
   return {
     focus: () => view?.focus(),
+    // Ctrl+A with the keys off the paper (2026-12-03): the manuscript's words,
+    // a locked draft's too (a selection writes nothing), and the keys on the
+    // paper, as Ctrl+A on the paper would leave them. Text positions only, so
+    // the surface keeps whatever it keeps out of a selection (the title page).
+    selectAll: () => {
+      const editing = view;
+      if (editing === undefined || hidden) return;
+      const { doc } = editing.state;
+      editing.dispatch(editing.state.tr.setSelection(TextSelection.between(doc.resolve(0), doc.resolve(doc.content.size))));
+      editing.focus();
+    },
     // Another workspace's tab: the manuscript saved now, as on switching away
     // (ADR-0028), the caret's place kept, and the paper's menus put away.
     hide: () => {

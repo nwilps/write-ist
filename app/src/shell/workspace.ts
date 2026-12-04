@@ -575,6 +575,14 @@ export interface MountedWorkspace {
   /** Back on screen after `hide`: take the keys again. */
   readonly show?: () => void;
   /**
+   * The writer pressed Ctrl+A while the keys were in nothing that takes text
+   * (2026-12-03): select this workspace's own words — the manuscript, the
+   * open note — and give it the keys. Without it, Ctrl+A does nothing here;
+   * it never selects the whole window (`select-all.ts`). An addition, so
+   * `TOOLBOX_VERSION` stays 3.
+   */
+  readonly selectAll?: () => void;
+  /**
    * Run a move of the project's folder (a rename) at a moment when this
    * workspace is not writing, and go on writing where it went. Any workspace
    * that writes files in the folder should have it; the shell asks every one

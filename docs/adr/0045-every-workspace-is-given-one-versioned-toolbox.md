@@ -514,3 +514,26 @@ Additions only, so `TOOLBOX_VERSION` stays 3:
   tidied the same way (`commands.ts`): *Show Draft Tree…*, *Edit Character List…*, *Edit Location
   List…*, *View Title Page…*, *Show Hotkeys…*; Edit holds the script's things together, then Goals;
   View puts the zoom first. Labels only — `TOOLBOX_VERSION` stays 3.
+
+## Amended 2026-12-03: Ctrl+A off a field selects the workspace's words, never the window (pre-MVP polish)
+
+Noah, after trying #180: with the keys off the paper — after a click on empty chrome, say — Ctrl+A
+selected everything in the window, the bar, the pills and the menus' words, on a locked draft as on
+an open one. Select All stays where it was, **one of the application's fixed keys**
+(`TEXT_EDITING_KEYS`): the webview's own, listed greyed and locked, never the writer's to rebind,
+so no table declares it and the one-registry rule is unchanged. What changed is what the window
+does with it when nothing that takes text has the keys (`app/src/shell/select-all.ts`, heard once
+for the whole window, on the way down):
+
+- **A field, a box or anything editable keeps the webview's own Ctrl+A** — the paper, a note, the
+  title field, the search boxes, Settings' fields, every dialog's fields. So does a key Settings is
+  recording, and a word being composed (an IME).
+- **Anywhere else the window's select-all is refused**, and the workspace on screen is asked to
+  select its own words, through an optional `MountedWorkspace.selectAll()` (an addition, so
+  `TOOLBOX_VERSION` stays 3): the Editor selects the manuscript on the paper, a locked draft's
+  included (a selection writes nothing), and Notes the open note. Each puts the keys on those words,
+  as Ctrl+A there would have left them, and the counts pill says the selection's words.
+- **Plan, Home, and a dialog whose keys are not in a field do nothing**, quietly: Plan has no words
+  to select, Home and the dialogs are not writing.
+
+A held Ctrl+A selects once. `test/app/select-all.test.ts` holds all of it.

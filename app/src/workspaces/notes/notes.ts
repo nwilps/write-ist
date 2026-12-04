@@ -896,6 +896,10 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
 
   return {
     focus,
+    // Ctrl+A with the keys off the note (2026-12-03): the open note's words, as the menu's Select All.
+    selectAll: () => {
+      if (!hidden && active !== undefined) selectAll();
+    },
     hide: () => {
       if (padShown() && active !== undefined) active.scroll = pad.scrollTop;
       hidden = true;

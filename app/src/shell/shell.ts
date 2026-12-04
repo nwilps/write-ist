@@ -40,6 +40,7 @@ import { answerWindowKey, GLOBAL_KEYS, HOTKEYS_KEY, listenForKeys, offerWorkspac
 import { toggleHotkeysDialog } from "../screens/hotkeys-dialog.ts";
 import { buildToolbox, type ProjectShared, type ShellCalls } from "./toolbox.ts";
 import { namePill } from "./name-pill.ts";
+import { hearSelectAll, selectAllWith } from "./select-all.ts";
 import type {
   DetailsRequest,
   DraftPill,
@@ -486,6 +487,10 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
     answerWindowKey(active?.manifest.id, event, dialogOpen);
   };
   window.addEventListener("keydown", askedForTab, true);
+  // Ctrl+A off a field selects the words of the workspace on screen, or
+  // nothing: never the whole window (`select-all.ts`, 2026-12-03).
+  hearSelectAll();
+  const stopSelectingAll = selectAllWith(() => active?.mounted?.selectAll?.());
 
   into.replaceChildren(
     element("div", { className: "shell" }, [
@@ -525,6 +530,7 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
       return false;
     }
     window.removeEventListener("keydown", askedForTab, true);
+    stopSelectingAll();
     bar.dispose();
     namePillDrawn.dispose();
     return true;

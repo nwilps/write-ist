@@ -295,6 +295,7 @@ can talk to you:
 | `hide()`     | no       | The writer chose another tab. You stay mounted, out of sight. Save what is waiting, keep the place, stop answering keys. |
 | `show()`     | no       | Back on screen after `hide`. Take the keys again: the shell has taken them from the workspace that left, so focus your natural place (the paper, the note, the board). |
 | `focus()`    | no       | Give the keys back, when one of the application's menus closes. |
+| `selectAll()` | no      | Ctrl+A was pressed while the keys were in nothing that takes text (added 2026-12-03). Select your own words (the manuscript, the open note) and focus them. Without it, Ctrl+A does nothing on your screen; it never selects the whole window. A field, a box or an editable text keeps the webview's own Ctrl+A, so your writing area needs nothing for that. |
 | `relocate(move)` | no   | The project is being renamed, which moves its folder. Run `move` at a moment you are not writing, and go on writing where it went. An open file does this for you: `file.relocate(move)`. Any workspace that writes files should have it. |
 
 **Cleanup.** When you come down, the toolbox puts away what it can on its own: **a place still
