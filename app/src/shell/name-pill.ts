@@ -38,8 +38,16 @@ export function namePill(name: string): NamePill {
   const room = element("span", { className: "pill__name" }, [text]);
   const pill = element("button", { className: "pill pill--project", type: "button" }, [room]);
 
-  /** How far past its room the name runs, in pixels; 0 when it fits. */
-  const overflow = (): number => Math.max(0, text.scrollWidth - room.clientWidth);
+  /**
+   * How far past its room the name runs, in pixels; 0 when it fits. The two
+   * widths are whole pixels, each rounded its own way, so a name that just
+   * fits can measure a pixel over (seen at 1.16x text): a pixel is not an
+   * overflow.
+   */
+  const overflow = (): number => {
+    const past = text.scrollWidth - room.clientWidth;
+    return past > 1 ? past : 0;
+  };
 
   /** Whether the end fades: measured again whenever the name or the room may have changed. */
   const measure = (): number => {

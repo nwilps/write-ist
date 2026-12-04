@@ -110,6 +110,27 @@ describe("the bottom pills", () => {
       expect(pill.hasAttribute("title")).toBe(false);
     });
 
+    /**
+     * Found in the real app at 1.16x text (2026-12-03): "Night Ferry", well
+     * inside the cap, faded its last letter. The pill is as wide as the name,
+     * a fraction of a pixel, and the two widths are whole pixels rounded each
+     * its own way: one pixel apart with nothing cut. A pixel is not an
+     * overflow; two are.
+     */
+    it("does not fade a name that fits, when its width and its room round a pixel apart", () => {
+      const { into } = shell();
+      const pill = pillOf(into);
+      overflowing(pill, 1);
+      window.dispatchEvent(new Event("resize"));
+      expect(pill.dataset["overflowing"]).toBeUndefined();
+      pill.dispatchEvent(new MouseEvent("mouseenter"));
+      expect(pill.dataset["scrolling"]).toBeUndefined();
+      pill.dispatchEvent(new MouseEvent("mouseleave"));
+      overflowing(pill, 2);
+      window.dispatchEvent(new Event("resize"));
+      expect(pill.dataset["overflowing"]).toBe("true");
+    });
+
     it("slides a long name to its end and back while the pointer or the keys are on it, and only then", () => {
       const { into } = shell();
       const pill = pillOf(into);
