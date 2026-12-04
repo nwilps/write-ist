@@ -537,3 +537,9 @@ for the whole window, on the way down):
   to select, Home and the dialogs are not writing.
 
 A held Ctrl+A selects once. `test/app/select-all.test.ts` holds all of it.
+
+## Amended 2026-12-04: the draft pill is drawn a row above the name
+
+Where the shell draws the draft pill changed, not the calls: it is now directly above the project's
+name, the Goal pill beside the name in the row below (ADR-0002, amended 2026-12-04). `setDraft` and
+`whenDraftAsked` are as they were, so `TOOLBOX_VERSION` stays 3 and `SURFACE_VERSION` stays 1.

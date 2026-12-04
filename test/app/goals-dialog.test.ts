@@ -944,9 +944,9 @@ describe("the Goal pill", () => {
     const { into, context } = shell();
     const pill = into.querySelector<HTMLElement>(".pills--left .pill--goal")!;
     expect(pill.hidden).toBe(true);
-    // The draft pill comes between them (pre-MVP polish, 2026-12-03), hidden where there is no draft.
-    expect(pill.previousElementSibling?.classList.contains("pill--draft")).toBe(true);
-    expect(pill.previousElementSibling?.previousElementSibling?.classList.contains("pill--project")).toBe(true);
+    // Right beside the name: the draft pill sits a row above the two (2026-12-04).
+    expect(pill.previousElementSibling?.classList.contains("pill--project")).toBe(true);
+    expect(pill.parentElement?.classList.contains("pills__row")).toBe(true);
     context.pills.setGoal({ text: "320 / 500", label: "Today's goal: 320 of 500 words", kind: "daily", state: "progress" });
     expect(pill.hidden).toBe(false);
     expect(pill.textContent).toBe("320 / 500");

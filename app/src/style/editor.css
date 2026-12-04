@@ -279,8 +279,21 @@
   pointer-events: none;
 }
 
+/*
+ * At the left, two rows (2026-12-04): the draft pill on top, then the name
+ * and the Goal pill. Each row starts at the same left edge, a tight gap
+ * between them, so the draft reads as the name's.
+ */
 .pills--left {
   left: var(--space-desk-edge);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-pill-stack);
+}
+
+.pills__row {
+  display: flex;
+  gap: var(--space-pill-gap);
 }
 
 .pills--right {

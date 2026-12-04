@@ -508,10 +508,11 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
       bar.element,
       view,
       ...fades,
+      // The draft pill a row above the name, on its left edge, so the two
+      // read as a pair; the Goal pill stays beside the name (2026-12-04).
       element("div", { className: "pills pills--left" }, [
-        projectName,
         draft.pill,
-        goal,
+        element("div", { className: "pills__row" }, [projectName, goal]),
       ]),
       element("div", { className: "pills pills--right" }, [spelling, counts, saved.pill]),
     ]),

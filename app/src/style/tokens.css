@@ -271,6 +271,11 @@
   --space-desk-edge: var(--space-panel);
   /** Between neighbouring pills along the foot (§2.3). */
   --space-pill-gap: var(--space-panel);
+  /**
+   * Between the draft pill and the name pill under it (2026-12-04): tighter
+   * than neighbours along a row, so the two read as one pair.
+   */
+  --space-pill-stack: var(--space-tight);
   /** The save pill's icon (§4), a step up from the 14px of the panels. */
   --size-icon-large: 16px;
   /**
@@ -392,6 +397,12 @@
   --size-desk-height: 100vh;
   /** The room left under a column for the pills along the foot of the desk. */
   --space-desk-foot: 52px;
+  /**
+   * The same under the Editor's side columns, which have the draft pill a row
+   * above the name (2026-12-04): that row and its gap more, so a long scenes
+   * list stops above the draft pill rather than running under it.
+   */
+  --space-column-foot: calc(var(--space-desk-foot) + var(--size-pill) + var(--space-pill-stack));
 
   /* --- Spacing --------------------------------------------------------- */
 

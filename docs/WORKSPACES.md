@@ -450,7 +450,8 @@ toolbox.pills.setDraft({ text: "1.1", locked: false, label: "Open draft, will lo
 const stopDraft = toolbox.pills.whenDraftAsked(() => openMyDrafts()); // the draft pill was pressed
 ```
 
-The draft pill (added 2026-12-03) sits between the project's name and the Goal pill and says which
+The draft pill (added 2026-12-03) sits directly above the project's name (a row up since 2026-12-04;
+the Goal pill stays beside the name) and says which
 draft is on the paper: a lock for a locked one, a question mark for an open one, then the bare name
 (`1.1`). Your `label` is what a screen reader hears and the tooltip says, so say it in full. Only the Editor
 fills it today; a workspace with no drafts leaves it hidden.

@@ -35,7 +35,7 @@ A draft that is written in and has not been locked: the trunk's (`manuscript.fou
 branch's (`manuscript 2a.fountain`). It stays open until the writer locks it, and locking does
 not close it — the locked copy is taken aside and the writer goes on in the same open draft.
 Before its first lock it is called by the name that lock will give it (Draft 1, Draft 2b). The
-**draft pill** at the foot of the desk names the draft on the paper: a locked one with a lock, an
+**draft pill** at the foot of the desk, directly above the project's name (since 2026-12-04), names the draft on the paper: a locked one with a lock, an
 open one with a question mark and the name its next lock takes by default — the bare name, `1.1`,
 with the full words (*Open draft, will lock as Draft 1.1*) for a screen reader and the tooltip
 (ADR-0002, amended 2026-12-03).

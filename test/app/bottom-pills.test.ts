@@ -66,6 +66,34 @@ describe("the bottom pills", () => {
     expect(into.querySelector(".pills--left .pill--project")?.textContent).toBe("Big Fish");
   });
 
+  /**
+   * The draft pill a row up (2026-12-04): directly above the name, the same
+   * left edge, a tight gap, so the two read as a pair; the Goal pill stays in
+   * the bottom row beside the name. The left pills are a column, bottom row last.
+   */
+  it("stack the draft pill above the name, on the name's left edge, the Goal pill beside the name", () => {
+    const { into } = shell();
+    const left = into.querySelector<HTMLElement>(".pills--left")!;
+    const draft = left.querySelector(".pill--draft")!;
+    const row = left.querySelector(".pills__row")!;
+    expect(draft.parentElement).toBe(left);
+    // Above: earlier in a column laid out top to bottom.
+    expect(draft.nextElementSibling).toBe(row);
+    expect([...row.children].map((pill) => pill.classList[1])).toEqual(["pill--project", "pill--goal"]);
+    expect(rule(".pills--left")).toContain("flex-direction: column");
+    // One left edge: each line starts at the column's left.
+    expect(rule(".pills--left")).toContain("align-items: flex-start");
+    expect(rule(".pills--left")).toContain("gap: var(--space-pill-stack)");
+    expect(rule(".pills__row")).toContain("display: flex");
+    expect(rule(".pills__row")).toContain("gap: var(--space-pill-gap)");
+    const tokens = readFileSync(join(style, "tokens.css"), "utf8");
+    expect(tokens).toContain("--space-pill-stack: var(--space-tight);");
+    // The side columns stop above both rows, so the scenes list never runs under the draft pill.
+    expect(tokens).toContain("--space-column-foot: calc(var(--space-desk-foot) + var(--size-pill) + var(--space-pill-stack));");
+    const panels = readFileSync(join(style, "panels.css"), "utf8");
+    expect(panels).toContain("max-height: calc(var(--size-desk-height) - var(--space-panel-top) - var(--space-column-foot));");
+  });
+
   describe("the name pill, capped (pre-MVP polish, 2026-12-03)", () => {
     const tokens = readFileSync(join(style, "tokens.css"), "utf8");
     const pillOf = (into: HTMLElement): HTMLButtonElement => into.querySelector<HTMLButtonElement>(".pill--project")!;
@@ -174,12 +202,11 @@ describe("the bottom pills", () => {
     });
   });
 
-  it("show the workspace's draft pill between the name and the Goal pill, hidden until it says one, and tell it when pressed", () => {
+  it("show the workspace's draft pill above the name, hidden until it says one, and tell it when pressed", () => {
     const { into, context } = shell();
     const pill = into.querySelector<HTMLButtonElement>(".pills--left .pill--draft")!;
     expect(pill.hidden).toBe(true);
-    expect(pill.previousElementSibling?.classList.contains("pill--project")).toBe(true);
-    expect(pill.nextElementSibling?.classList.contains("pill--goal")).toBe(true);
+    expect(pill.nextElementSibling?.firstElementChild?.classList.contains("pill--project")).toBe(true);
     context().pills.setDraft({ text: "1.1", locked: false, label: "Open draft, will lock as Draft 1.1" });
     expect(pill.hidden).toBe(false);
     expect(pill.textContent).toBe("1.1");

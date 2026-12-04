@@ -337,3 +337,16 @@ the desk between the project's name and the Goal pill, on every draft:
 - **Export As can export any draft** (ADR-0046, amended 2026-12-03): the one on the paper to begin
   with, or any other, open or locked, read from its file and never written. The draft's name can go
   in the file's name and the title page's notes, for that export only.
+
+## Amended 2026-12-04: the draft pill a row above the name
+
+Noah, after trying it: the draft pill moves up a row. It sits **directly above the project's name**,
+on the same left edge, a tight gap between them (`--space-pill-stack`, 6px, where pills along a row
+are 12px apart), so the two read as a pair: which work, and which draft of it. The Goal pill stays in
+the bottom row beside the name. The pill itself is unchanged: the same icon, the bare name, the
+tooltip and spoken words, and pressing it still opens the Draft Tree. The keys reach it first, then
+the name, then the Goal pill.
+
+The Editor's side columns stop a row higher to leave it room (`--space-column-foot`): on a short
+window the scenes panel otherwise covered the draft pill. Moving the Goal pill to the right was
+offered and Noah turned it down; the row wrapping on a narrow window is for later.

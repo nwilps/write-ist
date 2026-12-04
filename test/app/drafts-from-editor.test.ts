@@ -245,11 +245,13 @@ describe("the draft pill", () => {
   const draftPill = (into: HTMLElement) => into.querySelector<HTMLButtonElement>(".pills--left .pill--draft")!;
   const says = (into: HTMLElement): string => `${draftPill(into).dataset["draft"]} ${draftPill(into).textContent}`;
 
-  it("sits between the project's name and the Goal pill, and names the draft a lock would make", async () => {
+  it("sits above the project's name, the name and the Goal pill a row below, and names the draft a lock would make", async () => {
     const into = await editing();
     await vi.waitFor(() => expect(draftPill(into).hidden).toBe(false));
-    const left = [...into.querySelector(".pills--left")!.children].map((pill) => pill.classList[1]);
-    expect(left).toEqual(["pill--project", "pill--draft", "pill--goal"]);
+    // Stacked a row up (2026-12-04): the draft, then the row the name and the Goal pill share.
+    const left = into.querySelector(".pills--left")!;
+    expect([...left.children].map((part) => part.classList[1] ?? part.className)).toEqual(["pill--draft", "pills__row"]);
+    expect([...left.querySelector(".pills__row")!.children].map((pill) => pill.classList[1])).toEqual(["pill--project", "pill--goal"]);
     // Never locked: the one name its first lock takes, with a question mark.
     expect(says(into)).toBe("open 1");
     expect(draftPill(into).querySelector("svg")!.innerHTML).toBe(createElement(CircleQuestionMark).innerHTML);

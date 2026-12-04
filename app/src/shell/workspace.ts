@@ -348,9 +348,9 @@ export interface Toolbox {
     /** The writer pressed the counts pill or the Goal pill. Answers how to stop listening. */
     readonly whenGoalsAsked: (act: () => void) => () => void;
     /**
-     * The draft pill, bottom left between the project's name and the Goal
-     * pill, or hide it with `undefined`: which draft is on the paper. Added
-     * 2026-12-03; an addition, so `TOOLBOX_VERSION` stays 3.
+     * The draft pill, bottom left directly above the project's name (a row
+     * up since 2026-12-04), or hide it with `undefined`: which draft is on
+     * the paper. Added 2026-12-03; an addition, so `TOOLBOX_VERSION` stays 3.
      */
     readonly setDraft: (pill: DraftPill | undefined) => void;
     /** The writer pressed the draft pill. Answers how to stop listening. Added 2026-12-03. */
