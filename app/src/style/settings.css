@@ -455,7 +455,7 @@
   z-index: var(--layer-hotkey-note);
   display: flex;
   align-items: center;
-  gap: var(--space-hair);
+  gap: var(--space-tight);
   margin: 0;
   padding: var(--space-hair) var(--space-tight);
   background: var(--colour-raised);
