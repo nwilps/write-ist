@@ -27,7 +27,7 @@
  * right, a failure said inside it, and nothing to press twice while the disk
  * is answering.
  */
-import { NOTE_MAX, type LockNames } from "../../../../src/project/drafts.ts";
+import { lockNameByDefault, NOTE_MAX, type LockNames } from "../../../../src/project/drafts.ts";
 import { chevron, confirmDialog, dialogSelect, dialogToggle, element, field } from "../../toolbox/index.ts";
 
 /** What the writer chose. */
@@ -58,6 +58,10 @@ export function openLockDialog(into: HTMLElement, { names, lock, closed }: LockD
   const nameFor = (kind: Kind): string =>
     names.kind !== "choose" ? names.name : kind === "revision" ? names.revision : names.newDraft;
 
+  // The name it locks as by default is `lockNameByDefault`'s — the draft pill
+  // says the same name before the dialog is opened — so the choice it starts
+  // on is the one that names that.
+  const byDefault = lockNameByDefault(names);
   const kind = dialogSelect({
     id: "lock-kind",
     label: "Draft or Revision",
@@ -66,7 +70,8 @@ export function openLockDialog(into: HTMLElement, { names, lock, closed }: LockD
         ? [
             { value: "revision", label: `Revision · ${names.revision}` },
             { value: "new", label: `Draft · ${names.newDraft}` },
-          ]
+            // The default first: the drop-down starts on its first choice.
+          ].sort((one, other) => Number(nameFor(other.value as Kind) === byDefault) - Number(nameFor(one.value as Kind) === byDefault))
         : [{ value: names.kind === "new" ? "new" : "revision", label: names.name }],
     onChange: () => {
       // Each choice has its own default; the writer may still flip it after.

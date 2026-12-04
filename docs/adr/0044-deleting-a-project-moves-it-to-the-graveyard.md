@@ -114,6 +114,9 @@ Exile is the later, explicit, confirmed erase of one bundle that is already ther
   Delete Project's dialog in the alarm colour (`--colour-alarm`: its edge, a warning icon and the
   Exile button), Cancel [Esc] focused first and Exile [Enter]. No type-to-confirm; Escape and Cancel
   erase nothing. There is still no "empty the Graveyard".
+  *Amended 2026-12-03 (pre-MVP polish, Noah: "No mention of metrics necessary"):* the dialog says
+  only the question, *Exile "Name"?*, and one line, *It will be erased for good.* — nothing about
+  metrics or history. What it does, and every check below, is unchanged.
 - **The project erased is the one on disk now**, as for delete and rename: `exileProject`
   (`src/project/exile.ts`) re-reads `project.md` and checks the project id against the row the
   writer chose, and the command checks it again a moment before the erase.

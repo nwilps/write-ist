@@ -4,7 +4,7 @@
  * `test/project/copy.test.ts`); this is that the writer's choices reach it.
  */
 // @vitest-environment jsdom
-import { readFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { EditorView } from "prosemirror-view";
@@ -18,6 +18,9 @@ import { fountainCopyOf } from "../../src/screenplay/fountain-copy.ts";
 import { parse } from "../../src/screenplay/parse.ts";
 import { fakeEngine } from "../support/spell-engine.ts";
 import { mountOnToolbox } from "../support/toolbox.ts";
+import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
+import { createProject } from "../../src/project/create.ts";
+import { screenplaySurface } from "../../src/screenplay/surface.ts";
 
 vi.mock("../../app/src/spell-tauri.ts", () => ({ tauriSpellEngine: fakeEngine() }));
 const { editorWorkspace } = await import("../../app/src/workspaces/editor/editor.ts");
@@ -150,19 +153,24 @@ describe("the Export As dialog", () => {
     expect(divider.className).toBe("drop-menu__divider");
     expect(divider.getAttribute("role")).toBe("separator");
     expect(divider.nextElementSibling).toBe(q("#export-pages").closest(".new-project-dialog__field"));
-    // The same separator below From → To, then the two bold switches, then the
-    // same separator again straight above Cancel and Export.
+    // The same separator below From → To, then the two bold switches; the same
+    // separator, then the draft's two (2026-12-03); and the same separator again
+    // straight above Cancel and Export.
     const actions = q(".new-project-dialog__actions");
     const closing = actions.previousElementSibling!;
     expect(closing.outerHTML).toBe(divider.outerHTML);
     expect(closing.previousElementSibling!.className).toBe("new-project__problem");
-    const transitions = closing.previousElementSibling!.previousElementSibling!;
+    const onTitlePage = closing.previousElementSibling!.previousElementSibling!;
+    const inName = onTitlePage.previousElementSibling!;
+    expect([inName, onTitlePage].map((row) => row.textContent)).toEqual(["Add the draft to the file name", "Add the draft to the title page notes"]);
+    const transitions = inName.previousElementSibling!.previousElementSibling!;
+    expect(inName.previousElementSibling!.outerHTML).toBe(divider.outerHTML);
     const headings = transitions.previousElementSibling!;
     expect([headings, transitions].map((row) => row.className)).toEqual(["settings__switch", "settings__switch"]);
     expect([headings, transitions].map((row) => row.textContent)).toEqual(["Bold scene headings", "Bold transitions"]);
     expect(headings.previousElementSibling!.outerHTML).toBe(divider.outerHTML);
     expect(headings.previousElementSibling!.previousElementSibling).toBe(q(".export-as__range"));
-    expect(q(".new-project-dialog__form").querySelectorAll(".drop-menu__divider")).toHaveLength(3);
+    expect(q(".new-project-dialog__form").querySelectorAll(".drop-menu__divider")).toHaveLength(4);
     const row = q(".export-as__range");
     expect([...row.children].map((child) => child.textContent)).toEqual(["From", "", "→", "To", ""]);
     expect(row.children[1]!.contains(q("#export-from"))).toBe(true);
@@ -457,6 +465,94 @@ describe("the Export As dialog", () => {
   });
 });
 
+describe("the draft and this export's other choices (2026-12-03), in the dialog", () => {
+  function withDrafts() {
+    const more: unknown[] = [];
+    const read = vi.fn(async (_draft: string) => undefined);
+    const counted: unknown[] = [];
+    const into = document.body.appendChild(document.createElement("div"));
+    const blankLines = screenplaySurface.project.formattingChoices.find((choice) => choice.id === "blank-lines")!;
+    if (blankLines.kind !== "choice") throw new Error("blank lines is a choice");
+    const modal = openExportDialog(into, {
+      formats: EXPORT_FORMATS,
+      pageCount: (draft, formatting) => (counted.push([draft, formatting]), draft === "drafts/1.fountain" ? 9 : 12),
+      drafts: {
+        choices: [
+          { value: "manuscript.fountain", label: "Draft 1.1 · open", name: "Draft 1.1" },
+          { value: "drafts/1.fountain", label: "Draft 1 · locked", name: "Draft 1" },
+        ],
+        initial: "manuscript.fountain",
+        read,
+      },
+      formatting: [{ choice: blankLines, initial: 2 }],
+      write: async (_format, _range, _emphasis, chosen) => (more.push(chosen), true),
+      report: vi.fn(),
+      closed: vi.fn(),
+    });
+    const q = <T extends HTMLElement>(selector: string): T => modal.querySelector<T>(selector)!;
+    const choose = (id: string, label: string): void => {
+      q(`#${id}`).click();
+      [...modal.querySelectorAll<HTMLElement>(`#${id}-list [role="option"]`)].find((row) => row.textContent === label)!.click();
+    };
+    const walk = (count: number): HTMLElement[] =>
+      Array.from({ length: count }, () => {
+        document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
+        return document.activeElement as HTMLElement;
+      });
+    const button = (label: string): HTMLButtonElement =>
+      [...modal.querySelectorAll<HTMLButtonElement>(".new-project-dialog__action")].find((each) => each.textContent!.includes(label))!;
+    return { modal, q, choose, walk, button, more, read, counted };
+  }
+
+  it("walks File Type, Draft, Pages, the blank lines, both bolds and both draft switches, in that order", () => {
+    const { q, walk, button } = withDrafts();
+    expect(walk(10)).toEqual([
+      q("#export-draft"),
+      q("#export-pages"),
+      q("#export-blank-lines"),
+      q("#export-bold-headings"),
+      q("#export-bold-transitions"),
+      q("#export-draft-in-name"),
+      q("#export-draft-on-title-page"),
+      button("Cancel"),
+      button("Export"),
+      q("#export-format"),
+    ]);
+  });
+
+  it("dims the blank lines for a format without pages, and the title page's notes for one with no title page", () => {
+    const { q, choose } = withDrafts();
+    choose("export-format", "Fountain");
+    expect(q<HTMLButtonElement>("#export-blank-lines").disabled).toBe(true);
+    expect(q<HTMLButtonElement>("#export-draft-on-title-page").disabled).toBe(false);
+    choose("export-format", "Final Draft (.fdx)");
+    expect(q<HTMLButtonElement>("#export-draft-on-title-page").disabled).toBe(true);
+    expect(q<HTMLButtonElement>("#export-draft-in-name").disabled).toBe(true);
+  });
+
+  it("hands on the paper's draft and the project's own blank lines, and no name anywhere, when left alone", async () => {
+    const { q, more } = withDrafts();
+    q<HTMLFormElement>("form").requestSubmit();
+    await settled();
+    expect(more).toEqual([{ draft: "manuscript.fountain", formatting: { blankLinesBeforeSceneHeadings: 2 }, nameSuffix: undefined, titlePageNote: undefined }]);
+  });
+
+  it("reads another draft before counting its pages, and hands on what the writer chose", async () => {
+    const { q, choose, more, read, counted } = withDrafts();
+    choose("export-draft", "Draft 1 · locked");
+    expect(read).toHaveBeenCalledWith("drafts/1.fountain");
+    await settled();
+    expect(q<HTMLInputElement>("#export-to").value).toBe("9");
+    choose("export-blank-lines", "1");
+    expect(counted.at(-1)).toEqual(["drafts/1.fountain", { blankLinesBeforeSceneHeadings: 1 }]);
+    q("#export-draft-in-name").click();
+    q("#export-draft-on-title-page").click();
+    q<HTMLFormElement>("form").requestSubmit();
+    await settled();
+    expect(more).toEqual([{ draft: "drafts/1.fountain", formatting: { blankLinesBeforeSceneHeadings: 1 }, nameSuffix: "Draft 1", titlePageNote: "Draft 1" }]);
+  });
+});
+
 describe("bold, for one export", () => {
   it("starts with both switches off, and an untouched export prints headings and transitions regular", async () => {
     const { q, emphases, exportNow } = opened();
@@ -669,6 +765,8 @@ describe("Export As… in the Editor", () => {
     const { into, writes, mounted, view } = await editing();
     view.dispatch(view.state.tr.insertText(" Unsaved.", view.state.doc.content.size - 1));
     pressFileExportAs(into);
+    // Opened once the drafts have been read, for its Draft row (2026-12-03).
+    await vi.waitFor(() => expect(into.querySelector("dialog.export-as")).not.toBeNull());
     const modal = into.querySelector<HTMLDialogElement>("dialog.export-as")!;
     expect(modal.open).toBe(true);
     modal.querySelector<HTMLElement>("#export-format")!.click();
@@ -677,6 +775,149 @@ describe("Export As… in the Editor", () => {
     await vi.waitFor(() => expect(modal.isConnected).toBe(false));
     expect([...writes.keys()]).toEqual(["/out/copy.fountain"]);
     expect(new TextDecoder().decode(writes.get("/out/copy.fountain"))).toContain("Hello. Unsaved.");
+    await mounted.unmount();
+  });
+});
+
+/**
+ * Export As's draft and options in the real Editor (pre-MVP polish,
+ * 2026-12-03), over an invented project on disk with a locked draft and an
+ * open one: which draft is exported, the draft's name in the file's name and
+ * on the title page, the blank lines a PDF may set — and **not one byte of the
+ * project changed** by exporting, a locked draft above all.
+ */
+describe("Export As's draft and options, in the Editor", () => {
+  const LOCKED = "Title: Night Ferry\nNotes: For Sam.\n\nINT. FERRY - NIGHT\n\nThe first crossing.\n";
+  const LIVE = "Title: Night Ferry\nNotes: For Sam.\n\nINT. FERRY - NIGHT\n\nThe second crossing.\n";
+  let temporary: { path: string; remove: () => void };
+  afterEach(() => temporary?.remove());
+
+  /** Every file in a folder, by its path inside it, and its bytes. */
+  const snapshot = (folder: string): Map<string, string> => {
+    const found = new Map<string, string>();
+    const walk = (at: string): void => {
+      for (const entry of readdirSync(join(folder, at), { withFileTypes: true })) {
+        const inside = at === "" ? entry.name : `${at}/${entry.name}`;
+        if (entry.isDirectory()) walk(inside);
+        else found.set(inside, readFileSync(join(folder, inside)).toString("base64"));
+      }
+    };
+    walk("");
+    return found;
+  };
+
+  async function editing() {
+    temporary = temporaryDirectory();
+    const project = await createProject({ filesystem: nodeFilesystem, surface: screenplaySurface, newProjectId: () => "id-export" }, join(temporary.path, "write-ist"), {
+      title: "Night Ferry",
+      type: "Feature",
+    });
+    writeFileSync(join(project.path, "manuscript.fountain"), LIVE);
+    mkdirSync(join(project.path, "drafts"));
+    writeFileSync(join(project.path, "drafts", "1.fountain"), LOCKED);
+    const out = join(temporary.path, "out");
+    mkdirSync(out);
+    const asked: string[] = [];
+    const into = document.body.appendChild(document.createElement("div"));
+    const mounted: MountedWorkspace = mountOnToolbox(editorWorkspace, into, {
+      project,
+      filesystem: nodeFilesystem,
+      report: vi.fn(),
+      chooseCopyLocation: async (name: string) => (asked.push(name), join(out, name)),
+      choosePdfLocation: async (name: string) => (asked.push(name), join(out, name)),
+    });
+    await vi.waitFor(() => expect(into.querySelector(".ProseMirror")).not.toBeNull());
+    const before = snapshot(project.path);
+    const exportAs = async (): Promise<HTMLDialogElement> => {
+      into.querySelector<HTMLElement>(".panel__row")!.click();
+      [...into.querySelectorAll<HTMLElement>('[aria-label="File"] [role="menuitem"]')].find((item) => item.textContent?.startsWith("Export As…"))!.click();
+      await vi.waitFor(() => expect(into.querySelector("dialog.export-as")).not.toBeNull());
+      return into.querySelector<HTMLDialogElement>("dialog.export-as")!;
+    };
+    const choose = (modal: HTMLElement, id: string, label: string): void => {
+      modal.querySelector<HTMLElement>(`#${id}`)!.click();
+      const row = [...modal.querySelectorAll<HTMLElement>(`#${id}-list [role="option"]`)].find((each) => each.textContent === label);
+      if (row === undefined) throw new Error(`no ${label} in ${id}`);
+      row.click();
+    };
+    const submit = async (modal: HTMLDialogElement): Promise<void> => {
+      modal.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
+      await vi.waitFor(() => expect(modal.isConnected).toBe(false));
+    };
+    const written = (name: string): string => readFileSync(join(out, name), "utf8");
+    return { project, into, mounted, before, exportAs, choose, submit, written, asked, out, unchanged: () => expect(snapshot(project.path)).toEqual(before) };
+  }
+
+  it("offers every draft, the one on the paper chosen, each named as the draft pill names it", async () => {
+    const { into, mounted, exportAs } = await editing();
+    const modal = await exportAs();
+    expect(modal.querySelector("#export-draft")!.textContent).toBe("Draft 1.1 · open");
+    const rows = [...modal.querySelectorAll('#export-draft-list [role="option"]')].map((row) => row.textContent);
+    expect(rows).toEqual(["Draft 1.1 · open", "Draft 1 · locked"]);
+    modal.close();
+    await mounted.unmount();
+    expect(into.isConnected).toBe(true);
+  });
+
+  it("writes exactly what it always wrote when nothing new is touched, and changes nothing in the project", async () => {
+    const { mounted, exportAs, choose, submit, written, asked, unchanged } = await editing();
+    const modal = await exportAs();
+    choose(modal, "export-format", "Fountain");
+    await submit(modal);
+    expect(asked).toEqual(["Night Ferry.fountain"]);
+    expect(written("Night Ferry.fountain")).toBe(new TextDecoder().decode(fountainCopyOf(parse(LIVE))));
+    unchanged();
+    await mounted.unmount();
+  });
+
+  it("exports a locked draft as it was locked, reading it and writing nothing of the project's", async () => {
+    const { mounted, exportAs, choose, submit, written, unchanged } = await editing();
+    const modal = await exportAs();
+    choose(modal, "export-format", "Fountain");
+    choose(modal, "export-draft", "Draft 1 · locked");
+    await vi.waitFor(() => expect(modal.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false));
+    await submit(modal);
+    expect(written("Night Ferry.fountain")).toContain("The first crossing.");
+    expect(written("Night Ferry.fountain")).not.toContain("The second crossing.");
+    unchanged();
+    await mounted.unmount();
+  });
+
+  it("puts the draft's name after the file's name and in the title page's notes when asked, and in neither by default", async () => {
+    const { mounted, exportAs, choose, submit, written, asked, unchanged } = await editing();
+    const modal = await exportAs();
+    choose(modal, "export-format", "Fountain");
+    choose(modal, "export-draft", "Draft 1 · locked");
+    const inName = modal.querySelector<HTMLButtonElement>("#export-draft-in-name")!;
+    const onTitlePage = modal.querySelector<HTMLButtonElement>("#export-draft-on-title-page")!;
+    expect([inName.getAttribute("aria-checked"), onTitlePage.getAttribute("aria-checked")]).toEqual(["false", "false"]);
+    // Export lights again once the locked draft has been read.
+    await vi.waitFor(() => expect(modal.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false));
+    expect(inName.disabled).toBe(false);
+    inName.click();
+    onTitlePage.click();
+    await submit(modal);
+    expect(asked).toEqual(["Night Ferry - Draft 1.fountain"]);
+    expect(written("Night Ferry - Draft 1.fountain")).toMatch(/^Title: Night Ferry\nNotes: For Sam\.\n\s+Draft 1\n/);
+    unchanged();
+    await mounted.unmount();
+  });
+
+  it("offers the PDF the project's own blank lines before scene headings, for this export, and dims it for Fountain", async () => {
+    const { mounted, exportAs, choose } = await editing();
+    const modal = await exportAs();
+    const gap = modal.querySelector<HTMLButtonElement>("#export-blank-lines")!;
+    const label = modal.querySelector(`label[for="export-blank-lines"]`)!;
+    expect(label.textContent).toBe("Blank lines before scene headings");
+    // The project's own, a new project's default.
+    expect(gap.textContent).toBe("2");
+    expect(gap.disabled).toBe(false);
+    choose(modal, "export-format", "Fountain");
+    expect(gap.disabled).toBe(true);
+    choose(modal, "export-format", "PDF");
+    choose(modal, "export-blank-lines", "1");
+    expect(gap.textContent).toBe("1");
+    modal.close();
     await mounted.unmount();
   });
 });

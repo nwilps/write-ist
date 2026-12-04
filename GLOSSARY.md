@@ -34,7 +34,11 @@ _Avoid_: snapshot, version, pass, copy, Draft as the name of a workspace (that i
 A draft that is written in and has not been locked: the trunk's (`manuscript.fountain`) or a
 branch's (`manuscript 2a.fountain`). It stays open until the writer locks it, and locking does
 not close it — the locked copy is taken aside and the writer goes on in the same open draft.
-Before its first lock it is called by the name that lock will give it (Draft 1, Draft 2b).
+Before its first lock it is called by the name that lock will give it (Draft 1, Draft 2b). The
+**draft pill** at the foot of the desk, directly above the project's name (since 2026-12-04), names the draft on the paper: a locked one with a lock, an
+open one with a question mark and the name its next lock takes by default — the bare name, `1.1`,
+with the full words (*Open draft, will lock as Draft 1.1*) for a screen reader and the tooltip
+(ADR-0002, amended 2026-12-03).
 _Avoid_: in-progress draft (one of several now), working copy, current draft
 
 **Trunk**:
@@ -482,8 +486,9 @@ _Avoid_: word count (that is the manuscript's total, in the counts pill), produc
 A number of words to write each day, set **per project** and stored in that project's `goals.md`, so it
 travels with the script. The writer chooses which weekdays count, any subset of Monday to Sunday, all
 seven to begin with, and may turn the goal off. A day that does not count neither breaks a streak nor
-extends one. The Goal pill shows it as `320 / 500 today` for as long as it is active, met or not, and
-past it as `620 / 500 today`.
+extends one. The Goal pill shows it as `320 / 500` for as long as it is active, met or not, and past
+it as `620 / 500`; its tooltip and spoken name say *Today's goal: 320 of 500 words* (2026-12-03: the
+word "today" came off the pill to free room in the row).
 _Avoid_: target (that is a plan card's page), quota, push (that is the Log's), objective
 
 **Streak**:
@@ -496,7 +501,9 @@ _Avoid_: chain (that is the run of locked drafts), run, combo
 **Sprint**:
 A one-time word target the writer sets on the spot — at least 50, offered at 500 — and counted in words
 written from the moment it starts. No timer and no history: reaching its target ends it, the writer may
-end it sooner, and it is gone when the project closes. While one runs it takes the Goal pill's place.
+end it sooner, and it is gone when the project closes. While one runs it takes the Goal pill's place,
+as `210 / 500` in orange (`--colour-goal-sprint`), the tooltip and spoken name saying *Sprint: 210 of
+500 words* (2026-12-03: the word "sprint" came off the pill; the colour tells it from the day's goal).
 _Avoid_: push (that is days of tasks in the Log), challenge, session, timer
 
 **Day ends at**:

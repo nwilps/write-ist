@@ -161,30 +161,36 @@
   height: calc(var(--size-plan-cell) - var(--space-plan-card) * 2);
 }
 
+/*
+ * A card wears its own face and ink, never the theme's (pre-MVP polish,
+ * 2026-12-03): one of nine fixed colours, an edge a quarter of the way to the
+ * ink, and the ink on it. So a card reads the same in every theme.
+ */
 .plan__card {
-  --card-tint: var(--colour-plan-plain);
+  --card-face: var(--colour-plan-card-plain);
+  --card-edge: color-mix(in srgb, var(--card-face) 75%, var(--colour-plan-card-ink));
   display: flex;
   align-items: center;
   padding: 0 var(--space-tight);
-  background: color-mix(in srgb, var(--card-tint) var(--mix-plan-card), var(--colour-overlay));
-  border: var(--rule-thin) solid color-mix(in srgb, var(--card-tint) var(--mix-plan-card-edge), var(--colour-border-strong));
+  background: var(--card-face);
+  border: var(--rule-thin) solid var(--card-edge);
   border-radius: var(--radius-slight);
   box-shadow: var(--shadow-float);
-  color: var(--colour-text);
+  color: var(--colour-plan-card-ink);
   font-size: var(--size-label);
   cursor: grab;
   /* Over the dots and the lines: nothing of the grid is ever drawn on a card. */
   z-index: var(--layer-plan-cards);
 }
 
-.plan__card[data-colour="yellow"] { --card-tint: var(--colour-plan-yellow); }
-.plan__card[data-colour="orange"] { --card-tint: var(--colour-plan-orange); }
-.plan__card[data-colour="red"] { --card-tint: var(--colour-plan-red); }
-.plan__card[data-colour="purple"] { --card-tint: var(--colour-plan-purple); }
-.plan__card[data-colour="blue"] { --card-tint: var(--colour-plan-blue); }
-.plan__card[data-colour="sand"] { --card-tint: var(--colour-plan-sand); }
-.plan__card[data-colour="aqua"] { --card-tint: var(--colour-plan-aqua); }
-.plan__card[data-colour="green"] { --card-tint: var(--colour-plan-green); }
+.plan__card[data-colour="yellow"] { --card-face: var(--colour-plan-card-yellow); }
+.plan__card[data-colour="orange"] { --card-face: var(--colour-plan-card-orange); }
+.plan__card[data-colour="red"] { --card-face: var(--colour-plan-card-red); }
+.plan__card[data-colour="purple"] { --card-face: var(--colour-plan-card-purple); }
+.plan__card[data-colour="blue"] { --card-face: var(--colour-plan-card-blue); }
+.plan__card[data-colour="sand"] { --card-face: var(--colour-plan-card-sand); }
+.plan__card[data-colour="aqua"] { --card-face: var(--colour-plan-card-aqua); }
+.plan__card[data-colour="green"] { --card-face: var(--colour-plan-card-green); }
 
 .plan__card[data-selected="true"] {
   border-color: var(--colour-accent);
@@ -394,7 +400,15 @@
  * place are plain sums of the slot, and the slot does the narrowing.
  */
 .plan__panel {
-  --card-tint: var(--colour-plan-plain);
+  --card-face: var(--colour-plan-card-plain);
+  --card-edge: color-mix(in srgb, var(--card-face) 75%, var(--colour-plan-card-ink));
+  /* On the card, the ink and the hints are the card's, never the theme's. */
+  --colour-plan-description: var(--colour-plan-card-ink-muted);
+  --colour-plan-panel-grip: var(--colour-plan-card-ink-faint);
+  --colour-plan-panel-grip-hover: var(--colour-plan-card-ink);
+  --colour-plan-field-hover: color-mix(in srgb, var(--colour-plan-card-ink) 8%, transparent);
+  --colour-plan-field-edge: color-mix(in srgb, var(--colour-plan-card-ink) 18%, transparent);
+  --colour-plan-field-focus: color-mix(in srgb, var(--colour-plan-card-shade) 30%, transparent);
   --plan-panel-width: calc((100% - var(--space-plan-panels) * (var(--count-plan-open-cards) - 1)) / var(--count-plan-open-cards));
   position: absolute;
   top: 0;
@@ -411,20 +425,21 @@
     opacity var(--duration-plan-panel) var(--ease-plan-panel);
   box-sizing: border-box;
   padding: var(--space-tight);
-  background: color-mix(in srgb, var(--card-tint) var(--mix-plan-card), var(--colour-overlay));
-  border: var(--rule-thin) solid color-mix(in srgb, var(--card-tint) var(--mix-plan-card-edge), var(--colour-border-strong));
+  background: var(--card-face);
+  border: var(--rule-thin) solid var(--card-edge);
   border-radius: var(--radius-round);
   box-shadow: var(--shadow-float);
+  color: var(--colour-plan-card-ink);
 }
 
-.plan__panel[data-colour="yellow"] { --card-tint: var(--colour-plan-yellow); }
-.plan__panel[data-colour="orange"] { --card-tint: var(--colour-plan-orange); }
-.plan__panel[data-colour="red"] { --card-tint: var(--colour-plan-red); }
-.plan__panel[data-colour="purple"] { --card-tint: var(--colour-plan-purple); }
-.plan__panel[data-colour="blue"] { --card-tint: var(--colour-plan-blue); }
-.plan__panel[data-colour="sand"] { --card-tint: var(--colour-plan-sand); }
-.plan__panel[data-colour="aqua"] { --card-tint: var(--colour-plan-aqua); }
-.plan__panel[data-colour="green"] { --card-tint: var(--colour-plan-green); }
+.plan__panel[data-colour="yellow"] { --card-face: var(--colour-plan-card-yellow); }
+.plan__panel[data-colour="orange"] { --card-face: var(--colour-plan-card-orange); }
+.plan__panel[data-colour="red"] { --card-face: var(--colour-plan-card-red); }
+.plan__panel[data-colour="purple"] { --card-face: var(--colour-plan-card-purple); }
+.plan__panel[data-colour="blue"] { --card-face: var(--colour-plan-card-blue); }
+.plan__panel[data-colour="sand"] { --card-face: var(--colour-plan-card-sand); }
+.plan__panel[data-colour="aqua"] { --card-face: var(--colour-plan-card-aqua); }
+.plan__panel[data-colour="green"] { --card-face: var(--colour-plan-card-green); }
 
 /* Dragged by its top edge: it follows the pointer from its place, over the others, at once. */
 .plan__panel[data-dragging="true"] {
@@ -507,7 +522,7 @@
 .plan__panel-title,
 .plan__description {
   padding: var(--space-hair) var(--space-tight);
-  color: var(--colour-text);
+  color: var(--colour-plan-card-ink);
   caret-color: var(--colour-accent);
   font: inherit;
   outline: none;
@@ -583,12 +598,12 @@
 .plan__panel-title:focus,
 .plan__description-box:focus-within {
   background: var(--colour-plan-field-focus);
-  border-color: color-mix(in srgb, var(--card-tint) var(--mix-plan-card-edge), var(--colour-border-strong));
+  border-color: var(--card-edge);
 }
 
 .plan__panel-title::placeholder,
 .plan__description::placeholder {
-  color: var(--colour-faint);
+  color: var(--colour-plan-card-ink-faint);
   opacity: 1;
 }
 
@@ -626,24 +641,24 @@
 }
 
 .plan__swatch {
-  --card-tint: var(--colour-plan-plain);
+  --card-face: var(--colour-plan-card-plain);
   width: var(--size-plan-swatch);
   height: var(--size-plan-swatch);
   padding: 0;
-  background: color-mix(in srgb, var(--card-tint) var(--mix-plan-swatch), var(--colour-overlay));
+  background: var(--card-face);
   border: var(--rule-thin) solid var(--colour-border-strong);
   border-radius: var(--radius-round);
   cursor: default;
 }
 
-.plan__swatch[data-colour="yellow"] { --card-tint: var(--colour-plan-yellow); }
-.plan__swatch[data-colour="orange"] { --card-tint: var(--colour-plan-orange); }
-.plan__swatch[data-colour="red"] { --card-tint: var(--colour-plan-red); }
-.plan__swatch[data-colour="purple"] { --card-tint: var(--colour-plan-purple); }
-.plan__swatch[data-colour="blue"] { --card-tint: var(--colour-plan-blue); }
-.plan__swatch[data-colour="sand"] { --card-tint: var(--colour-plan-sand); }
-.plan__swatch[data-colour="aqua"] { --card-tint: var(--colour-plan-aqua); }
-.plan__swatch[data-colour="green"] { --card-tint: var(--colour-plan-green); }
+.plan__swatch[data-colour="yellow"] { --card-face: var(--colour-plan-card-yellow); }
+.plan__swatch[data-colour="orange"] { --card-face: var(--colour-plan-card-orange); }
+.plan__swatch[data-colour="red"] { --card-face: var(--colour-plan-card-red); }
+.plan__swatch[data-colour="purple"] { --card-face: var(--colour-plan-card-purple); }
+.plan__swatch[data-colour="blue"] { --card-face: var(--colour-plan-card-blue); }
+.plan__swatch[data-colour="sand"] { --card-face: var(--colour-plan-card-sand); }
+.plan__swatch[data-colour="aqua"] { --card-face: var(--colour-plan-card-aqua); }
+.plan__swatch[data-colour="green"] { --card-face: var(--colour-plan-card-green); }
 
 .plan__swatch[aria-checked="true"] {
   border-color: var(--colour-accent);
@@ -661,7 +676,7 @@
   align-items: center;
   justify-self: center;
   gap: var(--space-hair);
-  color: var(--colour-muted);
+  color: var(--colour-plan-card-ink-faint);
   font-size: var(--size-hint);
   font-variant-numeric: tabular-nums;
 }
@@ -677,14 +692,14 @@
   background: transparent;
   border: var(--rule-thin) solid transparent;
   border-radius: var(--radius-slight);
-  color: var(--colour-muted);
+  color: var(--colour-plan-card-ink-faint);
   font: inherit;
   font-size: var(--size-hint);
   cursor: default;
 }
 
 .plan__step {
-  color: var(--colour-text);
+  color: var(--colour-plan-card-ink);
 }
 
 .plan__delete {
@@ -698,7 +713,7 @@
 .plan__palette-button[aria-expanded="true"] {
   background: var(--colour-plan-field-hover);
   border-color: var(--colour-plan-field-edge);
-  color: var(--colour-text);
+  color: var(--colour-plan-card-ink);
   outline: none;
 }
 

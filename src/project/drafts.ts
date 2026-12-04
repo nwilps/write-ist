@@ -473,6 +473,17 @@ export function lockNames(drafts: Drafts, open: OpenDraft): LockNames {
   return { kind: "choose", revision: `${draft}.${latest.parsed.revision + 1}`, newDraft };
 }
 
+/**
+ * **The name a lock of this open draft takes when the writer changes nothing**
+ * in Lock this Draft…: the one name there is, or, given the choice, the
+ * revision — the dialog's first and default choice. The draft pill says it
+ * beside an open draft (pre-MVP polish, 2026-12-03), and the dialog starts
+ * on it, both from here, so the two cannot disagree.
+ */
+export function lockNameByDefault(names: LockNames): string {
+  return names.kind === "choose" ? names.revision : names.name;
+}
+
 /** The names a lock of this open draft may take now, whichever is chosen. */
 function lockable(names: LockNames): string[] {
   return names.kind === "choose" ? [names.revision, names.newDraft] : [names.name];

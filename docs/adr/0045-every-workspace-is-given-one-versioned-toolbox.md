@@ -492,3 +492,54 @@ every dialog built from the toolbox's pieces has it without asking:
 otherwise be left under a fade. Only the caret moves; the words do not. They are ordinary rows, so
 they are listed in Settings ▸ Hotkeys and View ▸ Hotkeys and can be given other keys.
 Ctrl+Shift+Up and Ctrl+Shift+Down stay the webview's selection keys (`Command.notWithShift`).
+
+## Amended 2026-12-03: the draft pill (pre-MVP polish)
+
+Additions only, so `TOOLBOX_VERSION` stays 3:
+
+- `pills.setDraft(pill | undefined)` and `pills.whenDraftAsked(act)`: the draft pill at the foot,
+  between the project's name and the Goal pill (ADR-0002, amended 2026-12-03). The shell draws it —
+  a lock or a question mark, and the text the workspace gives (the bare name, `1.1`) — and hides it
+  while the workspace says none. The `label` is its screen reader's words and its tooltip.
+- `pills.setStatus(text, aside?)`: the optional `aside` (`StatusAside`, `src/status-aside.ts`) says
+  the line is not the usual one — a selection's words in the total's place (ADR-0046, amended
+  2026-12-03) — with what it is (`label`, the pill's screen-reader words and tooltip) and the usual
+  line (`holds`), whose width the pill keeps so nothing beside it moves. A call without it is the
+  same call as before.
+- **The File rows, tidied** (Noah: *"reorder, rename, and prettify some"*): Save Project; Edit
+  Project Details…; Settings… (still a group of its own); then the two ways out together, **Open
+  Project…** and **Go Home** — renamed so every row starts with a verb but Settings…, and an
+  ellipsis marks each row that asks for more before it acts. The ids are unchanged, so a writer's
+  keys for them are kept; no command was removed. The Editor's own File, Edit and View items were
+  tidied the same way (`commands.ts`): *Show Draft Tree…*, *Edit Character List…*, *Edit Location
+  List…*, *View Title Page…*, *Show Hotkeys…*; Edit holds the script's things together, then Goals;
+  View puts the zoom first. Labels only — `TOOLBOX_VERSION` stays 3.
+
+## Amended 2026-12-03: Ctrl+A off a field selects the workspace's words, never the window (pre-MVP polish)
+
+Noah, after trying #180: with the keys off the paper — after a click on empty chrome, say — Ctrl+A
+selected everything in the window, the bar, the pills and the menus' words, on a locked draft as on
+an open one. Select All stays where it was, **one of the application's fixed keys**
+(`TEXT_EDITING_KEYS`): the webview's own, listed greyed and locked, never the writer's to rebind,
+so no table declares it and the one-registry rule is unchanged. What changed is what the window
+does with it when nothing that takes text has the keys (`app/src/shell/select-all.ts`, heard once
+for the whole window, on the way down):
+
+- **A field, a box or anything editable keeps the webview's own Ctrl+A** — the paper, a note, the
+  title field, the search boxes, Settings' fields, every dialog's fields. So does a key Settings is
+  recording, and a word being composed (an IME).
+- **Anywhere else the window's select-all is refused**, and the workspace on screen is asked to
+  select its own words, through an optional `MountedWorkspace.selectAll()` (an addition, so
+  `TOOLBOX_VERSION` stays 3): the Editor selects the manuscript on the paper, a locked draft's
+  included (a selection writes nothing), and Notes the open note. Each puts the keys on those words,
+  as Ctrl+A there would have left them, and the counts pill says the selection's words.
+- **Plan, Home, and a dialog whose keys are not in a field do nothing**, quietly: Plan has no words
+  to select, Home and the dialogs are not writing.
+
+A held Ctrl+A selects once. `test/app/select-all.test.ts` holds all of it.
+
+## Amended 2026-12-04: the draft pill is drawn a row above the name
+
+Where the shell draws the draft pill changed, not the calls: it is now directly above the project's
+name, the Goal pill beside the name in the row below (ADR-0002, amended 2026-12-04). `setDraft` and
+`whenDraftAsked` are as they were, so `TOOLBOX_VERSION` stays 3 and `SURFACE_VERSION` stays 1.

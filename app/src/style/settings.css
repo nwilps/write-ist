@@ -298,6 +298,7 @@
 /* --- Hotkeys: a command, and its keys at the far right -------------------- */
 
 .settings__cell:has(.settings__cell-line) {
+  position: relative;
   display: grid;
   gap: var(--space-hair);
   align-items: stretch;
@@ -440,12 +441,48 @@
   height: var(--size-icon-large);
 }
 
-/* "Ctrl + F is already used by Search." Quiet, and only in its own cell. */
+/*
+ * "Ctrl + F is already used by Search." In the alarm colour, with an icon so
+ * it is not said by colour alone (pre-MVP polish, 2026-12-03). It floats just
+ * under its cell's right-hand end, over the gap and the row below, so the
+ * cell never grows and nothing moves (Noah: it changed the size of the
+ * key's container). It goes by itself (`HOTKEY_NOTE_STAYS`), fading.
+ */
 .settings__cell-note {
+  position: absolute;
+  top: calc(100% - var(--space-hair));
+  right: var(--space-cell-x);
+  z-index: var(--layer-hotkey-note);
+  display: flex;
+  align-items: center;
+  gap: var(--space-tight);
   margin: 0;
-  text-align: right;
+  padding: var(--space-hair) var(--space-tight);
+  background: var(--colour-raised);
+  border: var(--rule-thin) solid var(--colour-alarm);
+  border-radius: var(--radius-float);
+  box-shadow: var(--shadow-float);
   font-size: var(--size-label);
-  color: var(--colour-muted);
+  white-space: nowrap;
+  color: var(--colour-alarm);
+  pointer-events: none;
+  transition: opacity var(--duration-hotkey-note-fade) ease-out;
+}
+
+.settings__cell-note[data-fading="true"] {
+  opacity: 0;
+}
+
+.settings__cell-note-icon {
+  flex: none;
+  width: var(--size-chip-icon);
+  height: var(--size-chip-icon);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings__cell-note {
+    transition: none;
+  }
 }
 
 .settings__cell-note[hidden] {

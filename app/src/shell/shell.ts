@@ -23,7 +23,7 @@
  * versioned object it reaches the application through, built here for it and
  * scoped to it, and put away when it comes down.
  */
-import { createElement, Save, SaveCheck, SpellCheck, type IconNode } from "lucide";
+import { CircleQuestionMark, createElement, Lock, Save, SaveCheck, SpellCheck, type IconNode } from "lucide";
 import type { Project } from "../../../src/project/bundle.ts";
 import type { Filesystem } from "../../../src/project/filesystem.ts";
 import type { Ledger } from "../../../src/project/ledger.ts";
@@ -39,8 +39,13 @@ import { icon, tokenMilliseconds } from "../screens/drawn.ts";
 import { answerWindowKey, GLOBAL_KEYS, HOTKEYS_KEY, listenForKeys, offerWorkspaces } from "./hotkeys.ts";
 import { toggleHotkeysDialog } from "../screens/hotkeys-dialog.ts";
 import { buildToolbox, type ProjectShared, type ShellCalls } from "./toolbox.ts";
+import { namePill } from "./name-pill.ts";
+import { hearSelectAll, selectAllWith } from "./select-all.ts";
 import type {
   DetailsRequest,
+  DraftPill,
+  GoalPill,
+  StatusAside,
   MountedWorkspace,
   SaveState,
   SettingsRequest,
@@ -126,7 +131,10 @@ export interface MountedShell {
 /** What a workspace has said to the pills, kept while another one is on screen. */
 interface Pills {
   status: string;
-  goal: { readonly text: string; readonly kind: string; readonly state: string } | undefined;
+  /** What the counts line is, when it is not the usual one (a selection's words, 2026-12-03). */
+  statusAside: StatusAside | undefined;
+  goal: GoalPill | undefined;
+  draft: DraftPill | undefined;
   saved: SaveState;
   spellcheck: boolean;
   /** Its pill beside the workspace bar (`pills.setBesideBar`), if it has one. */
@@ -143,6 +151,7 @@ interface Hosted {
   dispose: () => void;
   readonly pills: Pills;
   readonly goalsAsked: Set<() => void>;
+  readonly draftAsked: Set<() => void>;
   readonly detailsAsked: Set<() => void>;
   readonly detailsChanged: Set<(details: ProjectDetails) => void>;
   /** Where the window was scrolled to when it was last left. */
@@ -171,6 +180,10 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
   // Pressing the counts or the Goal pill asks the workspace for its goals.
   const counts = element("button", { className: "pill pill--counts", type: "button", hidden: true });
   const goal = element("button", { className: "pill pill--goal", type: "button", hidden: true });
+  // Which draft is on the paper (pre-MVP polish, 2026-12-03): a lock and its
+  // name for a locked one, a question mark and the name its lock will take
+  // for an open one. A button, as its neighbours are: it opens the Draft Tree.
+  const draft = draftPill();
   const saved = savePill();
   // Spellcheck is off when a project opens, so its pill starts hidden. It says
   // only that the pass is on: a status, like the save pill, not a switch.
@@ -184,11 +197,9 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
   // The project's name is which work they are in, and a click on it opens
   // Edit Project Details (Noah): a button, so Enter and Space open it too.
   // Right-click opens nothing; there is only the one thing to do here.
-  const projectName = element("button", {
-    className: "pill pill--project",
-    type: "button",
-    textContent: project.marker.name,
-  });
+  // Capped, a long name fading at the edge (`name-pill.ts`).
+  const namePillDrawn = namePill(project.marker.name);
+  const projectName = namePillDrawn.element;
 
   /**
    * **Every workspace that has been put up, by id.** One is on screen; the
@@ -212,15 +223,39 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
   const drawPills = (record: Hosted): void => {
     projectName.hidden = record.manifest.showsProjectName === false;
     for (const fade of fades) fade.hidden = record.manifest.showsPaperFade === false;
-    counts.textContent = record.pills.status;
+    say(counts, record.pills.status);
     counts.hidden = record.pills.status === "";
+    // A selection's words in the total's place (2026-12-03): what they are,
+    // to a screen reader and as the tooltip, and the total's line for the
+    // pill to keep its width by (`editor.css`), so nothing beside it moves.
+    const aside = record.pills.statusAside;
+    if (aside === undefined) {
+      counts.removeAttribute("title");
+      counts.removeAttribute("aria-label");
+      delete counts.dataset["holds"];
+    } else {
+      counts.title = aside.label;
+      counts.setAttribute("aria-label", `${aside.label}: ${record.pills.status}`);
+      counts.dataset["holds"] = aside.holds;
+    }
     const pill = record.pills.goal;
     goal.hidden = pill === undefined;
     if (pill !== undefined) {
-      goal.textContent = pill.text;
+      say(goal, pill.text);
+      // The pill says only the numbers (2026-12-03); what they are is said in
+      // full to a screen reader and as the tooltip, so a sprint's orange is
+      // never the only sign of it.
+      if (pill.label === undefined) {
+        goal.removeAttribute("aria-label");
+        goal.removeAttribute("title");
+      } else {
+        goal.setAttribute("aria-label", pill.label);
+        goal.title = pill.label;
+      }
       goal.dataset["kind"] = pill.kind;
       goal.dataset["state"] = pill.state;
     }
+    draft.set(record.pills.draft);
     saved.set(record.pills.saved);
     spelling.hidden = !record.pills.spellcheck;
     bar.setBeside(record.pills.beside);
@@ -229,6 +264,7 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
   // A press on a pill is the on-screen workspace's to answer.
   counts.addEventListener("click", () => active?.goalsAsked.forEach((act) => act()));
   goal.addEventListener("click", () => active?.goalsAsked.forEach((act) => act()));
+  draft.pill.addEventListener("click", () => active?.draftAsked.forEach((act) => act()));
   projectName.addEventListener("click", () => active?.detailsAsked.forEach((act) => act()));
 
   /**
@@ -252,8 +288,9 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
     filesystem: screen.filesystem,
     report: (wrong) => void record.host.append(troublePanel(wrong)),
     pills: {
-      setStatus: (text) => {
+      setStatus: (text, aside) => {
         record.pills.status = text;
+        record.pills.statusAside = aside;
         if (onScreen(record)) drawPills(record);
       },
       setGoal: (pill) => {
@@ -263,6 +300,14 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
       whenGoalsAsked: (act) => {
         record.goalsAsked.add(act);
         return () => void record.goalsAsked.delete(act);
+      },
+      setDraft: (pill) => {
+        record.pills.draft = pill;
+        if (onScreen(record)) draft.set(pill);
+      },
+      whenDraftAsked: (act) => {
+        record.draftAsked.add(act);
+        return () => void record.draftAsked.delete(act);
       },
       setSaved: (state) => {
         record.pills.saved = state;
@@ -292,7 +337,7 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
           carryOut: carryOutAround(record, request.carryOut),
           renamed: (now) => {
             project = now;
-            projectName.textContent = now.marker.name;
+            namePillDrawn.rename(now.marker.name);
           },
           detailsChanged: (details) => {
             bar.show(details.workspaces);
@@ -335,8 +380,9 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
       host: element("div", { className: "workspace" }),
       mounted: undefined,
       dispose: () => {},
-      pills: { status: "", goal: undefined, saved: "saved", spellcheck: false, beside: undefined },
+      pills: { status: "", statusAside: undefined, goal: undefined, draft: undefined, saved: "saved", spellcheck: false, beside: undefined },
       goalsAsked: new Set(),
+      draftAsked: new Set(),
       detailsAsked: new Set(),
       detailsChanged: new Set(),
       scroll: 0,
@@ -452,15 +498,21 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
     answerWindowKey(active?.manifest.id, event, dialogOpen);
   };
   window.addEventListener("keydown", askedForTab, true);
+  // Ctrl+A off a field selects the words of the workspace on screen, or
+  // nothing: never the whole window (`select-all.ts`, 2026-12-03).
+  hearSelectAll();
+  const stopSelectingAll = selectAllWith(() => active?.mounted?.selectAll?.());
 
   into.replaceChildren(
     element("div", { className: "shell" }, [
       bar.element,
       view,
       ...fades,
+      // The draft pill a row above the name, on its left edge, so the two
+      // read as a pair; the Goal pill stays beside the name (2026-12-04).
       element("div", { className: "pills pills--left" }, [
-        projectName,
-        goal,
+        draft.pill,
+        element("div", { className: "pills__row" }, [projectName, goal]),
       ]),
       element("div", { className: "pills pills--right" }, [spelling, counts, saved.pill]),
     ]),
@@ -490,7 +542,9 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
       return false;
     }
     window.removeEventListener("keydown", askedForTab, true);
+    stopSelectingAll();
     bar.dispose();
+    namePillDrawn.dispose();
     return true;
   };
   return { gestures, unmount, report, showWorkspaces: bar.show };
@@ -552,6 +606,8 @@ function savePill(): { readonly pill: HTMLElement; readonly set: (state: SaveSta
     if (showing === undefined) draw("saved");
   };
   const draw = (state: SaveState): void => {
+    // Drawn again unchanged, as the pills are when the paper loses the keys: left as it is (`say`).
+    if (pill.dataset["state"] === state && pill.firstChild !== null) return;
     pill.dataset["state"] = state;
     pill.setAttribute("aria-label", SAVE_LABELS[state]);
     const icon = drawings[state].cloneNode(true) as SVGElement;
@@ -559,6 +615,44 @@ function savePill(): { readonly pill: HTMLElement; readonly set: (state: SaveSta
     pill.replaceChildren(icon);
   };
   set("saved");
+  return { pill, set };
+}
+
+/**
+ * The draft pill: one icon and the draft's name, as the workspace says it —
+ * Lucide's Lock for a locked draft, CircleQuestionMark for an open one — and
+ * hidden while the workspace says none. Its words for a screen reader, and
+ * its tooltip, are the workspace's too.
+ */
+/**
+ * Put `text` in a pill, changing the words of the text node it has rather than
+ * putting a new one in its place (2026-12-03). The pills are drawn again when
+ * the paper loses the keys, which a press on a pill does; WebKitGTK drops the
+ * click of a press whose node has left the document, so a pill whose words
+ * were swapped under the pointer did not open what it opens.
+ */
+function say(into: HTMLElement, text: string): void {
+  const words = into.firstChild;
+  if (words instanceof Text && words === into.lastChild) {
+    if (words.data !== text) words.data = text;
+  } else into.textContent = text;
+}
+
+function draftPill(): { readonly pill: HTMLButtonElement; readonly set: (draft: DraftPill | undefined) => void } {
+  const name = element("span", { className: "pill__draft-name" });
+  const pill = element("button", { className: "pill pill--draft", type: "button", hidden: true });
+  const icons = { locked: icon(Lock, "pill__draft-icon"), open: icon(CircleQuestionMark, "pill__draft-icon") };
+  const set = (draft: DraftPill | undefined): void => {
+    pill.hidden = draft === undefined;
+    if (draft === undefined) return;
+    pill.dataset["draft"] = draft.locked ? "locked" : "open";
+    pill.setAttribute("aria-label", draft.label);
+    // The pill shows only an icon and a bare name, so the tooltip says it in full (2026-12-03).
+    pill.title = draft.label;
+    say(name, draft.text);
+    const shown = draft.locked ? icons.locked : icons.open;
+    if (pill.firstChild !== shown) pill.replaceChildren(shown, name);
+  };
   return { pill, set };
 }
 
@@ -626,6 +720,9 @@ function workspaceBar(
   watching?.observe(strip);
   const setBeside = (shown: HTMLElement | undefined): void => {
     const was = beside.firstElementChild as HTMLElement | null;
+    // The same pill again (the pills drawn afresh): left in place, so a press
+    // on it still clicks (`say`).
+    if ((shown ?? null) === was && beside.childNodes.length === (was === null ? 0 : 1)) return;
     if (was !== null) watching?.unobserve(was);
     beside.replaceChildren(...(shown === undefined ? [] : [shown]));
     beside.hidden = shown === undefined;

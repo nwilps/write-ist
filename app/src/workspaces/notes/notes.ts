@@ -89,6 +89,7 @@ import {
   type MenuEntry,
   type MenuItem,
   type MountedWorkspace,
+  type StatusAside,
   type Project,
   type Toolbox,
   type WorkspaceManifest,
@@ -141,8 +142,9 @@ interface OpenNote {
   /** Where its window was scrolled to, kept while it is behind another tab. */
   scroll: number;
   saved: FileSaveState;
-  /** Its word count, for the counts pill when it is in front. */
+  /** Its word count, for the counts pill when it is in front: a selection's while one is made, `statusAside` saying so. */
   status: string;
+  statusAside: StatusAside | undefined;
 }
 
 function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
@@ -372,6 +374,18 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
         view.updateState(writing.state);
         if (transaction.docChanged || transaction.selectionSet) restPlace();
       },
+      // The count says the selection's words only while the keys are in the
+      // note: said again as they come and go (2026-12-03).
+      handleDOMEvents: {
+        focus: () => {
+          active?.session.showWords();
+          return false;
+        },
+        blur: () => {
+          active?.session.showWords();
+          return false;
+        },
+      },
       plugins: [
         keymap({
           // A notepad's Tab types a tab.
@@ -455,10 +469,12 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
       editing.dom.hidden = false;
       if (note.session.spelling.available() && note.session.spelling.isOn() !== spellingOn) void note.session.spelling.toggle();
       toolbox.pills.setSpellcheck(spellingOn && note.session.spelling.available());
-      toolbox.pills.setStatus(note.status);
+      toolbox.pills.setStatus(note.status, note.statusAside);
       if (!hidden) pad.scrollTop = note.scroll;
       note.tab.scrollIntoView?.({ block: "nearest", inline: "nearest" });
       if (focusIt && !hidden) editing.focus();
+      // Its count as the note now stands: a selection's only with the keys in it.
+      note.session.showWords();
     }
     void keepTabs();
   };
@@ -502,6 +518,7 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
       let note: OpenNote | undefined;
       // The session says its word count as it opens, before the tab holds it.
       let said = "";
+      let saidAside: StatusAside | undefined;
       const session = notesSession(
         {
           files: toolbox.files,
@@ -512,11 +529,16 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
             note.saved = state;
             showSaved();
           },
-          setStatus: (text) => {
+          // A selection's words only while the keys are in the note, where
+          // its highlight is (2026-12-03), as in the Editor.
+          selectionShown: () => note !== undefined && note === active && view?.hasFocus() === true,
+          setStatus: (text, aside) => {
             said = text;
+            saidAside = aside;
             if (note === undefined) return;
             note.status = text;
-            if (note === active) toolbox.pills.setStatus(text);
+            note.statusAside = aside;
+            if (note === active) toolbox.pills.setStatus(text, aside);
           },
           setSpellcheck: (on) => {
             if (note !== active) return;
@@ -543,6 +565,7 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
         scroll: typeof scroll === "number" ? scroll : 0,
         saved: "saved",
         status: said,
+        statusAside: saidAside,
       };
       // Where it opened, so a note not moved in is not written again.
       const opened = Object.entries({ anchor, head, scroll }).filter((entry): entry is [string, number | string] => entry[1] !== undefined);
@@ -890,6 +913,10 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
 
   return {
     focus,
+    // Ctrl+A with the keys off the note (2026-12-03): the open note's words, as the menu's Select All.
+    selectAll: () => {
+      if (!hidden && active !== undefined) selectAll();
+    },
     hide: () => {
       if (padShown() && active !== undefined) active.scroll = pad.scrollTop;
       hidden = true;

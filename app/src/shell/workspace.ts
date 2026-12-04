@@ -37,6 +37,7 @@ import type { IconNode } from "lucide";
 import type { Project } from "../../../src/project/bundle.ts";
 import type { Ledger } from "../../../src/project/ledger.ts";
 import type { ProjectDetails } from "../../../src/project/details.ts";
+import type { StatusAside } from "../../../src/status-aside.ts";
 import type { WorkspaceFiles } from "../../../src/project/workspace-files.ts";
 import type { WorkspacePlace } from "../../../src/project/workspace-places.ts";
 import type { WordAt } from "../../../src/spelling/plain.ts";
@@ -195,9 +196,29 @@ export interface KeyGlance {
   readonly rows: number;
 }
 
+/**
+ * The draft pill: which draft is on the paper (pre-MVP polish, 2026-12-03).
+ * A locked one is drawn with a lock; an open one with a question mark, as the
+ * name its next lock will take is not yet a draft's.
+ */
+export type { StatusAside };
+
+export interface DraftPill {
+  /** What it says after its icon: the bare name, `1.1` (2026-12-03). */
+  readonly text: string;
+  readonly locked: boolean;
+  /** What a screen reader hears, and the tooltip says: `Locked draft: Draft 1.1`. */
+  readonly label: string;
+}
+
 /** A goal for the Goal pill: what it says, and the hooks the stylesheet colours it by. */
 export interface GoalPill {
   readonly text: string;
+  /**
+   * What `text` is, in full, for a screen reader and the tooltip (optional;
+   * 2026-12-03): the pill shows only its numbers, so this says whose they are.
+   */
+  readonly label?: string;
   readonly kind: string;
   readonly state: string;
 }
@@ -314,12 +335,26 @@ export interface Toolbox {
    * what they say is the workspace's, and each workspace's are its own.
    */
   readonly pills: {
-    /** The counts pill, bottom right: a short line. `""` hides it. */
-    readonly setStatus: (text: string) => void;
+    /**
+     * The counts pill, bottom right: a short line. `""` hides it. With
+     * `aside` (added 2026-12-03, optional, so `TOOLBOX_VERSION` stays 3) the
+     * line is not the usual one — a selection's words in the total's place —
+     * and the pill says what it is (`label`, to a screen reader and as its
+     * tooltip) and keeps the width of the usual line (`holds`).
+     */
+    readonly setStatus: (text: string, aside?: StatusAside) => void;
     /** The Goal pill, bottom left, or hide it with `undefined` (ADR-0040). */
     readonly setGoal: (pill: GoalPill | undefined) => void;
     /** The writer pressed the counts pill or the Goal pill. Answers how to stop listening. */
     readonly whenGoalsAsked: (act: () => void) => () => void;
+    /**
+     * The draft pill, bottom left directly above the project's name (a row
+     * up since 2026-12-04), or hide it with `undefined`: which draft is on
+     * the paper. Added 2026-12-03; an addition, so `TOOLBOX_VERSION` stays 3.
+     */
+    readonly setDraft: (pill: DraftPill | undefined) => void;
+    /** The writer pressed the draft pill. Answers how to stop listening. Added 2026-12-03. */
+    readonly whenDraftAsked: (act: () => void) => () => void;
     /** The save pill. A workspace that opens its files through `files` need not call this. */
     readonly setSaved: (state: SaveState) => void;
     /** The spellcheck pill: shown while this workspace's spellcheck is on. */
@@ -386,7 +421,7 @@ export interface Toolbox {
     readonly drop: (trigger: HTMLButtonElement, spec: MenuSpec) => DropMenu;
     /**
      * **The application's File menu** (the toolbox survey, 1g): Save Project,
-     * Open Project, Edit Project Details…, Settings… and Home, the rows the
+     * Edit Project Details…, Settings…, Open Project… and Go Home, the rows the
      * Editor's File menu has, on a "File" button that Alt+F opens. The
      * workspace places its `anchor` (beside the workspace bar, say, with
      * `pills.setBesideBar`) and says how it saves; the rest is the
@@ -544,6 +579,14 @@ export interface MountedWorkspace {
   readonly hide?: () => void;
   /** Back on screen after `hide`: take the keys again. */
   readonly show?: () => void;
+  /**
+   * The writer pressed Ctrl+A while the keys were in nothing that takes text
+   * (2026-12-03): select this workspace's own words — the manuscript, the
+   * open note — and give it the keys. Without it, Ctrl+A does nothing here;
+   * it never selects the whole window (`select-all.ts`). An addition, so
+   * `TOOLBOX_VERSION` stays 3.
+   */
+  readonly selectAll?: () => void;
   /**
    * Run a move of the project's folder (a rename) at a moment when this
    * workspace is not writing, and go on writing where it went. Any workspace

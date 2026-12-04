@@ -603,3 +603,65 @@ additions; nothing was removed, renamed or made to promise something else.
 **Not measured, said plainly.** The plan above asked for the corpus's Location List and
 whole-scene-heading counts before and after. This change was made without the corpus (it stays
 unset in agent sessions), so those numbers are still to be taken by hand.
+
+## Amended 2026-12-03: the words in a selection (pre-MVP polish)
+
+Noah's list: *"Text Selection to show Relative Word Count."* With words selected, the counts pill
+says the selection's words **in the total's place** — `p. ~3 / 112 | w. 123` — and goes back to
+`w. 18,402` when the selection collapses. (The first version said `w. 123 of 18,402`; Noah, after
+trying it the same day, asked for the selection's count to replace the total, with no "of".) The
+pill says what the number is to a screen reader and as its tooltip (*Words in selection*), shows it
+a step brighter, and keeps the total's width, so the pills beside it never move (`StatusAside`,
+`toolbox.pills.setStatus`, ADR-0045). One addition to `counts`, so `SURFACE_VERSION` stays 1:
+
+- `counts.selectedWords?(doc, from, to)`, optional: the words between two positions by the rule
+  `counts.words` counts by — for the screenplay the ledger's (ADR-0017): split on whitespace, cut
+  material and the title page left out, a comment never a word (`wordsBetween`, `counts.ts`). A
+  line wholly inside the selection is counted as `wordsIn` counts it, remembered, so selecting the
+  whole script costs no more than its count.
+- `counts.text(page, pages, words)` is unchanged: the session asks it again with the selection's
+  words in the total's place. (A fourth `selected` number was added and taken out again before
+  this reached `main`, so nothing that shipped changed shape.)
+
+The session asks for it only when the selection is not empty, so the typing path — whose selection
+is a caret — never counts anything more (`manuscript-session.test.ts` holds it to that; the
+keystroke budget is unchanged). Notes says its own selection the same way, `w. 3` in place of
+`w. 6`, from its own count (`wordsOf`, the same rule).
+
+**Only while the selection is shown** (Noah, after trying it again, 2026-12-03). A click away from
+the paper — on the desk, on chrome, into a dialog, to another workspace — took the highlight off
+the words, but the count stayed until the caret came back. The cause: the count read the editor's
+own selection, which ProseMirror keeps when the keys leave the paper; the highlight is the
+webview's, which goes. Now the session asks its host whether the selection is still shown
+(`SessionPorts.selectionShown`, `NotesSessionPorts.selectionShown`: the keys in the paper, or in the
+note) and says the total when it is not; the Editor and Notes say the count again whenever the keys
+come to their text or leave it. **The window's own focus is not asked**: behind another window
+(alt-tab) the keys and the highlight stay on the paper, so the selection's count stays too, and a
+click anywhere in the app clears it. Asked only when there is a selection, so typing asks nothing
+more (`test/app/select-all.test.ts`, the session tests). Not a contract change: these are the
+session's ports, not the surface's or the toolbox's.
+
+## Amended 2026-12-03: Export As's options — which draft, and what a format may set (pre-MVP polish)
+
+Noah's list asked for four export options: blank lines before scene headings, which draft or
+revision, the draft's number in the file's name, and in the title page's notes. The export flow
+stays general — the dialog lists the surface's formats and knows none by name — so each option is
+one of two kinds:
+
+- **The Editor's, for every format: which draft.** Export As's Draft row offers every draft of the
+  project, the one on the paper chosen to begin with, each named as the draft pill names it,
+  with the word "Draft" before it (`exportDrafts`, `draft-pill.ts`). The paper's draft is exported from its live words, unsaved
+  typing included, as before; any other is read from its file (`openProject`), **only read**, so a
+  locked draft is never written. The two switches that add the draft's name — after the file's
+  name (`Night Ferry - Draft 1.1.pdf`) and as one more line of the title page's notes — start off,
+  and are the export's alone (`ExportJob.nameSuffix`, `ExportJob.titlePageNote`).
+- **The surface's, declared on each format row** (additions to `ExportFormat`, so
+  `SURFACE_VERSION` stays 1): `formatting`, the ids of the surface's own formatting choices
+  (`SurfaceProject.formattingChoices`) an export may set for itself — the PDF declares
+  `blank-lines`, starting at the project's own value, and the Fountain copy declares none, its
+  blank lines being the script's; and `titlePageNote`, whether the format has a title page to put
+  a line in (PDF and Fountain do; Final Draft, unwritten, does not).
+
+Left as it opens, an export is byte for byte what it was (`test/project/export-options.test.ts`),
+and exporting changes no file in the project (`test/app/export-dialog.test.ts` compares every byte
+of an invented project, a locked draft exported from it).

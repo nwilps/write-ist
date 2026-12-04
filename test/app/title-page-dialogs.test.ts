@@ -872,15 +872,15 @@ describe("the Edit and View menus", () => {
     const labels = (name: string) => menus[name]!.map((entry) => ("label" in entry ? entry.label : "—"));
     expect(Object.keys(menus)).toEqual(["File", "Edit", "View"]);
     expect(labels("Edit")).toEqual([
-      "Undo", "Redo", "—", "Edit Title Page…", "—", "Edit Goals…", "—", "Character List", "Location List",
+      "Undo", "Redo", "—", "Edit Title Page…", "Edit Character List…", "Edit Location List…", "—", "Edit Goals…",
     ]);
     expect(labels("View")).toEqual([
-      "View Title Page", "—", "Spellcheck", "—", "Zoom", "Reset Zoom", "—", "Hotkeys",
+      "Zoom", "Reset Zoom", "—", "Spellcheck", "—", "View Title Page…", "—", "Show Hotkeys…",
     ]);
     // No shortcut is shown that does not exist: only Undo, Redo, Spellcheck, Reset Zoom and Hotkeys
     // have one here. The Zoom row is − and +, whose keys the Hotkeys dialog lists.
     expect(menus["View"]!.flatMap((entry) => ("act" in entry && hintNow(entry) !== undefined ? [hintNow(entry)] : []))).toEqual([
-      "[Ctrl + ;]", "[Ctrl + 0]", "[Ctrl + K]",
+      "[Ctrl + 0]", "[Ctrl + ;]", "[Ctrl + K]",
     ]);
     expect(menus["Edit"]!.flatMap((entry) => ("act" in entry && hintNow(entry) !== undefined ? [hintNow(entry)] : []))).toEqual(["[Ctrl + Z]", "[Ctrl + Y]"]);
   });
@@ -896,7 +896,7 @@ describe("the Edit and View menus", () => {
     edit.click();
     expect(act.editTitlePage).toHaveBeenCalledTimes(1);
     rows[2]!.click();
-    panels.left.querySelector<HTMLButtonElement>('[aria-label="View"] [role="menuitem"]')!.click();
+    [...panels.left.querySelectorAll<HTMLButtonElement>('[aria-label="View"] [role="menuitem"]')].find((item) => item.textContent?.startsWith("View Title Page…"))!.click();
     expect(act.viewTitlePage).toHaveBeenCalledTimes(1);
     panels.dispose();
   });

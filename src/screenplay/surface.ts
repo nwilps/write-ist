@@ -35,7 +35,7 @@ import {
   shownComments,
   startComment,
 } from "./comment-editing.ts";
-import { countsText, wordsIn } from "./counts.ts";
+import { countsText, wordsBetween, wordsIn } from "./counts.ts";
 import type { ElementType, ScreenplayDocument } from "./document.ts";
 import {
   canMakeDualDialogue,
@@ -184,6 +184,7 @@ export const screenplaySurface: Surface<ScreenplayTypes> = {
   counts: {
     words: wordsIn,
     text: countsText,
+    selectedWords: wordsBetween,
     pageAt: (laid, element) => pageAtElement(laid.pagination, element),
     printedPages: printedPageCount,
   },

@@ -309,3 +309,44 @@ same scroll.
 - **Each draft's place gains its scroll**, at the paper's own size, so it opens on the same lines at
   any zoom. A draft whose caret is no longer where it was opens with the caret's line centred, as
   before.
+
+## Amended 2026-12-03: a draft pill at the foot, on every draft (pre-MVP polish)
+
+Noah's list: *"A way to see which Draft you are in at a glance???"* The 2026-11-29 amendment said
+an open draft has no pill, because it has no name until it is locked. It now has one, at the foot of
+the desk between the project's name and the Goal pill, on every draft:
+
+- **A locked draft**: Lucide's Lock and its name, `1.1`. The floating pill beside the
+  workspace bar stays as it was: it carries the two ways on (Return to live, Branch from here); the
+  foot's pill only says where the writer is.
+- **An open draft**: Lucide's CircleQuestionMark and **the name its lock will take** if the writer
+  locks it and changes nothing — the revision when Lock this Draft… offers a choice, the one name
+  when it does not. One function says that name (`lockNameByDefault`, `drafts.ts`), and the dialog
+  starts on the choice it names, so the pill and the lock cannot disagree
+  (`test/app/draft-pill.test.ts` checks it through the real dialog, branches, older names and
+  `2aa` included). The question mark says it is not yet a draft's name.
+- **Pressing it opens the Draft Tree**, as pressing the name pill opens Edit Project Details and the
+  Goal pill opens Goals.
+- **It reads `drafts/` and `drafts.md`, and writes nothing.** It is said again when a draft goes on
+  the paper and after a lock.
+- **It shows the bare name, without the word "Draft"** (Noah, after trying it, 2026-12-03): `🔒 1`,
+  `? 1.1`. The icon says what the name is, and the pill takes less of the room beside the paper.
+  Its words for a screen reader, and its tooltip, stay full: *Locked draft: Draft 1*, *Open draft,
+  will lock as Draft 1.1*. Export As still names a draft `Draft 1.1`, in its list, the file's name
+  and the title page.
+- **Export As can export any draft** (ADR-0046, amended 2026-12-03): the one on the paper to begin
+  with, or any other, open or locked, read from its file and never written. The draft's name can go
+  in the file's name and the title page's notes, for that export only.
+
+## Amended 2026-12-04: the draft pill a row above the name
+
+Noah, after trying it: the draft pill moves up a row. It sits **directly above the project's name**,
+on the same left edge, a tight gap between them (`--space-pill-stack`, 6px, where pills along a row
+are 12px apart), so the two read as a pair: which work, and which draft of it. The Goal pill stays in
+the bottom row beside the name. The pill itself is unchanged: the same icon, the bare name, the
+tooltip and spoken words, and pressing it still opens the Draft Tree. The keys reach it first, then
+the name, then the Goal pill.
+
+The Editor's side columns stop a row higher to leave it room (`--space-column-foot`): on a short
+window the scenes panel otherwise covered the draft pill. Moving the Goal pill to the right was
+offered and Noah turned it down; the row wrapping on a narrow window is for later.

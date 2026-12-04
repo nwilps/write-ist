@@ -60,6 +60,7 @@ import {
 import { readDetails } from "../../src/project/details.ts";
 import { openProjectSearch } from "./screens/project-search.ts";
 import { applyAppearance, openSettingsDialog, type SettingsSection } from "./screens/settings.ts";
+import { hearSelectAll } from "./shell/select-all.ts";
 import { mountGround } from "./background/ground.ts";
 import { suppressNativeMenus } from "./menus/native-menu.ts";
 import { tauriDictionary, tauriSpellEngine } from "./spell-tauri.ts";
@@ -406,6 +407,10 @@ function show(next: Screen): void {
  * While a modal `<dialog>` is open it is the writer's whole attention, so the
  * screen behind it hears nothing.
  */
+// Ctrl+A off a field: the screen's own words, or nothing, never the whole
+// window (`select-all.ts`). Heard first, on the way down.
+hearSelectAll();
+
 window.addEventListener("keydown", (event) => {
   // Ctrl+K, the application's global key, here too: the keys that are everyone's
   // (the toolbox survey, 1f). In a project the shell has answered it already.

@@ -7,6 +7,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { TextSelection } from "prosemirror-state";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { PAUSE, type Clock } from "../../src/project/autosave.ts";
 import type { Project } from "../../src/project/bundle.ts";
@@ -55,9 +56,10 @@ afterEach(() => temporary.remove());
 
 const notesPath = () => join(project.path, NOTE);
 
-async function open(engine = fakeEngine()) {
+async function open(engine = fakeEngine(), selectionShown?: () => boolean) {
   const clock = handClock();
   const status: string[] = [];
+  const asides: ({ label: string; holds: string } | undefined)[] = [];
   const states: FileSaveState[] = [];
   const spellcheck: boolean[] = [];
   const reports: string[] = [];
@@ -74,10 +76,14 @@ async function open(engine = fakeEngine()) {
       file: NOTE,
       report: (trouble) => void reports.push(trouble),
       setSaved: (state) => void states.push(state),
-      setStatus: (text) => void status.push(text),
+      setStatus: (text, aside) => {
+        status.push(text);
+        asides.push(aside);
+      },
       setSpellcheck: (on) => void spellcheck.push(on),
       spellEngine: engine,
       redraw: () => {},
+      ...(selectionShown === undefined ? {} : { selectionShown }),
     },
     read,
   );
@@ -91,7 +97,7 @@ async function open(engine = fakeEngine()) {
     const end = session.state.doc.content.size - 1;
     session.apply(session.state.tr.split(end));
   };
-  return { session, clock, status, states, spellcheck, reports, type, enter, engine };
+  return { session, clock, status, asides, states, spellcheck, reports, type, enter, engine };
 }
 
 describe("typing in Notes", () => {
@@ -111,6 +117,38 @@ describe("typing in Notes", () => {
     expect(states.at(-1)).toBe("saved");
     // Runs of anything but whitespace, the lone "#" among them, as the Editor counts.
     expect(status.at(-1)).toBe("w. 7");
+  });
+
+  it("says the total while a selection is not shown — the keys out of the note — and its words when it is again (2026-12-03)", async () => {
+    let shown = true;
+    const { session, type, status, asides } = await open(fakeEngine(), () => shown);
+    type("The ferry crosses at night.");
+    session.select(4, 17);
+    expect(status.at(-1)).toBe("w. 2");
+    shown = false;
+    session.showWords();
+    expect(status.at(-1)).toBe("w. 5");
+    expect(asides.at(-1)).toBeUndefined();
+    shown = true;
+    session.showWords();
+    expect(status.at(-1)).toBe("w. 2");
+    expect(asides.at(-1)).toEqual({ label: "Words in selection", holds: "w. 5" });
+  });
+
+  it("says the words selected in the total's place, across lines, and the total again when the selection goes (2026-12-03)", async () => {
+    const { session, type, enter, status, asides } = await open();
+    type("The ferry crosses");
+    enter();
+    type("at night, slowly.");
+    expect(status.at(-1)).toBe("w. 6");
+    expect(asides.at(-1)).toBeUndefined();
+    // "ferry crosses" on the first line and "at" on the second.
+    session.select(4, 20);
+    expect(status.at(-1)).toBe("w. 3");
+    expect(asides.at(-1)).toEqual({ label: "Words in selection", holds: "w. 6" });
+    session.apply(session.state.tr.setSelection(TextSelection.create(session.state.doc, 2)));
+    expect(status.at(-1)).toBe("w. 6");
+    expect(asides.at(-1)).toBeUndefined();
   });
 
   it("opens what the file holds, and writes nothing for notes opened and left", async () => {

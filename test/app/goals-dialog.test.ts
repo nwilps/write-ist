@@ -24,6 +24,7 @@ import { wordCount } from "../../src/screenplay/project-files.ts";
 import { wordsIn } from "../../src/screenplay/counts.ts";
 import { editorStateFor } from "../../src/screenplay/editing.ts";
 import { parse } from "../../src/screenplay/parse.ts";
+import { contrast, hue, saturation } from "../support/colour.ts";
 
 const style = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "app", "src", "style");
 const css = (name: string): string => readFileSync(join(style, name), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
@@ -943,16 +944,95 @@ describe("the Goal pill", () => {
     const { into, context } = shell();
     const pill = into.querySelector<HTMLElement>(".pills--left .pill--goal")!;
     expect(pill.hidden).toBe(true);
+    // Right beside the name: the draft pill sits a row above the two (2026-12-04).
     expect(pill.previousElementSibling?.classList.contains("pill--project")).toBe(true);
-    context.pills.setGoal({ text: "320 / 500 today", kind: "daily", state: "progress" });
+    expect(pill.parentElement?.classList.contains("pills__row")).toBe(true);
+    context.pills.setGoal({ text: "320 / 500", label: "Today's goal: 320 of 500 words", kind: "daily", state: "progress" });
     expect(pill.hidden).toBe(false);
-    expect(pill.textContent).toBe("320 / 500 today");
+    expect(pill.textContent).toBe("320 / 500");
     expect(pill.dataset["state"]).toBe("progress");
-    context.pills.setGoal({ text: "620 / 500 today", kind: "daily", state: "exceeded" });
-    expect(pill.textContent).toBe("620 / 500 today");
+    context.pills.setGoal({ text: "620 / 500", label: "Today's goal, passed: 620 of 500 words", kind: "daily", state: "exceeded" });
+    expect(pill.textContent).toBe("620 / 500");
     expect(pill.dataset["state"]).toBe("exceeded");
     context.pills.setGoal(undefined);
     expect(pill.hidden).toBe(true);
+  });
+
+  /**
+   * No "today" or "sprint" on the pill (Noah, 2026-12-03), to free room in the
+   * row: a sprint is told by its orange, and the words stay in full for a
+   * screen reader and as the tooltip, so colour is never the only sign.
+   */
+  it("says the day's goal and a sprint in full to a screen reader and as its tooltip, and only the numbers on the pill", () => {
+    const { into, context } = shell();
+    const pill = into.querySelector<HTMLElement>(".pill--goal")!;
+    context.pills.setGoal({ text: "320 / 500", label: "Today's goal: 320 of 500 words", kind: "daily", state: "progress" });
+    expect(pill.textContent).toBe("320 / 500");
+    expect(pill.getAttribute("aria-label")).toBe("Today's goal: 320 of 500 words");
+    expect(pill.title).toBe("Today's goal: 320 of 500 words");
+    context.pills.setGoal({ text: "210 / 500", label: "Sprint: 210 of 500 words", kind: "sprint", state: "progress" });
+    expect(pill.textContent).toBe("210 / 500");
+    expect(pill.dataset["kind"]).toBe("sprint");
+    expect(pill.getAttribute("aria-label")).toBe("Sprint: 210 of 500 words");
+    expect(pill.title).toBe("Sprint: 210 of 500 words");
+    // A workspace that gives no label still has the pill's own words read out.
+    context.pills.setGoal({ text: "1 / 2", kind: "daily", state: "progress" });
+    expect(pill.hasAttribute("aria-label")).toBe(false);
+    expect(pill.hasAttribute("title")).toBe(false);
+    // The sprint's colour is its own token, and is kept with the pointer or
+    // the keys on the pill: the rule outranks `button.pill:hover`, as specific
+    // and later, so the one sign of a sprint is not lost when it is looked at.
+    const sprintRule = /button\.pill--goal\[data-kind="sprint"\]\s*\{[^}]*color:\s*var\(--colour-goal-sprint\)/.exec(editorCss);
+    expect(sprintRule).not.toBeNull();
+    expect(sprintRule!.index).toBeGreaterThan(editorCss.indexOf("button.pill:hover"));
+  });
+
+  /**
+   * The sprint's orange, worked out in every theme the tokens set (each
+   * `:root` block with a desk colour), against the pill's own fill: 4.5:1 at
+   * least, as the pill's other words are.
+   */
+  it("draws a sprint's numbers in orange that reads at 4.5 to 1 or more on the pill, in every theme", () => {
+    const tokens = css("tokens.css");
+    const blocks = [...tokens.matchAll(/(:root[^{]*)\{([^}]*--colour-base:[^}]*)\}/g)];
+    expect(blocks.length).toBeGreaterThan(0);
+    for (const block of blocks) {
+      const hex = (name: string): string => {
+        const own = new RegExp(`${name}:\\s*([^;]+);`).exec(block[2]!) ?? new RegExp(`${name}:\\s*([^;]+);`).exec(tokens);
+        const value = own![1]!.trim();
+        const named = /^var\((--[\w-]+)\)$/.exec(value);
+        return named === null ? value : hex(named[1]!);
+      };
+      const theme = block[1]!.trim();
+      const sprint = hex("--colour-goal-sprint");
+      expect(sprint, theme).toMatch(/^#[0-9a-f]{6}$/i);
+      // Not the day's colour: told apart at a glance.
+      expect(sprint, theme).not.toBe(hex("--colour-muted"));
+      expect(contrast(sprint, hex("--colour-raised")), theme).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(hex("--colour-muted"), hex("--colour-raised")), theme).toBeGreaterThanOrEqual(4.5);
+      // Under the pointer or the keys (2026-12-04): a brighter orange, as the
+      // other pills step from muted to text. A pill keeps its fill then, so
+      // the hover orange is read on the same `--colour-raised`.
+      const hover = hex("--colour-goal-sprint-hover");
+      expect(hover, theme).toMatch(/^#[0-9a-f]{6}$/i);
+      expect(contrast(hover, hex("--colour-raised")), theme).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(hover, hex("--colour-raised")), theme).toBeGreaterThan(contrast(sprint, hex("--colour-raised")));
+      // The same orange, brighter: hue within a few degrees, still saturated.
+      expect(Math.abs(hue(hover) - hue(sprint)), theme).toBeLessThan(4);
+      expect(saturation(hover), theme).toBeGreaterThan(0.9);
+    }
+  });
+
+  it("brightens a sprint's orange under the pointer and the keys, and leaves the day's goal on the pills' own hover", () => {
+    // No raw colour where the pill is painted: the token, after the sprint's own rule.
+    const hoverRule = /button\.pill--goal\[data-kind="sprint"\]:hover,\s*button\.pill--goal\[data-kind="sprint"\]:focus-visible\s*\{([^}]*)\}/.exec(editorCss);
+    expect(hoverRule).not.toBeNull();
+    expect(hoverRule![1]).toMatch(/^\s*color:\s*var\(--colour-goal-sprint-hover\);\s*$/);
+    expect(hoverRule!.index).toBeGreaterThan(editorCss.indexOf('button.pill--goal[data-kind="sprint"] {'));
+    // The token points at a palette orange, not a colour of its own.
+    expect(css("tokens.css")).toMatch(/--colour-goal-sprint-hover:\s*var\(--colour-orange-light\);/);
+    // A day's goal has no hover of its own: `button.pill:hover` steps it from muted to text.
+    expect(editorCss).not.toMatch(/data-kind="daily"\][^{]*:hover/);
   });
 
   it("is a pill like the others: the same class, so the same look", () => {
@@ -968,7 +1048,7 @@ describe("the Goal pill", () => {
     const { into, context } = shell();
     const asked = vi.fn();
     const stop = context.pills.whenGoalsAsked(asked);
-    context.pills.setGoal({ text: "1 / 500 today", kind: "daily", state: "progress" });
+    context.pills.setGoal({ text: "1 / 500", kind: "daily", state: "progress" });
     context.pills.setStatus("p. ~1 / 4 | w. 445");
     into.querySelector<HTMLElement>(".pill--goal")!.click();
     expect(asked).toHaveBeenCalledTimes(1);

@@ -26,8 +26,8 @@
  * that touches the disk arrives as a port, and the commands and their keys
  * arrive as data, so this draws and listens.
  */
-import { ChevronRight, CirclePlus, Lock, RotateCcw, X } from "lucide";
-import { icon } from "./drawn.ts";
+import { ChevronRight, CircleAlert, CirclePlus, Lock, RotateCcw, X } from "lucide";
+import { icon, tokenMilliseconds } from "./drawn.ts";
 import type { Project } from "../../../src/project/bundle.ts";
 import {
   DEFAULTS_ALL,
@@ -65,6 +65,16 @@ import { CAPTURES_KEYS, chordName, chordOf, chordsOverlap, type Chord } from "./
 import { message, trouble as troublePanel } from "./trouble.ts";
 
 /** The sections, in the order the list draws them. */
+/**
+ * How long Settings ▸ Hotkeys' "already used" note stays before it fades,
+ * and how long the fade takes, in milliseconds (pre-MVP polish, 2026-12-03,
+ * Noah: it "should not remain indefinitely"). The stylesheet's
+ * `--duration-hotkey-note` and `--duration-hotkey-note-fade` say the same;
+ * these are what is used where there is no stylesheet.
+ */
+export const HOTKEY_NOTE_STAYS = 4000;
+export const HOTKEY_NOTE_FADES = 400;
+
 export const SETTINGS_SECTIONS = [
   "General",
   "New Project Defaults",
@@ -588,12 +598,26 @@ export function openSettingsDialog(into: HTMLElement, options: SettingsDialogOpt
     // What a screen reader calls it: with its heading where the name is under more than one ("Spellcheck (Notes)").
     const spoken = command.heading !== undefined && shared.has(command.label) ? `${command.label} (${command.heading})` : command.label;
     const chips = element("div", { className: "settings__chips" });
-    const note = element("p", { className: "settings__cell-note", hidden: true });
+    // "Ctrl + F is already used by Search.": red, with an icon as well as the
+    // colour, floating under the cell so nothing moves, and gone by itself a
+    // few seconds later (pre-MVP polish, 2026-12-03). Not a toast: it is the
+    // cell's, and only while the writer is looking at it.
+    const note = element("p", { className: "settings__cell-note", hidden: true, role: "status" });
     note.setAttribute("aria-live", "polite");
+    const noteWords = element("span");
+    note.append(icon(CircleAlert, "settings__cell-note-icon"), noteWords);
+    let noteTimer: ReturnType<typeof setTimeout> | undefined;
     let controls: HTMLElement[] = [];
     const say = (words: string | undefined): void => {
-      note.textContent = words ?? "";
+      clearTimeout(noteTimer);
+      delete note.dataset["fading"];
+      noteWords.textContent = words ?? "";
       note.hidden = words === undefined;
+      if (words === undefined) return;
+      noteTimer = setTimeout(() => {
+        note.dataset["fading"] = "true";
+        noteTimer = setTimeout(() => say(undefined), tokenMilliseconds("--duration-hotkey-note-fade", HOTKEY_NOTE_FADES));
+      }, tokenMilliseconds("--duration-hotkey-note", HOTKEY_NOTE_STAYS));
     };
 
     /** Draw the chips again, and put focus on the one at `focusAt` (an index in `controls`, or `"add"`). */

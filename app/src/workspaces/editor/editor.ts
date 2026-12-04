@@ -57,6 +57,7 @@ import { KeyRepeatPacer } from "../../../../src/editing/key-repeat.ts";
 import { drawAttributesInPlace } from "../../../../src/editing/document-attributes.ts";
 import { keyLogCost, keyLogEdit, keyLogNote, keyLogOn } from "../../../../src/editing/key-timing.ts";
 import { exportScript } from "../../../../src/project/export-formats.ts";
+import { openProject } from "../../../../src/project/open.ts";
 import { GOALS_FILE, MANUSCRIPT_FILE } from "../../../../src/project/bundle.ts";
 import { chosenPlaceDisk } from "../../../../src/project/workspace-files.ts";
 import { DRAFTS_FOLDER, DRAFTS_INDEX, lockNames, openDraftFile, readDrafts } from "../../../../src/project/drafts.ts";
@@ -64,6 +65,7 @@ import { draftDesk, fileOnPaper, type OnPaper } from "../../../../src/project/dr
 import { openLockDialog } from "./lock-dialog.ts";
 import { openDraftTree } from "./draft-tree-dialog.ts";
 import { lockedDraftPill } from "./locked-pill.ts";
+import { draftPillFor, exportDrafts } from "./draft-pill.ts";
 import type { CourierPrimeFaces } from "../../../../src/pdf/render.ts";
 import {
   manuscriptSession,
@@ -478,28 +480,83 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
   // bundle, read from the model as it is *now* and nowhere near the save
   // routine, so an unsaved edit is in the file and nothing is saved as a side
   // effect. Cancelling writes nothing; success is silent (ADR-0031).
+  /**
+   * File ▸ Export As…: every format, and (pre-MVP polish, 2026-12-03) which
+   * draft — the one on the paper to begin with, its live words, unsaved typing
+   * included; any other read from its file, **only read**, a locked one never
+   * written — the surface's formatting an export may set, and the draft's name
+   * in the file's name or the title page's notes. Nothing in the project is
+   * written: the file goes only where the writer chooses.
+   */
   const exportAs = (): void => {
     if (session === undefined || view === undefined || into.querySelector("dialog[open]") !== null) return;
     const writing = session;
-    openExportDialog(into, {
-      formats: surface.exports.formats,
-      rangeProblem: surface.exports.rangeProblem,
-      pageCount: () => surface.counts.printedPages(writing.manuscript(), formatting),
-      write: (format, range, emphasis) =>
-        exportScript(format, {
-          // Outside the project: only to the place the writer has just chosen.
-          filesystem: chosenPlaceDisk(toolbox.writeChosen),
-          project: toolbox.project,
-          places: toolbox,
-          document: writing.manuscript,
-          faces: courierPrimeFaces,
-          range,
-          formatting,
-          ...(emphasis === undefined ? {} : { emphasis }),
-        }),
-      report: toolbox.report,
-      closed: () => view?.focus(),
-    });
+    const showing = desk.showing();
+    const paperFile = showing === undefined ? undefined : fileOnPaper(showing);
+    // Every draft's name, as the draft pill says it; none when the drafts would not read.
+    void readDrafts(disk, toolbox.project)
+      .then((drafts) => exportDrafts(drafts), () => undefined)
+      .then((offered) => {
+        if (gone || session !== writing || into.querySelector("dialog[open]") !== null) return;
+        const read = new Map<string, ReturnType<typeof writing.manuscript>>();
+        const documentOf = (file: string | undefined): ReturnType<typeof writing.manuscript> => {
+          if (file === undefined || file === paperFile) return writing.manuscript();
+          const found = read.get(file);
+          if (found === undefined) throw new Error("That draft could not be read.");
+          return found;
+        };
+        const formattingWith = (chosen: Readonly<Record<string, number>> = {}): Formatting => ({ ...formatting, ...chosen }) as Formatting;
+        const offeredFormatting = surface.project.formattingChoices
+          .filter((choice) => choice.kind === "choice")
+          .filter((choice) => surface.exports.formats.some((format) => format.formatting.includes(choice.id)))
+          .map((choice) => ({ choice, initial: Number((formatting as unknown as Record<string, unknown>)[choice.setting]) }));
+        openExportDialog(into, {
+          formats: surface.exports.formats,
+          rangeProblem: surface.exports.rangeProblem,
+          pageCount: (file, chosen) => {
+            try {
+              return surface.counts.printedPages(documentOf(file), formattingWith(chosen));
+            } catch {
+              return 0;
+            }
+          },
+          ...(offered === undefined || paperFile === undefined
+            ? {}
+            : {
+                drafts: {
+                  choices: offered,
+                  initial: paperFile,
+                  read: async (file) => {
+                    if (file === paperFile || read.has(file)) return undefined;
+                    try {
+                      // Read, never opened for writing: nothing is saved over it.
+                      read.set(file, (await openProject(disk, toolbox.project, surface, file)).document);
+                      return undefined;
+                    } catch (error) {
+                      return `Write-ist could not read that draft, so it cannot be exported. Nothing has been changed. ${message(error)}`;
+                    }
+                  },
+                },
+              }),
+          formatting: offeredFormatting,
+          write: (format, range, emphasis, more) =>
+            exportScript(format, {
+              // Outside the project: only to the place the writer has just chosen.
+              filesystem: chosenPlaceDisk(toolbox.writeChosen),
+              project: toolbox.project,
+              places: toolbox,
+              document: () => documentOf(more.draft),
+              faces: courierPrimeFaces,
+              range,
+              formatting: formattingWith(more.formatting),
+              ...(emphasis === undefined ? {} : { emphasis }),
+              ...(more.nameSuffix === undefined ? {} : { nameSuffix: more.nameSuffix }),
+              ...(more.titlePageNote === undefined ? {} : { titlePageNote: more.titlePageNote }),
+            }),
+          report: toolbox.report,
+          closed: () => view?.focus(),
+        });
+      });
   };
 
   // The title page is the surface's extra hook (ADR-0046): its own dialog,
@@ -754,6 +811,36 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
   };
 
   /**
+   * The draft pill at the foot (`draft-pill.ts`): the draft on the paper, and
+   * for an open one the name its lock will take, read from the drafts on
+   * disk — only read, never written — whenever a draft goes on the paper or
+   * one is locked. Until that read lands the pill keeps what it said; a read
+   * that fails hides it rather than guess.
+   */
+  const drawDraftPill = (): void => {
+    const showing = desk.showing();
+    if (showing === undefined) {
+      toolbox.pills.setDraft(undefined);
+      return;
+    }
+    void readDrafts(disk, toolbox.project).then(
+      (drafts) => {
+        if (!gone && desk.showing() === showing) toolbox.pills.setDraft(draftPillFor(showing, drafts));
+      },
+      () => {
+        if (!gone && desk.showing() === showing) toolbox.pills.setDraft(undefined);
+      },
+    );
+  };
+  const stopListeningForDraft = toolbox.pills.whenDraftAsked(() => openTree());
+  /** Lock, and the pill then says the name the next lock will take. */
+  const lockAndSay: typeof desk.lock = async (choice) => {
+    const wrong = await desk.lock(choice);
+    if (wrong === undefined) drawDraftPill();
+    return wrong;
+  };
+
+  /**
    * Read a draft for the paper: an open one to write in, or a locked one to
    * read. Answers how to put it there, which the desk does at once; or
    * `undefined` when it would not read — the writer has been told, and nothing
@@ -812,6 +899,11 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
         report: toolbox.report,
         setSaved: toolbox.pills.setSaved,
         setStatus: toolbox.pills.setStatus,
+        // The keys in the paper: a click on the desk, on chrome, into a
+        // dialog or to another workspace takes the highlight off a selection,
+        // and its count with it. Not the window's focus: behind another
+        // window, the keys and the highlight are still on the paper.
+        selectionShown: () => view?.hasFocus() === true,
         setGoal: toolbox.pills.setGoal,
         ledger: toolbox.ledger,
         whenSwitchedAway: toolbox.window.whenSwitchedAway,
@@ -873,7 +965,17 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
         // press (`src/editing/key-repeat.ts`); let go, the paper is laid out.
         keydown: (_editor, event) => keys.down(event),
         keyup: (_editor, event) => keys.up(event, writing),
-        blur: () => keys.away(writing),
+        // A selection's words show only while the keys are in the paper,
+        // where its highlight is (2026-12-03): said again as they come and go.
+        focus: () => {
+          writing.showCounts();
+          return false;
+        },
+        blur: () => {
+          keys.away(writing);
+          writing.showCounts();
+          return false;
+        },
         ...(locked ? {} : { beforeinput: (_editor: EditorView, event: Event) => event instanceof InputEvent && keys.input(event) }),
       },
       dispatchTransaction: (transaction) => {
@@ -958,6 +1060,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     panels.attach(view);
     commentLayer.attach(view, locked);
     drawLockedPill();
+    drawDraftPill();
     shown(writing);
     writing.showCounts();
     writing.showGoal();
@@ -994,7 +1097,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
       (drafts) => {
         const now = desk.showing();
         if (gone || now?.kind !== "open" || now.open !== open || into.querySelector("dialog[open]") !== null) return;
-        openLockDialog(into, { names: lockNames(drafts, open), lock: desk.lock, closed: () => view?.focus() });
+        openLockDialog(into, { names: lockNames(drafts, open), lock: lockAndSay, closed: () => view?.focus() });
       },
       (error: unknown) => toolbox.report(`Write-ist could not read this project's drafts. ${message(error)}`),
     );
@@ -1032,6 +1135,17 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
 
   return {
     focus: () => view?.focus(),
+    // Ctrl+A with the keys off the paper (2026-12-03): the manuscript's words,
+    // a locked draft's too (a selection writes nothing), and the keys on the
+    // paper, as Ctrl+A on the paper would leave them. Text positions only, so
+    // the surface keeps whatever it keeps out of a selection (the title page).
+    selectAll: () => {
+      const editing = view;
+      if (editing === undefined || hidden) return;
+      const { doc } = editing.state;
+      editing.dispatch(editing.state.tr.setSelection(TextSelection.between(doc.resolve(0), doc.resolve(doc.content.size))));
+      editing.focus();
+    },
     // Another workspace's tab: the manuscript saved now, as on switching away
     // (ADR-0028), the caret's place kept, and the paper's menus put away.
     hide: () => {
@@ -1070,6 +1184,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
         toolbox.memory.stop();
         clearInterval(goalClock);
         stopListeningForGoals();
+        stopListeningForDraft();
         stopListeningForDetails();
         stopSharingNames();
         stopFillingJumpTo();
@@ -1098,6 +1213,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
       document.removeEventListener("scroll", holdCentred, true);
       clearInterval(goalClock);
       stopListeningForGoals();
+      stopListeningForDraft();
       stopListeningForDetails();
       stopSharingNames();
       stopFillingJumpTo();

@@ -271,6 +271,11 @@
   --space-desk-edge: var(--space-panel);
   /** Between neighbouring pills along the foot (§2.3). */
   --space-pill-gap: var(--space-panel);
+  /**
+   * Between the draft pill and the name pill under it (2026-12-04): tighter
+   * than neighbours along a row, so the two read as one pair.
+   */
+  --space-pill-stack: var(--space-tight);
   /** The save pill's icon (§4), a step up from the 14px of the panels. */
   --size-icon-large: 16px;
   /**
@@ -282,6 +287,22 @@
   --duration-saving: 3s;
   /** One pulse of the saving icon, bright to dim and back: one a second. */
   --duration-save-pulse: calc(var(--duration-saving) / 3);
+  /**
+   * The project's name pill (`name-pill.ts`, pre-MVP polish, 2026-12-03): **the
+   * one constant for its cap**, in characters of the interface's monospaced
+   * face (Noah's list said 25; 18 keeps it clear of the Goal and draft pills
+   * on a narrow window). A name longer than that fades out over the last
+   * `--size-project-pill-fade` of the pill, and while the pointer or the keys
+   * are on it slides to its end and back once every
+   * `--duration-project-pill-scroll`.
+   */
+  --count-project-pill-chars: 18;
+  /** One character of the interface's face. */
+  --size-character: 1ch;
+  --size-project-pill-fade: 16px;
+  --duration-project-pill-scroll: 9s;
+  --image-project-pill-fade-end: linear-gradient(to right, transparent, var(--colour-raised));
+  --image-project-pill-fade-start: linear-gradient(to left, transparent, var(--colour-raised));
   --space-tab-gap: 32px;
   /**
    * The paper fading off under the window's top and bottom edges: bands as
@@ -376,6 +397,12 @@
   --size-desk-height: 100vh;
   /** The room left under a column for the pills along the foot of the desk. */
   --space-desk-foot: 52px;
+  /**
+   * The same under the Editor's side columns, which have the draft pill a row
+   * above the name (2026-12-04): that row and its gap more, so a long scenes
+   * list stops above the draft pill rather than running under it.
+   */
+  --space-column-foot: calc(var(--space-desk-foot) + var(--size-pill) + var(--space-pill-stack));
 
   /* --- Spacing --------------------------------------------------------- */
 
@@ -414,6 +441,16 @@
   /* --- Motion ---------------------------------------------------------- */
 
   --duration-quick: 90ms;
+
+  /**
+   * Settings ▸ Hotkeys' "already used" note (pre-MVP polish, 2026-12-03):
+   * how long it stays, how long it takes to fade, and that it floats over
+   * the row under its cell. `HOTKEY_NOTE_STAYS` and `HOTKEY_NOTE_FADES` in
+   * `settings.ts` say the same two durations.
+   */
+  --duration-hotkey-note: 4s;
+  --duration-hotkey-note-fade: 400ms;
+  --layer-hotkey-note: 2;
 }
 
 /* --- Drop-down menus (the desk design, §2.4) ------------------------------ */
@@ -692,6 +729,18 @@
   /** A tab's ×. */
   --size-notes-tab-close: 20px;
   /**
+   * A tab that is not the note in front (pre-MVP polish, 2026-12-03): its
+   * name the faint ink taken over a third of the way to the desk, on a fill
+   * half-way from a pill's to the desk's. Dimmed twice after Noah tried it
+   * ("noticeably more", then "clearly receding"): about 2.4:1, from 4.9:1 and
+   * then 3.2:1. Enough to find a tab by its name, not to read it like body
+   * text: below the 3:1 asked of a control's parts, by the owner's choice,
+   * because the pointer or the keys on it bring it back to full. Held between
+   * 2.2 and 2.5 to 1 (`notes-and-plan-look.test.ts` works it out).
+   */
+  --colour-notes-tab-behind: color-mix(in srgb, var(--colour-faint) 62%, var(--colour-base));
+  --colour-notes-tab-behind-fill: color-mix(in srgb, var(--colour-raised) 50%, var(--colour-base));
+  /**
    * Room round the scrolling row of tabs for the pills' shadows, which reach
    * this far below a pill (`--shadow-float`), so the row does not cut them off.
    */
@@ -827,24 +876,32 @@
    */
   --colour-plan-beat: color-mix(in srgb, var(--colour-faint) 55%, var(--colour-raised));
   /**
-   * A card's nine colours, three by three in the colour picker: the palette
-   * the app already speaks in, and the rest of its family (gruvbox's bright
-   * row) — orange, purple and aqua — and sand, the family's pale ink, so the
-   * last of the nine is a light card rather than a second grey. Each is drawn
-   * as a tint over the card's grey so a page of cards stays quiet.
+   * A card's nine colours, three by three in the colour picker, **the same in
+   * every theme** (pre-MVP polish, 2026-12-03, Noah: "Plan Workspace card
+   * colors to NOT be theme dependent"). Each is a fixed face, deep enough
+   * that one fixed ink reads on all nine at 4.9:1 or better, and the nine are
+   * spread in lightness as well as hue so that they stay apart with the two
+   * commonest colour blindnesses (ΔE 9.5 at the least, 19.8 to any eye).
+   * Not one of them is a theme token, so a card looks the same on a dark desk
+   * and a light one; `notes-and-plan-look.test.ts` works all of that out.
+   * The names are the plan file's (`CARD_COLOURS`): a card keeps its colour.
    */
-  --colour-plan-plain: var(--colour-border-strong);
-  --colour-plan-yellow: var(--colour-accent);
-  --colour-plan-orange: var(--colour-orange);
-  --colour-plan-red: var(--colour-alarm);
-  --colour-plan-purple: #d3869b;
-  --colour-plan-blue: var(--colour-info);
-  --colour-plan-aqua: #8ec07c;
-  --colour-plan-green: var(--colour-affirm);
-  --colour-plan-sand: var(--colour-text);
-  --mix-plan-card: 22%;
-  --mix-plan-card-edge: 55%;
-  --mix-plan-swatch: 70%;
+  --colour-plan-card-plain: #4d4845;
+  --colour-plan-card-sand: #786950;
+  --colour-plan-card-yellow: #826503;
+  --colour-plan-card-orange: #853c00;
+  --colour-plan-card-red: #711e19;
+  --colour-plan-card-purple: #4d2f52;
+  --colour-plan-card-blue: #09507f;
+  --colour-plan-card-aqua: #1c7772;
+  --colour-plan-card-green: #4c6630;
+  /** The words on a card, and its hints (a placeholder, the grip): fixed, as the faces are. */
+  --colour-plan-card-ink: #fbf5e9;
+  /** A step quieter, for an open card's description: still 4.5:1 on every face. */
+  --colour-plan-card-ink-muted: #f3ebdc;
+  --colour-plan-card-ink-faint: #ddd3c1;
+  /** What a field on an open card is darkened toward while it is typed in: fixed too. */
+  --colour-plan-card-shade: #141414;
 }
 
 /* --- Comments (ADR-0018; the desk design, §5; `comment-cards.ts`, `comments.css`) --- */
@@ -852,12 +909,37 @@
 :root {
   /**
    * The family's bright orange: the handoff's `accents.orange`. Comments are
-   * drawn in it and nothing else on the desk is, so a remark is never taken for
-   * a heading's gold or a transition's red. Plan's orange card is this one too.
+   * drawn in it and nothing else on the paper is, so a remark is never taken for
+   * a heading's gold or a transition's red. A running sprint's Goal pill, off
+   * the paper, is drawn in it too (`--colour-goal-sprint`).
    */
   --colour-orange: #fe8019;
+  /**
+   * The same orange, lighter (2026-12-04): its hue (27°) at full saturation,
+   * about ten steps of lightness (CIE L*) up. The pills' words step from muted
+   * to text under the pointer, about sixteen steps; a full sixteen here turns
+   * the orange to peach, so it goes ten. 7.9:1 on a pill's fill.
+   */
+  --colour-orange-light: #ffab66;
   /** A comment's highlight, underline, connector, dot and lit card's edge. */
   --colour-comment: var(--colour-orange);
+
+  /**
+   * The Goal pill's numbers while a sprint runs (2026-12-03): the pill dropped
+   * the word "sprint", so the orange says it. 5.8:1 on the pill's fill, worked
+   * out in every theme by `goals-dialog.test.ts`. A light theme must give its
+   * own, darker orange here (gruvbox light's `#af3a03` is 4.9:1 on its fill):
+   * this one is only 2.0:1 on a light desk.
+   */
+  --colour-goal-sprint: var(--colour-orange);
+  /**
+   * The same numbers with the pointer or the keys on the pill (2026-12-04): a
+   * step brighter, as the other pills' words are. A pill keeps its fill then,
+   * so this reads on `--colour-raised` too: 7.9:1 (5.8:1 for the sprint at
+   * rest), worked out in every theme by `goals-dialog.test.ts`. A light theme
+   * gives its own here, as for `--colour-goal-sprint`.
+   */
+  --colour-goal-sprint-hover: var(--colour-orange-light);
 
   /** The tint over a comment's words: 16% of the orange, 28% while it is lit. */
   --mix-comment-highlight: 16%;

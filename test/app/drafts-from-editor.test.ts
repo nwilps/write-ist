@@ -12,7 +12,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { ChevronLeft, createElement, Lock } from "lucide";
+import { ChevronLeft, CircleQuestionMark, createElement, Lock } from "lucide";
 import type { EditorView } from "prosemirror-view";
 import { mountShell, type MountedShell } from "../../app/src/shell/shell.ts";
 import { MANUSCRIPT_FILE, type Project } from "../../src/project/bundle.ts";
@@ -163,7 +163,7 @@ async function lockAs(into: HTMLElement, kind: "first" | "Revision" | "New Draft
 }
 
 async function openTree(into: HTMLElement): Promise<HTMLDialogElement> {
-  fileItem(into, "Draft Tree…")!.click();
+  fileItem(into, "Show Draft Tree…")!.click();
   await vi.waitFor(() => expect(dialog()?.getAttribute("aria-label")).toBe("Draft Tree"));
   return dialog()!;
 }
@@ -228,13 +228,72 @@ async function newPaper(before: EditorView): Promise<EditorView> {
 }
 
 describe("the File menu", () => {
-  it("offers Lock this Draft… and Draft Tree…, and the desk has no draft pill", async () => {
+  it("offers Lock this Draft… and Draft Tree…", async () => {
     const into = await editing();
     expect(fileItem(into, "Lock this Draft…")).toBeDefined();
-    expect(fileItem(into, "Draft Tree…")).toBeDefined();
-    const pills = [...into.querySelectorAll(".pill")].map((pill) => pill.textContent ?? "");
-    expect(pills.some((words) => /draft/i.test(words))).toBe(false);
+    expect(fileItem(into, "Show Draft Tree…")).toBeDefined();
     expect(into.querySelector(".locked-draft")).toBeNull();
+  });
+});
+
+/**
+ * The draft pill at the foot (pre-MVP polish, 2026-12-03; Noah: "A way to see
+ * which Draft you are in at a glance"), which replaces "no draft pill on the
+ * desk": after the name pill and before the Goal pill, on every draft.
+ */
+describe("the draft pill", () => {
+  const draftPill = (into: HTMLElement) => into.querySelector<HTMLButtonElement>(".pills--left .pill--draft")!;
+  const says = (into: HTMLElement): string => `${draftPill(into).dataset["draft"]} ${draftPill(into).textContent}`;
+
+  it("sits above the project's name, the name and the Goal pill a row below, and names the draft a lock would make", async () => {
+    const into = await editing();
+    await vi.waitFor(() => expect(draftPill(into).hidden).toBe(false));
+    // Stacked a row up (2026-12-04): the draft, then the row the name and the Goal pill share.
+    const left = into.querySelector(".pills--left")!;
+    expect([...left.children].map((part) => part.classList[1] ?? part.className)).toEqual(["pill--draft", "pills__row"]);
+    expect([...left.querySelector(".pills__row")!.children].map((pill) => pill.classList[1])).toEqual(["pill--project", "pill--goal"]);
+    // Never locked: the one name its first lock takes, with a question mark.
+    expect(says(into)).toBe("open 1");
+    expect(draftPill(into).querySelector("svg")!.innerHTML).toBe(createElement(CircleQuestionMark).innerHTML);
+    // And after the lock, the next: the revision, which the dialog starts on.
+    await lockAs(into, "first");
+    await vi.waitFor(() => expect(says(into)).toBe("open 1.1"));
+    await openLock(into);
+    expect(lockTitle()).toBe("Lock as 1.1?");
+  });
+
+  it("shows a lock and the draft's name while a locked draft is read, and the open draft's again after", async () => {
+    inventedDrafts();
+    const into = await editing();
+    await vi.waitFor(() => expect(says(into)).toBe("open 3.1"));
+    const before = view();
+    await openTree(into);
+    nodeCalled("Draft 1, locked").click();
+    await newPaper(before);
+    await vi.waitFor(() => expect(says(into)).toBe("locked 1"));
+    expect(draftPill(into).querySelector("svg")!.innerHTML).toBe(createElement(Lock).innerHTML);
+    expect(draftPill(into).getAttribute("aria-label")).toBe("Locked draft: Draft 1. Open the Draft Tree");
+    // The tooltip says it in full too: the pill itself shows only the icon and "1".
+    expect(draftPill(into).title).toBe("Locked draft: Draft 1. Open the Draft Tree");
+    const reading = view();
+    cardButton(into, "Return to live").click();
+    await newPaper(reading);
+    await vi.waitFor(() => expect(says(into)).toBe("open 3.1"));
+  });
+
+  it("opens the Draft Tree when pressed, as its neighbours open what they name", async () => {
+    const into = await editing();
+    await vi.waitFor(() => expect(draftPill(into).hidden).toBe(false));
+    draftPill(into).click();
+    await vi.waitFor(() => expect(dialog()?.getAttribute("aria-label")).toBe("Draft Tree"));
+  });
+
+  it("writes nothing to say what it says: the drafts are only read", async () => {
+    inventedDrafts();
+    const index = read(DRAFTS_INDEX);
+    const into = await editing();
+    await vi.waitFor(() => expect(says(into)).toBe("open 3.1"));
+    expect(read(DRAFTS_INDEX)).toBe(index);
   });
 });
 

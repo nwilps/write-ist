@@ -56,7 +56,7 @@ application.
 - Declare **keyboard shortcuts**, which then appear in Settings ▸ Hotkeys under its name — from
   Home too — where the writer may rebind every one of them.
 - Open Write-ist's **own menus** and **confirm dialogs**, in its own words, and place the
-  application's **File menu** (Save Project, Open Project, Edit Project Details…, Settings…, Home).
+  application's **File menu** (Save Project, Edit Project Details…, Settings…, Open Project…, Go Home).
 - Answer the writer's **one Undo and Redo** from its own history, and be listed in **View ▸ Hotkeys**
   (Ctrl+K) whenever it is on screen.
 - Declare **settings switches**, which the application draws for it in Settings, Edit Project
@@ -295,6 +295,7 @@ can talk to you:
 | `hide()`     | no       | The writer chose another tab. You stay mounted, out of sight. Save what is waiting, keep the place, stop answering keys. |
 | `show()`     | no       | Back on screen after `hide`. Take the keys again: the shell has taken them from the workspace that left, so focus your natural place (the paper, the note, the board). |
 | `focus()`    | no       | Give the keys back, when one of the application's menus closes. |
+| `selectAll()` | no      | Ctrl+A was pressed while the keys were in nothing that takes text (added 2026-12-03). Select your own words (the manuscript, the open note) and focus them. Without it, Ctrl+A does nothing on your screen; it never selects the whole window. A field, a box or an editable text keeps the webview's own Ctrl+A, so your writing area needs nothing for that. |
 | `relocate(move)` | no   | The project is being renamed, which moves its folder. Run `move` at a moment you are not writing, and go on writing where it went. An open file does this for you: `file.relocate(move)`. Any workspace that writes files should have it. |
 
 **Cleanup.** When you come down, the toolbox puts away what it can on its own: **a place still
@@ -438,12 +439,22 @@ workspace's are its own, and the ones on screen are always the on-screen workspa
 
 ```ts
 toolbox.pills.setStatus("w. 1,204");                         // the counts pill; "" hides it
+toolbox.pills.setStatus("w. 12", { label: "Words in selection", holds: "w. 1,204" }); // not the usual line: says what it is, keeps the usual line's width
 toolbox.pills.setGoal({ text: "312 / 500", kind: "words", state: "short" }); // or undefined to hide
+toolbox.pills.setGoal({ text: "312 / 500", label: "Today's goal: 312 of 500 words", kind: "words", state: "short" }); // label: tooltip and spoken name
 const stopGoals = toolbox.pills.whenGoalsAsked(() => openMyGoals()); // the counts or Goal pill was pressed
 toolbox.pills.setSaved("unsaved");                           // only if you do not use files.open
 toolbox.pills.setSpellcheck(true);                           // shown while your spellcheck is on
 toolbox.pills.setBesideBar(myPill);                          // a pill of your own beside the workspace bar; undefined removes it
+toolbox.pills.setDraft({ text: "1.1", locked: false, label: "Open draft, will lock as Draft 1.1" }); // or undefined
+const stopDraft = toolbox.pills.whenDraftAsked(() => openMyDrafts()); // the draft pill was pressed
 ```
+
+The draft pill (added 2026-12-03) sits directly above the project's name (a row up since 2026-12-04;
+the Goal pill stays beside the name) and says which
+draft is on the paper: a lock for a locked one, a question mark for an open one, then the bare name
+(`1.1`). Your `label` is what a screen reader hears and the tooltip says, so say it in full. Only the Editor
+fills it today; a workspace with no drafts leaves it hidden.
 
 The pill beside the bar is yours to fill and dress; the application floats it just right of the
 workspace bar, or a row lower on a narrow window, and shows it only while your workspace is on
@@ -580,9 +591,9 @@ const file = toolbox.menus.drop(button, { label: "File", access: "f", items });
 file.dispose();                                    // when you come down
 ```
 
-**The application's File menu** (ADR-0045, amended 2026-12-02): Save Project, Open Project, Edit
-Project Details…, Settings… and Home, the rows the Editor's File menu has, on a "File [Alt + F]"
-button. Say how you save, and place it — Notes and Plan put it just right of the workspace bar:
+**The application's File menu** (ADR-0045, amended 2026-12-02 and 2026-12-03): Save Project, Edit
+Project Details…, Settings…, Open Project… and Go Home, the rows the Editor's File menu has, on a
+"File [Alt + F]" button. Say how you save, and place it — Notes and Plan put it just right of the workspace bar:
 
 ```ts
 const file = toolbox.menus.fileMenu({ save, into, closed: () => focus() });

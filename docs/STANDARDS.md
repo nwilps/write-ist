@@ -57,6 +57,15 @@ name which is which.
 > misdiagnosed twice as scroll anchoring before anyone printed the scroll position: 2243 →
 > 2221, one row height. The dragged row now fades instead of disappearing.
 
+**Redraw a control in place: change the words of its text node, never swap the node.** A
+press is half a click, and whatever it set off may redraw the control before the release.
+
+> The Goal pill stopped opening the Goals dialog in the real app, though every test passed
+> (#180, 2026-12-03). A press on it took the keys from the paper; the paper's blur said the
+> counts again, and the pills were drawn afresh with `textContent`, a new text node in each.
+> WebKitGTK drops the click of a press whose node has left the document. jsdom does not, so
+> only the real app showed it. `say` in `shell.ts` now changes a pill's words in place.
+
 **Ask what an element was holding open before taking it out of flow.** Whatever was quietly
 contributing height goes with it.
 

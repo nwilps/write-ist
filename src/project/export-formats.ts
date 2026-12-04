@@ -13,6 +13,7 @@ import type { PageRange, PdfEmphasis } from "../screenplay/pdf-pages.ts";
 import type { Formatting } from "../screenplay/formatting.ts";
 import type { Project } from "./bundle.ts";
 import { fountainCopyOf } from "../screenplay/fountain-copy.ts";
+import { withTitlePageNote } from "../screenplay/title-page.ts";
 import { saveCopy, suggestedCopyName } from "./copy.ts";
 import { exportPdf, suggestedPdfName } from "./export-pdf.ts";
 import type { Filesystem } from "./filesystem.ts";
@@ -46,6 +47,14 @@ export interface ExportFormat {
   readonly pageRange: boolean;
   /** Whether the format is set in type, so this export can print headings and transitions bold. */
   readonly emphasis: boolean;
+  /**
+   * The surface's formatting choices (`FormattingChoice.id`) this export may
+   * set for itself, the project's own left as they are: PDF's blank lines
+   * before scene headings. None for a format without pages. Added 2026-12-03.
+   */
+  readonly formatting: readonly string[];
+  /** Whether a line can be put in the title page's notes for this export: the draft's name. Added 2026-12-03. */
+  readonly titlePageNote: boolean;
   /** What the writer is told when the file could not be written. */
   readonly failure: string;
   readonly suggestedName: (project: Project) => string;
@@ -61,6 +70,8 @@ export const EXPORT_FORMATS: readonly ExportFormat[] = [
     writable: true,
     pageRange: true,
     emphasis: true,
+    formatting: ["blank-lines"],
+    titlePageNote: true,
     failure: "Write-ist could not export the PDF.",
     suggestedName: suggestedPdfName,
     chooseLocation: (places, name) => places.choosePdfLocation(name),
@@ -74,6 +85,9 @@ export const EXPORT_FORMATS: readonly ExportFormat[] = [
     writable: true,
     pageRange: false,
     emphasis: false,
+    // Blank lines before a heading are the paper's; a Fountain copy keeps the script's own.
+    formatting: [],
+    titlePageNote: true,
     failure: "Write-ist could not export the Fountain copy.",
     suggestedName: (project) => suggestedCopyName(project, "fountain"),
     chooseLocation: (places, name) => places.chooseCopyLocation(name),
@@ -88,6 +102,8 @@ export const EXPORT_FORMATS: readonly ExportFormat[] = [
     writable: false,
     pageRange: false,
     emphasis: false,
+    formatting: [],
+    titlePageNote: false,
     failure: "Write-ist cannot export Final Draft files yet.",
     suggestedName: (project) => `${project.marker.name}.fdx`,
     chooseLocation: async () => undefined,
@@ -107,17 +123,44 @@ export interface ExportJob {
   readonly formatting?: Formatting;
   /** Which types this export prints bold (Export As). Default: none. */
   readonly emphasis?: PdfEmphasis;
+  /**
+   * Words put after the name the save dialog offers, before its extension —
+   * the draft's, `Night Ferry - Draft 1.1.pdf`. Absent: the name as always.
+   * Added 2026-12-03.
+   */
+  readonly nameSuffix?: string;
+  /**
+   * A line put in this export's title page notes — the draft's name — for a
+   * format that has a title page (`titlePageNote`); the script itself is not
+   * changed. Absent: the title page as written. Added 2026-12-03.
+   */
+  readonly titlePageNote?: string;
 }
 
-/** Ask where, then write. `false`: the writer cancelled the save dialog and nothing was written. */
+/** The name the save dialog offers, with `suffix` before its extension: `Night Ferry - Draft 1.1.pdf`. */
+export function withNameSuffix(name: string, suffix: string | undefined): string {
+  const cleaned = suffix?.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "").trim();
+  if (cleaned === undefined || cleaned === "") return name;
+  const dot = name.lastIndexOf(".");
+  return dot <= 0 ? `${name} - ${cleaned}` : `${name.slice(0, dot)} - ${cleaned}${name.slice(dot)}`;
+}
+
+/**
+ * Ask where, then write. `false`: the writer cancelled the save dialog and
+ * nothing was written. **Nothing in the project is written**: the script is
+ * read (`document`), the file goes only where the writer chose, and every
+ * format refuses the project's own drafts. With none of the 2026-12-03
+ * options asked for, the file is byte for byte what it always was.
+ */
 export async function exportScript(format: ExportFormat, job: ExportJob): Promise<boolean> {
   if (!format.writable) throw new Error(format.failure);
-  const destination = await format.chooseLocation(job.places, format.suggestedName(job.project));
+  const destination = await format.chooseLocation(job.places, withNameSuffix(format.suggestedName(job.project), job.nameSuffix));
   if (destination === undefined) return false;
+  const read = job.document();
   await format.write({
     filesystem: job.filesystem,
     project: job.project,
-    document: job.document(),
+    document: format.titlePageNote && job.titlePageNote !== undefined ? withTitlePageNote(read, job.titlePageNote) : read,
     faces: job.faces,
     destination,
     range: format.pageRange ? job.range : undefined,

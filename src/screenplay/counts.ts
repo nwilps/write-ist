@@ -11,6 +11,10 @@ import type { Node as EditorNode } from "prosemirror-model";
 
 const WITH_COMMAS = new Intl.NumberFormat("en-US");
 
+/**
+ * The counts pill's line. With words selected, `words` is the selection's,
+ * shown in the total's place (2026-12-03): `p. ~3 / 112 | w. 123`.
+ */
 export function countsText(page: number, totalPages: number, words: number): string {
   const here = totalPages <= 0 ? 0 : page;
   return `p. ~${WITH_COMMAS.format(here)} / ${WITH_COMMAS.format(totalPages)} | w. ${WITH_COMMAS.format(words)}`;
@@ -27,6 +31,31 @@ export function wordsIn(doc: EditorNode): number {
   let total = 0;
   doc.forEach((node) => {
     total += wordsOfLine(node);
+  });
+  return total;
+}
+
+/**
+ * Words in a selection, `from` to `to`, by the same rule: a line wholly
+ * inside it counts as `wordsIn` counts it (remembered, so selecting the whole
+ * script costs no more than its count), and a line it cuts counts the words of
+ * its part, a word cut in two by the edge being one. Cut material and the
+ * title page count nothing. Only the lines the selection touches are visited:
+ * it is asked when the selection changes, never on a keystroke that leaves it
+ * empty (pre-MVP polish, 2026-12-03).
+ */
+export function wordsBetween(doc: EditorNode, from: number, to: number): number {
+  if (to <= from) return 0;
+  let total = 0;
+  doc.nodesBetween(from, to, (node, at) => {
+    if (at >= from && at + node.nodeSize <= to) total += wordsOfLine(node);
+    else if (node.type.name !== "title_line" && node.attrs["omitted"] !== true) {
+      const start = at + 1;
+      const text = node.textBetween(Math.max(from, start) - start, Math.min(to, start + node.content.size) - start).trim();
+      if (text !== "") total += text.split(/\s+/).length;
+    }
+    // Top-level lines only, as `wordsIn` counts them.
+    return false;
   });
   return total;
 }

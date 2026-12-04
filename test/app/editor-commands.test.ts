@@ -204,34 +204,54 @@ describe("the Editor's menus", () => {
       ]),
     );
 
-  it("hold what they held before the table, in the same order and groups", () => {
+  // Tidied (pre-MVP polish, 2026-12-03; Noah: "reorder, rename, and prettify
+  // some"): every command still here, each label a verb first, an ellipsis on
+  // each item that opens a dialog, related items together.
+  it("hold every command, tidied: verbs first, an ellipsis for a dialog, related items together", () => {
     expect(drawn()).toEqual({
       File: [
         "Save Project[Ctrl + S]",
         "Export As…",
         "---",
         "Lock this Draft…",
-        "Draft Tree…",
+        "Show Draft Tree…",
         "---",
-        "Open Project",
         "Edit Project Details…",
         "---",
         "Settings…",
         "---",
-        "Home[Esc]",
+        "Open Project…",
+        "Go Home[Esc]",
       ],
-      Edit: ["Undo[Ctrl + Z]", "Redo[Ctrl + Y]", "---", "Edit Title Page…", "---", "Edit Goals…", "---", "Character List", "Location List"],
+      Edit: [
+        "Undo[Ctrl + Z]",
+        "Redo[Ctrl + Y]",
+        "---",
+        "Edit Title Page…",
+        "Edit Character List…",
+        "Edit Location List…",
+        "---",
+        "Edit Goals…",
+      ],
       View: [
-        "View Title Page",
-        "---",
-        "Spellcheck[Ctrl + ;]",
-        "---",
         "Zoom − ○○●○○ +",
         "Reset Zoom[Ctrl + 0]",
         "---",
-        "Hotkeys[Ctrl + K]",
+        "Spellcheck[Ctrl + ;]",
+        "---",
+        "View Title Page…",
+        "---",
+        "Show Hotkeys…[Ctrl + K]",
       ],
     });
+  });
+
+  it("lose no command in the tidying: every one they held before is still offered", () => {
+    const ids = Object.values(editorMenus(host()))
+      .flat()
+      .filter((entry) => !("divider" in entry)).length;
+    // File 8, Edit 6, View 5 — as before.
+    expect(ids).toBe(19);
   });
 
   it("run the command the table names", () => {
@@ -247,13 +267,13 @@ describe("the Editor's menus", () => {
     choose("Save Project");
     choose("Export As…");
     choose("Lock this Draft…");
-    choose("Draft Tree…");
-    choose("Open Project");
+    choose("Show Draft Tree…");
+    choose("Open Project…");
     choose("Edit Project Details…");
     choose("Settings…");
-    choose("Home");
+    choose("Go Home");
     choose("Edit Title Page…");
-    choose("View Title Page");
+    choose("View Title Page…");
     choose("Spellcheck");
     choose("Undo");
     choose("Redo");

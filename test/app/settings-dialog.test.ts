@@ -1216,9 +1216,10 @@ describe("Graveyard", () => {
     expect(modal.contains(confirm)).toBe(false);
     expect([...confirm.querySelectorAll(".project-dialog__line")].map((line) => line.textContent)).toEqual([
       'Exile "Quiet Road"?',
-      "This permanently deletes the project. It cannot be recovered.",
-      "Your writing history for it stays in your metrics.",
+      "It will be erased for good.",
     ]);
+    // Simpler (Noah, pre-MVP polish, 2026-12-03): what Exile does, and nothing about metrics.
+    expect(confirm.textContent).not.toMatch(/metric|history/i);
     expect(cancel.textContent).toBe(">Cancel[Esc]");
     expect(exile.textContent).toBe(">Exile[Enter]");
     expect(exile.disabled).toBe(false);

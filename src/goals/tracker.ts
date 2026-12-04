@@ -30,8 +30,18 @@ import { advanceSprint, sprintReached, sprintWritten, startSprint, type Sprint }
 
 /** What the Goal pill says, and how to colour it. */
 export interface GoalPill {
-  /** `320 / 500 today`, or `210 / 500 sprint`. */
+  /**
+   * `320 / 500`: the numbers alone, for the day's goal and a sprint alike. The
+   * words "today" and "sprint" came off the pill to free room in the row
+   * (Noah, 2026-12-03); a sprint is told by its colour (`kind`).
+   */
   readonly text: string;
+  /**
+   * The same in full, for a screen reader and the tooltip, so colour is never
+   * the only sign: `Today's goal: 320 of 500 words`, `Sprint: 210 of 500 words`.
+   * Optional, so a pill without one is still a pill.
+   */
+  readonly label?: string;
   readonly kind: "daily" | "sprint";
   /** Progress, met (the goal is reached) or exceeded (past it). A sprint is only progress. */
   readonly state: "progress" | "met" | "exceeded";
@@ -159,18 +169,24 @@ export class GoalsTracker {
   private pill(written: number, countsToday: boolean): GoalPill | undefined {
     // A sprint in progress takes the pill over from the day, whatever day it is.
     if (this.sprint !== undefined) {
+      const written = said(sprintWritten(this.sprint));
+      const target = said(this.sprint.target);
       return {
-        text: `${said(sprintWritten(this.sprint))} / ${said(this.sprint.target)} sprint`,
+        text: `${written} / ${target}`,
+        label: `Sprint: ${written} of ${target} words`,
         kind: "sprint",
         state: "progress",
       };
     }
     const { goal } = this.goals;
     if (goal === undefined || !countsToday) return undefined;
+    const state = written > goal ? "exceeded" : written === goal ? "met" : "progress";
+    const how = state === "exceeded" ? ", passed" : state === "met" ? ", met" : "";
     return {
-      text: `${said(written)} / ${said(goal)} today`,
+      text: `${said(written)} / ${said(goal)}`,
+      label: `Today's goal${how}: ${said(written)} of ${said(goal)} words`,
       kind: "daily",
-      state: written > goal ? "exceeded" : written === goal ? "met" : "progress",
+      state,
     };
   }
 }

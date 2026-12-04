@@ -184,11 +184,11 @@ describe("the Goal pill", () => {
   it("follows the day's words once a goal is set", async () => {
     const { session, pills } = await aSession();
     expect(session.setDailyGoal(10, ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"])).toBe(true);
-    expect(pills.at(-1)?.text).toBe("0 / 10 today");
+    expect(pills.at(-1)?.text).toBe("0 / 10");
     insertAt(session, 3, "one two three four five ");
-    expect(pills.at(-1)).toEqual({ text: "5 / 10 today", kind: "daily", state: "progress" });
+    expect(pills.at(-1)).toEqual({ text: "5 / 10", label: "Today's goal: 5 of 10 words", kind: "daily", state: "progress" });
     insertAt(session, 5, "six seven eight nine ten eleven ");
-    expect(pills.at(-1)).toEqual({ text: "11 / 10 today", kind: "daily", state: "exceeded" });
+    expect(pills.at(-1)).toEqual({ text: "11 / 10", label: "Today's goal, passed: 11 of 10 words", kind: "daily", state: "exceeded" });
   });
 
   it("shows a sprint, and the day's pill returns when it ends", async () => {
@@ -197,9 +197,9 @@ describe("the Goal pill", () => {
     expect(session.startSprint(49)).toBe(false);
     expect(session.startSprint(50)).toBe(true);
     insertAt(session, 3, "one two three ");
-    expect(pills.at(-1)?.text).toBe("3 / 50 sprint");
+    expect(pills.at(-1)?.text).toBe("3 / 50");
     session.endSprint();
-    expect(pills.at(-1)?.text).toBe("3 / 1,000 today");
+    expect(pills.at(-1)?.text).toBe("3 / 1,000");
   });
 
   it("is hidden when the goal is turned off", async () => {
