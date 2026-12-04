@@ -214,6 +214,11 @@ export interface DraftPill {
 /** A goal for the Goal pill: what it says, and the hooks the stylesheet colours it by. */
 export interface GoalPill {
   readonly text: string;
+  /**
+   * What `text` is, in full, for a screen reader and the tooltip (optional;
+   * 2026-12-03): the pill shows only its numbers, so this says whose they are.
+   */
+  readonly label?: string;
   readonly kind: string;
   readonly state: string;
 }

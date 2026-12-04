@@ -101,3 +101,14 @@ and clamped only where it is read.
 - **The sprint's pill text is `210 / 500 sprint`**, beside `320 / 500 today`, so the two read as a pair.
 - **`wordsIn` no longer counts title-page lines.** It did before, so the counts pill's words were a few
   too many on a script with a title page; it now agrees with the ledger's `wordCount`.
+
+## Amended 2026-12-03: the Goal pill shows only its numbers
+
+Noah (pre-MVP polish): the words "today" and "sprint" come off the Goal pill, to free room in the row of
+bottom pills beside the capped name pill and the draft pill. Point 7's `320 / 500 today` and
+`210 / 500 sprint` are now **`320 / 500`** and **`210 / 500`**, and the call above that paired the two
+texts is replaced. A running sprint is told by colour: **`--colour-goal-sprint`**, an orange, where the
+day's goal keeps the pill's usual ink (and met and passed their affirm and accent). Colour is never the
+only sign: the pill's tooltip and spoken name say it in full — *Today's goal: 320 of 500 words*,
+*Today's goal, met: …*, *Today's goal, passed: …*, *Sprint: 210 of 500 words* — carried as the pill's
+optional `label` (`GoalPill`). An addition: `TOOLBOX_VERSION` stays 3.

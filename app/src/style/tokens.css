@@ -896,12 +896,22 @@
 :root {
   /**
    * The family's bright orange: the handoff's `accents.orange`. Comments are
-   * drawn in it and nothing else on the desk is, so a remark is never taken for
-   * a heading's gold or a transition's red. Plan's orange card is this one too.
+   * drawn in it and nothing else on the paper is, so a remark is never taken for
+   * a heading's gold or a transition's red. A running sprint's Goal pill, off
+   * the paper, is drawn in it too (`--colour-goal-sprint`).
    */
   --colour-orange: #fe8019;
   /** A comment's highlight, underline, connector, dot and lit card's edge. */
   --colour-comment: var(--colour-orange);
+
+  /**
+   * The Goal pill's numbers while a sprint runs (2026-12-03): the pill dropped
+   * the word "sprint", so the orange says it. 5.8:1 on the pill's fill, worked
+   * out in every theme by `goals-dialog.test.ts`. A light theme must give its
+   * own, darker orange here (gruvbox light's `#af3a03` is 4.9:1 on its fill):
+   * this one is only 2.0:1 on a light desk.
+   */
+  --colour-goal-sprint: var(--colour-orange);
 
   /** The tint over a comment's words: 16% of the orange, 28% while it is lit. */
   --mix-comment-highlight: 16%;

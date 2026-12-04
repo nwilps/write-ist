@@ -441,6 +441,7 @@ workspace's are its own, and the ones on screen are always the on-screen workspa
 toolbox.pills.setStatus("w. 1,204");                         // the counts pill; "" hides it
 toolbox.pills.setStatus("w. 12", { label: "Words in selection", holds: "w. 1,204" }); // not the usual line: says what it is, keeps the usual line's width
 toolbox.pills.setGoal({ text: "312 / 500", kind: "words", state: "short" }); // or undefined to hide
+toolbox.pills.setGoal({ text: "312 / 500", label: "Today's goal: 312 of 500 words", kind: "words", state: "short" }); // label: tooltip and spoken name
 const stopGoals = toolbox.pills.whenGoalsAsked(() => openMyGoals()); // the counts or Goal pill was pressed
 toolbox.pills.setSaved("unsaved");                           // only if you do not use files.open
 toolbox.pills.setSpellcheck(true);                           // shown while your spellcheck is on

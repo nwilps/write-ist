@@ -108,3 +108,11 @@ body text's 4.5:1. It is the faint ink taken a fifth of the way to the desk
 (`--colour-notes-tab-behind`), about **3.2:1**, down from the 4.9:1 it first had. The pointer or
 the keys on a tab bring it back to the full text colour. `test/app/notes-and-plan-look.test.ts`
 works the ratio out for every theme the tokens set.
+
+## Amended 2026-12-03: a running sprint's Goal pill is orange
+
+The Goal pill lost its words "today" and "sprint" to free room in the row of pills (Noah). A running
+sprint is told by colour instead: **`--colour-goal-sprint`**, the family's orange (`#fe8019`), 5.8:1
+on the pill's fill. Colour is never the only sign: the pill's tooltip and spoken name still say
+*Today's goal: 320 of 500 words* or *Sprint: 210 of 500 words*. A light theme must give its own,
+darker orange there; `test/app/goals-dialog.test.ts` holds it to 4.5:1 in every theme the tokens set.

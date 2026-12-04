@@ -44,6 +44,7 @@ import { hearSelectAll, selectAllWith } from "./select-all.ts";
 import type {
   DetailsRequest,
   DraftPill,
+  GoalPill,
   StatusAside,
   MountedWorkspace,
   SaveState,
@@ -132,7 +133,7 @@ interface Pills {
   status: string;
   /** What the counts line is, when it is not the usual one (a selection's words, 2026-12-03). */
   statusAside: StatusAside | undefined;
-  goal: { readonly text: string; readonly kind: string; readonly state: string } | undefined;
+  goal: GoalPill | undefined;
   draft: DraftPill | undefined;
   saved: SaveState;
   spellcheck: boolean;
@@ -241,6 +242,16 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
     goal.hidden = pill === undefined;
     if (pill !== undefined) {
       goal.textContent = pill.text;
+      // The pill says only the numbers (2026-12-03); what they are is said in
+      // full to a screen reader and as the tooltip, so a sprint's orange is
+      // never the only sign of it.
+      if (pill.label === undefined) {
+        goal.removeAttribute("aria-label");
+        goal.removeAttribute("title");
+      } else {
+        goal.setAttribute("aria-label", pill.label);
+        goal.title = pill.label;
+      }
       goal.dataset["kind"] = pill.kind;
       goal.dataset["state"] = pill.state;
     }

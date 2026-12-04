@@ -363,8 +363,13 @@ button.pill:focus-visible {
   color: var(--colour-accent);
 }
 
+/*
+ * A sprint in its own orange (2026-12-03): the pill no longer says "sprint",
+ * so the colour tells it from the day's goal at a glance. Its tooltip and
+ * spoken name still say "Sprint".
+ */
 .pill--goal[data-kind="sprint"] {
-  color: var(--colour-text);
+  color: var(--colour-goal-sprint);
 }
 
 /* The save pill is a square holding one icon, drawn at 16px (§4). */

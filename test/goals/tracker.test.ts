@@ -31,7 +31,7 @@ describe("words written today", () => {
     const { goals } = tracker();
     goals.wordsChanged(-300);
     expect(goals.view(9000).today).toBe(0);
-    expect(goals.view(9000).pill?.text).toBe("0 / 500 today");
+    expect(goals.view(9000).pill?.text).toBe("0 / 500");
   });
 
   it("do not count a passage that was moved: cut it and the same words back", () => {
@@ -88,17 +88,18 @@ describe("the Goal pill", () => {
   it("shows the day's progress, stays after the goal is met, and shows when it is passed", () => {
     const { goals } = tracker();
     goals.wordsChanged(320);
-    expect(goals.view(1).pill).toEqual({ text: "320 / 500 today", kind: "daily", state: "progress" });
+    expect(goals.view(1).pill).toEqual({ text: "320 / 500", label: "Today's goal: 320 of 500 words", kind: "daily", state: "progress" });
     goals.wordsChanged(180);
-    expect(goals.view(1).pill).toEqual({ text: "500 / 500 today", kind: "daily", state: "met" });
+    expect(goals.view(1).pill).toEqual({ text: "500 / 500", label: "Today's goal, met: 500 of 500 words", kind: "daily", state: "met" });
     goals.wordsChanged(120);
-    expect(goals.view(1).pill).toEqual({ text: "620 / 500 today", kind: "daily", state: "exceeded" });
+    expect(goals.view(1).pill).toEqual({ text: "620 / 500", label: "Today's goal, passed: 620 of 500 words", kind: "daily", state: "exceeded" });
   });
 
   it("separates thousands", () => {
     const { goals } = tracker(2500);
     goals.wordsChanged(1234);
-    expect(goals.view(1).pill?.text).toBe("1,234 / 2,500 today");
+    expect(goals.view(1).pill?.text).toBe("1,234 / 2,500");
+    expect(goals.view(1).pill?.label).toBe("Today's goal: 1,234 of 2,500 words");
   });
 
   it("is hidden on a weekday the writer does not count", () => {
@@ -115,16 +116,17 @@ describe("the Goal pill", () => {
     goals.wordsChanged(300);
     goals.startSprint(500);
     goals.wordsChanged(210);
-    expect(goals.view(1).pill).toEqual({ text: "210 / 500 sprint", kind: "sprint", state: "progress" });
+    expect(goals.view(1).pill).toEqual({ text: "210 / 500", label: "Sprint: 210 of 500 words", kind: "sprint", state: "progress" });
     expect(goals.view(1).today).toBe(510); // the day went on counting
     goals.endSprint();
-    expect(goals.view(1).pill?.text).toBe("510 / 500 today");
+    expect(goals.view(1).pill?.text).toBe("510 / 500");
   });
 
   it("shows a sprint even with no daily goal", () => {
     const { goals } = tracker(null);
     goals.startSprint(50);
-    expect(goals.view(1).pill?.text).toBe("0 / 50 sprint");
+    expect(goals.view(1).pill?.text).toBe("0 / 50");
+    expect(goals.view(1).pill?.label).toBe("Sprint: 0 of 50 words");
   });
 });
 
