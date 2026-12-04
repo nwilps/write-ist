@@ -18,6 +18,37 @@ workspaces, and its 2026-12-01 amendment: surfaces built by hand are welcome). W
 4. [Where the line is](#4-where-the-line-is)
 5. [Planned — not built yet](#5-planned--not-built-yet)
 
+## Summary for agents
+
+A reading aid added for implementing agents; the guide below it is the reference, and where the
+guide and the code disagree, the code is right.
+
+- **What it describes:** how a workspace (a full screen on the workspace bar: today the Editor,
+  Notes and Plan) is built on the **toolbox**, its only door into the application
+  (`app/src/toolbox/index.ts`). Rules: ADR-0045 (the toolbox) and ADR-0005 (surfaces, formats,
+  workspaces). A surface is not a kind of workspace; it is what the Editor hosts (ADR-0046).
+- **Status:** a guide to what is built. `TOOLBOX_VERSION` **is 3**. §5 is **planned, not built**:
+  "Nothing here should be described anywhere as built."
+- **Rules to honour:**
+  - A workspace imports `app/src/toolbox/index.ts` and nothing else of the application's; it
+    touches only the files its manifest declares (`test/app/toolbox.test.ts` holds it to that).
+  - Adding a workspace changes one line outside its folder: `WORKSPACES` in
+    `app/src/workspaces/registry.ts`. Start from `app/src/workspaces/_template/`.
+  - Every key is declared in the manifest and is the writer's to rebind; Ctrl+K, Ctrl+Z and Ctrl+Y
+    are global and no table may declare them.
+  - Never: reach past the toolbox; keep work outside declared files or places outside
+    `toolbox.memory` (never `localStorage`); write over a file it could not read; show its own
+    toasts (trouble goes through `toolbox.report`); use the browser's menus, `confirm()`, `alert()`
+    or `title` tooltips; use a colour, size or spacing that is not a token (ADR-0030).
+  - Versioning: adding is free; removing, renaming or changing a promise raises the version and
+    is a dated amendment to ADR-0045. A call not in this guide is not part of the contract.
+- **Where to look:** §2 (*A walkthrough*, the Snacks toy, including which tests change when a
+  fourth workspace is added); §3 (*The toolbox, call by call*: `files`, `memory`, `spelling`,
+  `pills`, hotkeys, `menus`, `names`, `jumpTo`, `dialogs`, `settings`, `details`, `window`, and
+  *Things a workspace never does*); §4 (*Where the line is*: the toolbox's jobs, what each surface
+  supplies, the surface contract); §5 (*Planned — not built yet*: prose as a surface, writer-built
+  surfaces, runtime loading, install and signing).
+
 ---
 
 ## 1. What a workspace is
