@@ -979,8 +979,12 @@ describe("the Goal pill", () => {
     context.pills.setGoal({ text: "1 / 2", kind: "daily", state: "progress" });
     expect(pill.hasAttribute("aria-label")).toBe(false);
     expect(pill.hasAttribute("title")).toBe(false);
-    // The sprint's colour is its own token.
-    expect(editorCss).toMatch(/\.pill--goal\[data-kind="sprint"\]\s*\{[^}]*color:\s*var\(--colour-goal-sprint\)/);
+    // The sprint's colour is its own token, and is kept with the pointer or
+    // the keys on the pill: the rule outranks `button.pill:hover`, as specific
+    // and later, so the one sign of a sprint is not lost when it is looked at.
+    const sprintRule = /button\.pill--goal\[data-kind="sprint"\]\s*\{[^}]*color:\s*var\(--colour-goal-sprint\)/.exec(editorCss);
+    expect(sprintRule).not.toBeNull();
+    expect(sprintRule!.index).toBeGreaterThan(editorCss.indexOf("button.pill:hover"));
   });
 
   /**

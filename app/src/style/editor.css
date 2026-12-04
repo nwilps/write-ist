@@ -366,9 +366,10 @@ button.pill:focus-visible {
 /*
  * A sprint in its own orange (2026-12-03): the pill no longer says "sprint",
  * so the colour tells it from the day's goal at a glance. Its tooltip and
- * spoken name still say "Sprint".
+ * spoken name still say "Sprint". Kept with the pointer or the keys on it:
+ * as specific as `button.pill:hover`, and after it.
  */
-.pill--goal[data-kind="sprint"] {
+button.pill--goal[data-kind="sprint"] {
   color: var(--colour-goal-sprint);
 }
 
