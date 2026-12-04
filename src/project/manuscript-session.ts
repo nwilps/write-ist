@@ -379,10 +379,14 @@ export function manuscriptSession<T extends HostedTypes>(ports: SessionPorts<T>,
   };
 
   /** The caret may have moved to another line: leave the one it was in, and arrive. */
-  const caretMoved = (mapping: Transaction["mapping"] | undefined): void => {
+  const caretMoved = (mappings: readonly Transaction["mapping"][]): void => {
     const here = lineAt(state.selection.head);
     if (visit !== undefined) {
-      const mapped = mapping === undefined ? { pos: visit.at, deleted: false } : mapping.mapResult(visit.at, 1);
+      let mapped = { pos: visit.at, deleted: false };
+      for (const mapping of mappings) {
+        const next = mapping.mapResult(mapped.pos, 1);
+        mapped = { pos: next.pos, deleted: mapped.deleted || next.deleted };
+      }
       if (!mapped.deleted && mapped.pos === here?.at) {
         visit = { at: here.at, was: visit.was };
         return;
@@ -684,19 +688,24 @@ export function manuscriptSession<T extends HostedTypes>(ports: SessionPorts<T>,
     spellcheck,
     manuscript: () => editing.manuscriptOf(state.doc),
     apply: (transaction) => {
-      // A locked draft is read, never changed: whatever asked to change it —
-      // a key, a paste, a command, a card — changes nothing.
-      if (readOnly && transaction.docChanged) return;
       const was = state;
       const before = state.doc;
-      state = state.apply(transaction);
-      offPaper.applied(transaction, was, state);
-      if (transaction.docChanged) {
+      // What changed is the whole apply's, not only the transaction's: a
+      // plugin may append its own, as the (CONT'D) a click lets be written is.
+      const applied = state.applyTransaction(transaction);
+      const changes = applied.transactions.filter((each) => each.docChanged);
+      const docChanged = changes.length > 0;
+      // A locked draft is read, never changed: whatever asked to change it —
+      // a key, a paste, a command, a card — changes nothing.
+      if (readOnly && docChanged) return;
+      state = applied.state;
+      offPaper.applied(applied.transactions, was, state);
+      if (docChanged) {
         saving.changed();
         surface.names.sync(names, before, state.doc);
         // The seams drawn move with the text at once; the layout follows,
         // now or, while a key is held, once a frame.
-        seams = seams.map(transaction.mapping, state.doc);
+        for (const each of changes) seams = seams.map(each.mapping, each.doc);
         waiting ??= before;
         if (ports.settleLater?.now() === true) {
           if (!askedToSettle) {
@@ -715,10 +724,10 @@ export function manuscriptSession<T extends HostedTypes>(ports: SessionPorts<T>,
       // Selection moves still refresh the current page; the total only
       // moves when the manuscript does. Either may take the caret out of a
       // line typed to give a removed name.
-      if (transaction.docChanged || transaction.selectionSet) {
+      if (docChanged || applied.transactions.some((each) => each.selectionSet)) {
         // The page the caret is on is the layout's: said when it is laid out.
         if (waiting === undefined) showCounts();
-        caretMoved(transaction.docChanged ? transaction.mapping : undefined);
+        caretMoved(changes.map((each) => each.mapping));
       }
     },
     settle: settleWaiting,

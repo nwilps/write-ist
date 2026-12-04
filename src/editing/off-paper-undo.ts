@@ -64,12 +64,17 @@ export class OffPaperHistory {
   }
 
   /**
-   * Every transaction the editor applied, with the states either side, so the
-   * held steps stay in step with the text history.
+   * Every apply the editor made — the transaction and any a plugin appended to
+   * it — with the states either side, so the held steps stay in step with the
+   * text history.
    */
-  applied(transaction: Transaction, before: EditorState, after: EditorState): void {
-    if (isHistoryTransaction(transaction) || transaction.getMeta("addToHistory") === false) return;
-    if (transaction.docChanged) this.undone = [];
+  applied(transactions: readonly Transaction[], before: EditorState, after: EditorState): void {
+    // Those appended belong to the first, as the text history counts them: an
+    // undo's (CONT'D) is the undo's, and a click's (CONT'D) is an edit, so
+    // what was undone can no longer be redone.
+    const [first] = transactions;
+    if (first === undefined || isHistoryTransaction(first) || first.getMeta("addToHistory") === false) return;
+    if (transactions.some((each) => each.docChanged)) this.undone = [];
     // The text history keeps `HISTORY_DEPTH` steps, and some over, and drops
     // the oldest at once when it outgrows that. Dropping only happens as a step is added, so the
     // number dropped is one more than the depth fell by.
