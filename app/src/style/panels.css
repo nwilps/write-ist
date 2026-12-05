@@ -244,11 +244,13 @@
  * the cut desk, so a laptop's 1280px keeps the desk as it always was; `always`
  * the trimmed desk too, for a TV; `never` neither.
  *
- * A folded column is pinned to its edge of the window, over the paper, with
- * `--size-panel-peek` of it showing. It slides out whole while the pointer is
- * on it or the keys are in it (Alt+F opens File in it, and the menu keeps it
- * out), and folds again when they leave. Nothing in it moves or changes: only
- * where it sits.
+ * A folded column is pinned flush to its edge of the window, over the paper,
+ * with `--size-panel-peek` of it showing and a hint icon on that strip. It
+ * slides out whole, to the panel gap from the edge, while `panel-fold.ts` says
+ * so (`desk__column--out`, the pointer at the edge, with delays and a margin
+ * that keep it from flapping) or the keys are in it (Alt+F opens File in it,
+ * and the menu keeps it out), and folds again when they leave. Nothing in it
+ * moves or changes: only where it sits.
  */
 :root[data-fold-panels="auto"][data-desk="cut"] .desk__column,
 :root[data-fold-panels="always"][data-desk] .desk__column {
@@ -260,21 +262,52 @@
 
 :root[data-fold-panels="auto"][data-desk="cut"] .desk__column--left,
 :root[data-fold-panels="always"][data-desk] .desk__column--left {
-  left: var(--space-panel-gap);
-  transform: translateX(calc(-100% - var(--space-panel-gap) + var(--size-panel-peek)));
+  left: 0;
+  transform: translateX(calc(-100% + var(--size-panel-peek)));
 }
 
 :root[data-fold-panels="auto"][data-desk="cut"] .desk__column--right,
 :root[data-fold-panels="always"][data-desk] .desk__column--right {
-  right: var(--space-panel-gap);
-  transform: translateX(calc(100% + var(--space-panel-gap) - var(--size-panel-peek)));
+  right: 0;
+  transform: translateX(calc(100% - var(--size-panel-peek)));
 }
 
-:root[data-fold-panels="auto"][data-desk="cut"] .desk__column:hover,
-:root[data-fold-panels="auto"][data-desk="cut"] .desk__column:focus-within,
-:root[data-fold-panels="always"][data-desk] .desk__column:hover,
-:root[data-fold-panels="always"][data-desk] .desk__column:focus-within {
-  transform: none;
+:root[data-fold-panels="auto"][data-desk="cut"] .desk__column--left.desk__column--out,
+:root[data-fold-panels="auto"][data-desk="cut"] .desk__column--left:focus-within,
+:root[data-fold-panels="always"][data-desk] .desk__column--left.desk__column--out,
+:root[data-fold-panels="always"][data-desk] .desk__column--left:focus-within {
+  transform: translateX(var(--space-panel-gap));
+}
+
+:root[data-fold-panels="auto"][data-desk="cut"] .desk__column--right.desk__column--out,
+:root[data-fold-panels="auto"][data-desk="cut"] .desk__column--right:focus-within,
+:root[data-fold-panels="always"][data-desk] .desk__column--right.desk__column--out,
+:root[data-fold-panels="always"][data-desk] .desk__column--right:focus-within {
+  transform: translateX(calc(-1 * var(--space-panel-gap)));
+}
+
+/* The hint on a folded column's strip, centred in it; gone once the column is out, and on any desk that does not fold. */
+.desk__fold-hint {
+  display: none;
+  position: absolute;
+  top: var(--space-panel-y);
+  width: var(--size-icon-large);
+  height: var(--size-icon-large);
+  color: var(--colour-faint);
+  pointer-events: none;
+}
+
+:root[data-fold-panels="auto"][data-desk="cut"] .desk__column:not(.desk__column--out, :focus-within) > .desk__fold-hint,
+:root[data-fold-panels="always"][data-desk] .desk__column:not(.desk__column--out, :focus-within) > .desk__fold-hint {
+  display: block;
+}
+
+.desk__column--left > .desk__fold-hint {
+  right: calc((var(--size-panel-peek) - var(--size-icon-large)) / 2);
+}
+
+.desk__column--right > .desk__fold-hint {
+  left: calc((var(--size-panel-peek) - var(--size-icon-large)) / 2);
 }
 
 @media (prefers-reduced-motion: reduce) {

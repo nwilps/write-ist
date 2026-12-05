@@ -165,10 +165,12 @@ Write-ist works on a TV plugged into a Windows PC, for writing together from the
   one), or leave Windows alone and use Write-ist's **Settings ▸ Appearance ▸ Interface size**
   (100% to 200%), which grows only Write-ist. The two multiply.
 - **F11 fills the screen**, with no title bar or frame. F11 again gives the window back.
-  Write-ist reopens the way you left it: full screen or not, and at the same size and place.
+  On Windows, Write-ist reopens the way you left it: full screen or not, and at the same size
+  and place. Elsewhere it opens at its usual size; whether it should remember is still open.
 - **When the Editor gets too narrow** for the paper and both side columns (under 1344 of
   Write-ist's pixels), the columns can fold to the screen's edges. A strip of each stays
-  visible. Point at one, or press Alt+F, to slide it out over the paper.
+  visible, with an icon on it. Move the pointer to that edge of the screen, or press Alt+F, to
+  slide it out over the paper; it folds again a moment after the pointer moves away.
   **Settings ▸ Appearance ▸ Fold side panels** chooses when:
   - *When labels are cut off* (the default) folds them only once the panels' words would
     go past the edge (under 1268 pixels). So a 13-inch 1080p laptop at 150% (1280) keeps

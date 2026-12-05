@@ -161,7 +161,6 @@ const settingsRead: Promise<void> = (async () => {
 /** Told when the settings change, for a workspace's own (`toolbox.settings.whenChanged`). */
 const settingsChanged = new Set<() => void>();
 
-/** Use these settings from now on: where the day ends, how the window looks, and the writer's keys. */
 /** The size the window is drawn at now, as a percentage: 100 until the settings say otherwise. */
 let drawnSize = 100;
 
@@ -178,6 +177,7 @@ function drawInterfaceSize(size: number): void {
     .catch((error: unknown) => console.error("Interface size failed:", error));
 }
 
+/** Use these settings from now on: where the day ends, how the window looks, and the writer's keys. */
 function useSettings(next: Settings): void {
   settings = next;
   setDayEndsAt(next.dayEndsAt);

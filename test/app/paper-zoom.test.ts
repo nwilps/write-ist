@@ -578,6 +578,12 @@ describe("the stylesheet", () => {
     const panels = sheets.find(([name]) => name === "panels.css")![1];
     expect(panels).not.toMatch(/data-fold-panels="never"/);
     expect(panels).not.toMatch(/data-fold-panels="auto"\]\[data-desk="trimmed"\]/);
+    // Folded flush to the window's edge, so the edge itself is the strip; out only on `panel-fold.ts`'s class or the keys, never `:hover`.
+    const body = (end: string): string => rules.find(([, selector]) => selector.startsWith(':root[data-fold-panels="auto"][data-desk="cut"] .desk__column--' + end + ","))![2];
+    expect(body("left")).toMatch(/left: 0;/);
+    expect(body("right")).toMatch(/right: 0;/);
+    expect(panels).not.toMatch(/\.desk__column[\w-]*:hover/);
+    expect(panels).toMatch(/\.desk__column--out/);
   });
 
   it("starts at 100%, and leaves the type and the insets that the page count reads alone", () => {

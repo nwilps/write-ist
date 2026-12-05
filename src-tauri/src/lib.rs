@@ -6,6 +6,9 @@
 //! reading and writing files and asking the writer to choose one. A third,
 //! window-state, keeps the window's size and place, and whether it was full
 //! screen, from one run to the next (for Write-ist on a TV); on Windows only.
+//! Needs more thought: whether Write-ist should remember the window's size and
+//! place at all is not settled (Noah). Some writers may want it, on Linux too
+//! later, so it stays Windows-only until that is decided.
 //!
 //! `commit_write` is here because the plugin cannot do what ADR-0008 rule 5
 //! asks for, `move_folder` because the plugin's rename replaces an empty folder
