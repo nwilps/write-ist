@@ -7,8 +7,8 @@
 > kept as history; it is not a current status report.
 
 **Status: draft for Noah's review; first decisions recorded 2026-10-31** (Q1, Q-K, the title page and the
-Penpot sequencing — marked *Resolved* where they appear). No issues or tickets exist yet. `/to-tickets` charts them after
-this spec is approved, and the questions in each step and in the list at the end are for Noah to
+Penpot sequencing — marked *Resolved* where they appear). Its tickets have since been charted under [#86](https://github.com/nwilps/write-ist/issues/86)
+(see the note above); the tracker, not this spec, holds the list. The questions in each step and in the list at the end are for Noah to
 answer first. Slice 1 was [#37](https://github.com/nwilps/write-ist/issues/37).
 
 ## Summary for agents
