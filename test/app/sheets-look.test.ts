@@ -52,12 +52,12 @@ describe("a sheet and the seam below it", () => {
     expect(foot).toContain("padding-bottom: var(--page-inset-bottom)");
   });
 
-  it("shows 12px of desk between sheets (the panel gap), in the desk's own colour", () => {
+  it("leaves 12px between sheets (the panel gap), painted with nothing, so the desk shows through", () => {
     expect(tokens).toContain("--sheet-gap: var(--space-panel);");
     expect(px(tokens, "--space-panel")).toBe(12);
     const desk = rule(".sheet-break__desk");
     expect(desk).toContain("height: var(--sheet-gap)");
-    expect(desk).toContain("background: var(--colour-base)");
+    expect(desk).not.toMatch(/background/);
   });
 
   it("puts the page number 48px down, ending at 7.5in", () => {

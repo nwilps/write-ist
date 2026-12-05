@@ -86,6 +86,7 @@ import type { ProjectDetails } from "../../../../src/project/details.ts";
 import { formattingAttributes } from "./paper-formatting.ts";
 import { openNameListDialog } from "./name-list-dialog.ts";
 import { drawSheetBreak } from "./sheet-break.ts";
+import { drawPaperSheets } from "./paper-sheets.ts";
 import { caretFromMargins } from "./margin-click.ts";
 import { caretScrolling, centrePaper, holdCaretWhile, measureCaretRoom, scrollCaretIntoView, scrollerOf, stopGlide } from "./caret-margin.ts";
 import { centreCaretLine } from "./caret-centre.ts";
@@ -160,6 +161,8 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     textContent: `Reading your ${surface.name.toLowerCase()}…`,
   });
   page.append(reading);
+  // Each sheet drawn on its own behind the manuscript, so the gaps between them are holes (`paper-sheets.ts`).
+  const sheets = drawPaperSheets(page);
   // Until the manuscript has been read there is nothing to do with it, and
   // each of these asked for then is rightly nothing. The menus are built
   // before the manuscript is read, so they reach it through the session.
@@ -1245,6 +1248,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
         stopFillingJumpTo();
         stopListeningForSearch?.();
         page.removeEventListener("contextmenu", onContextMenu);
+        sheets.stop();
         stopMarginClicks();
         contextMenu?.close(false);
         panels.dispose();
@@ -1274,6 +1278,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
       stopFillingJumpTo();
       session = undefined;
       page.removeEventListener("contextmenu", onContextMenu);
+      sheets.stop();
       stopMarginClicks();
       contextMenu?.close(false);
       stopListeningForSearch?.();

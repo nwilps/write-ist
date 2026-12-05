@@ -88,27 +88,37 @@ describe("the corners", () => {
 });
 
 describe("between two sheets", () => {
-  it("the foot of the sheet above shades the top of the gap, over the desk's colour", () => {
-    const desk = rule("sheets.css", ".sheet-break__desk");
-    expect(desk).toContain("background: var(--colour-base)");
-    expect(desk).toContain("background-image: var(--shade-paper-seam)");
-    expect(desk.indexOf("background:")).toBeLessThan(desk.indexOf("background-image:"));
-  });
-
-  it("fades out before the next sheet, so the gap stays desk", () => {
-    expect(token("--shade-paper-seam")).toMatch(/^linear-gradient\( to bottom, .+, transparent \d+% \)$/);
-  });
-
   /**
-   * Two sheets' shadows no longer meet in the gap (2026-12-05): the shade under
-   * the sheet above starts no stronger than the paper's own shadow beside the
-   * sheets, and is gone half way down, so the gap is not a band darker than the
-   * desk and the side shadow both (19 against 29 and 25 in the real app, before).
+   * Noah's retest (2026-12-05): the gap was a flat band of the desk's colour,
+   * exactly as wide as the paper, and the background never showed in it. It is
+   * a hole now: the strip paints nothing, and each sheet is a box of its own.
    */
-  it("starts no darker than the shadow beside the paper, and is gone half way down the gap", () => {
-    const [, strength, end] = token("--shade-paper-seam").match(/var\(--colour-shadow\) (\d+)%, transparent\), transparent (\d+)%/)!;
-    expect(Number(strength)).toBeLessThanOrEqual(25);
-    expect(Number(end)).toBeLessThanOrEqual(50);
+  it("the strip of desk paints nothing: no fill, no shade, no corner pieces", () => {
+    const desk = rule("sheets.css", ".sheet-break__desk");
+    expect(desk.trim()).toBe("height: var(--sheet-gap);");
+    expect(sheet("sheets.css")).not.toMatch(/\.sheet-break__desk::/);
+    expect(tokens).not.toContain("--shade-paper-seam");
+  });
+
+  it("the column stops painting once its sheets are drawn, and each sheet paints itself", () => {
+    expect(rule("editor.css", ".page--sheets")).toContain("background: none");
+    const one = rule("editor.css", ".page__sheet");
+    expect(one).toContain("background: var(--colour-page)");
+    expect(one).toContain("border-radius: var(--radius-paper)");
+    expect(one).toContain("box-shadow: var(--shadow-sheet)");
+    expect(rule("editor.css", ".page__sheets")).toContain("z-index: var(--layer-sheets)");
+    expect(token("--layer-sheets")).toBe("-1");
+  });
+
+  it("a sheet's own shadow reaches at most a third of the gap, so its middle is clear", () => {
+    const [, offset, blur] = token("--shadow-sheet").match(/^0 (\d+)px (\d+)px color-mix\(in srgb, var\(--colour-shadow\) \d+%, transparent\)$/)!;
+    const gap = Number(/--space-panel:\s*(\d+)px/.exec(tokens)![1]);
+    expect(token("--sheet-gap")).toBe("var(--space-panel)");
+    // Below the sheet above, and above the sheet below.
+    const below = Number(offset) + Number(blur);
+    const above = Number(blur) - Number(offset);
+    expect(below).toBeLessThanOrEqual(gap / 3);
+    expect(gap - below - above).toBeGreaterThanOrEqual(gap / 2);
   });
 });
 

@@ -367,21 +367,21 @@
     0 2px 4px color-mix(in srgb, var(--colour-shadow) 45%, transparent),
     0 6px 20px color-mix(in srgb, var(--colour-shadow) 70%, transparent);
   /**
-   * The paper is one column, so a sheet's foot casts no shadow of its own into
-   * the desk between two sheets (`sheets.css`); this draws it there. It starts
-   * no darker than the paper's shadow beside the sheets, and is gone half way
-   * down the gap, so the gap reads as clean desk.
+   * Each sheet's own shadow (`paper-sheets.ts`; Noah's retest, 2026-12-05):
+   * short and soft, so the sheet above and the sheet below each shade only
+   * their own edge of the 12px gap and the middle of it is clear for the
+   * background to show through. It reaches 4px below a sheet (its offset and
+   * its blur) and 2px above one, which leaves 6px of the gap untouched. The
+   * column's own wider shadow (`--shadow-paper`) falls only outside the column,
+   * beside the sheets.
    *
-   * Quieter since 2026-12-05 (polish pass 2): it started at 55% and ran three
-   * quarters of the way down, and at the top of a 12px gap that made a band
-   * darker than both the desk and the shadow beside it (19 against 29 and 25,
-   * measured in the real app), meeting the side shadow in a dark cross.
+   * Before: the gap was painted in the desk's flat colour with a shade from
+   * the sheet above (`--shade-paper-seam`, removed), a band the background
+   * never showed through.
    */
-  --shade-paper-seam: linear-gradient(
-    to bottom,
-    color-mix(in srgb, var(--colour-shadow) 25%, transparent),
-    transparent 50%
-  );
+  --shadow-sheet: 0 1px 3px color-mix(in srgb, var(--colour-shadow) 55%, transparent);
+  /** The sheets lie under the manuscript's text, over the background (`editor.css`). */
+  --layer-sheets: -1;
   /**
    * How far beside the paper its shadow is worth fading out with it at the
    * window's edges: as far as the gap to the panels, which cover the rest.
