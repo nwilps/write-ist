@@ -5,7 +5,7 @@
 //! runs in the webview (ADR-0024), so the only traffic across this boundary is
 //! reading and writing files and asking the writer to choose one. A third,
 //! window-state, keeps the window's size and place, and whether it was full
-//! screen, from one run to the next (for Write-ist on a TV).
+//! screen, from one run to the next (for Write-ist on a TV); on Windows only.
 //!
 //! `commit_write` is here because the plugin cannot do what ADR-0008 rule 5
 //! asks for, `move_folder` because the plugin's rename replaces an empty folder
@@ -229,10 +229,14 @@ fn start_spelling(app: &mut tauri::App) {
 }
 
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_fs::init())
-        .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin(tauri_plugin_dialog::init());
+    // Windows only (see `Cargo.toml`): on Linux a window the plugin had
+    // restored went blank at its next resize, so there it opens as before.
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_window_state::Builder::default().build());
+    builder
         .manage(Landed::default())
         .manage(key_log::KeyLog::from_env())
         .setup(|app| {
