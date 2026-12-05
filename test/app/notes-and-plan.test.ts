@@ -23,6 +23,7 @@ import { readDetails } from "../../src/project/details.ts";
 import { openWorkspacePlaces, type WorkspacePlaces } from "../../src/project/workspace-places.ts";
 import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
 import { fakeEngine } from "../support/spell-engine.ts";
+import { playWebviewLines, putCaret } from "../support/webview-lines.ts";
 import { screenplaySurface } from "../../src/screenplay/surface.ts";
 
 // Every editing view made, so a test can type into Notes' as the writer would.
@@ -256,6 +257,44 @@ describe("Notes", () => {
     await vi.waitFor(() => expect(readFileSync(noteFile("Ferry"), "utf8")).toBe("one"));
     expect(readFileSync(noteFile("Ideas"), "utf8")).toBe("ideas");
     expect(selected(into)).toBe("Editor");
+  });
+
+  it("moves the caret five lines on Ctrl+Down and Ctrl+Up, where five presses of Down and Up would, and leaves Shift to the webview", async () => {
+    // Eight lines, one wrapping (more than 20 characters: two drawn lines in the played webview).
+    writeNotes({ Ferry: ["one", "two", "a line long enough to wrap once", "four", "five", "six", "seven", "eight"].join("\n") });
+    const into = await openProject();
+    alt("2");
+    const view = await notesView(into);
+    vi.spyOn(view, "coordsAtPos").mockReturnValue({ left: 0, right: 0, top: 0, bottom: 0 });
+    const text = view.state.doc.textContent;
+    const ctrl = (key: string, shiftKey = false) => {
+      const event = new KeyboardEvent("keydown", { key, ctrlKey: true, shiftKey, bubbles: true, cancelable: true });
+      view.dom.dispatchEvent(event);
+      return event;
+    };
+    const played = playWebviewLines(view);
+    putCaret(view, 2);
+    for (let press = 0; press < 5; press += 1) played.press(1);
+    const fiveDowns = view.state.selection.head;
+    putCaret(view, 2);
+    expect(ctrl("ArrowDown").defaultPrevented).toBe(true);
+    expect(view.state.selection.head).toBe(fiveDowns);
+    // "one", "two", the long line's two drawn lines, "four": the caret is on "five", one across.
+    expect(view.state.doc.resolve(fiveDowns).parent.textContent).toBe("five");
+    for (let press = 0; press < 5; press += 1) played.press(-1);
+    const fiveUps = view.state.selection.head;
+    putCaret(view, fiveDowns);
+    ctrl("ArrowUp");
+    expect(view.state.selection.head).toBe(fiveUps);
+    // At the end, Down stops where Down stops; never a word changed.
+    putCaret(view, view.state.doc.content.size - 2);
+    const atEnd = view.state.selection.head;
+    ctrl("ArrowDown");
+    expect(view.state.selection.head).toBe(atEnd);
+    expect(view.state.doc.textContent).toBe(text);
+    // With Shift it is the webview's selection key: not Notes'.
+    expect(ctrl("ArrowDown", true).defaultPrevented).toBe(false);
+    vi.restoreAllMocks();
   });
 
   it("undoes on the writer's one Undo key, set for every workspace, and leaves the old Ctrl+Z doing nothing (the toolbox survey, 1e)", async () => {

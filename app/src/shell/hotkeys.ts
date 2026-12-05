@@ -57,6 +57,16 @@ export interface OfferedWorkspace {
 export const SPELLCHECK_KEY = { id: "spellcheck", label: "Spellcheck", chord: { key: ";", mod: true } } as const satisfies DeclaredHotkey;
 
 /**
+ * **Up Five Lines and Down Five Lines** (2026-12-05): the caret five lines
+ * up or down, as five presses of Up or Down (`caret-lines.ts`). Every writing
+ * area has them — the Editor's paper and a note — each under its own id, so a
+ * writer's key for one is still theirs. With Shift the keys stay the
+ * webview's selection keys.
+ */
+export const FIVE_LINES_UP = { id: "five-lines-up", label: "Up Five Lines", chord: { key: "ArrowUp", mod: true } } as const satisfies DeclaredHotkey;
+export const FIVE_LINES_DOWN = { id: "five-lines-down", label: "Down Five Lines", chord: { key: "ArrowDown", mod: true } } as const satisfies DeclaredHotkey;
+
+/**
  * **The text-editing keys** (the toolbox survey, 1d): Cut, Copy, Paste and
  * Select All. They are the webview's own — Ctrl+V reads the clipboard through
  * the native paste — so they are of the application's fixed set: listed in

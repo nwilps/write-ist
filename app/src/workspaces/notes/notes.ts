@@ -76,8 +76,11 @@ import {
   clipboardItems,
   declareHotkeys,
   element,
+  FIVE_LINES_DOWN,
+  FIVE_LINES_UP,
   icon,
   message,
+  moveViewCaretLines,
   SAVE_KEY,
   spellcheckItem,
   SPELLCHECK_KEY,
@@ -113,6 +116,9 @@ const NOTES_KEYS = declareHotkeys(
   [
     // The Spellcheck switch's key is the toolbox's, Ctrl+;, as the Editor's is.
     SPELLCHECK_KEY,
+    // The caret five lines up or down, as the Editor's paper has it (2026-12-05).
+    FIVE_LINES_UP,
+    FIVE_LINES_DOWN,
     { id: "context-menu", label: "Right-Click Menu", chord: { key: "Enter", mod: true, alt: true } },
   ],
   // A writing area: the text-editing keys (Cut, Copy, Paste, Select All) are listed under Notes, locked.
@@ -393,7 +399,7 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
         }),
         keymap(baseKeymap),
       ],
-      handleKeyDown: (_editing, event) => {
+      handleKeyDown: (editing, event) => {
         if (asksForRightClickMenu(event, NOTES_KEYS.chordsOf("context-menu"))) {
           event.preventDefault();
           openContextAtCaret();
@@ -414,6 +420,13 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
         if (NOTES_KEYS.matches("spellcheck", event)) {
           event.preventDefault();
           toggleSpelling();
+          return true;
+        }
+        // Five presses of Up or Down; with Shift, the webview's selection keys.
+        const lines = event.shiftKey ? 0 : NOTES_KEYS.matches(FIVE_LINES_UP.id, event) ? -1 : NOTES_KEYS.matches(FIVE_LINES_DOWN.id, event) ? 1 : 0;
+        if (lines !== 0) {
+          event.preventDefault();
+          moveViewCaretLines(editing, lines);
           return true;
         }
         return false;

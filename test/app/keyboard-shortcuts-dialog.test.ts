@@ -124,6 +124,8 @@ describe("the list, read from the one registry, for the workspace on screen", ()
   it("lists Notes' and Plan's keys when either is on screen — and never another workspace's", () => {
     expect(glanced("notes")["Notes"]).toEqual([
       ["Spellcheck", "[Ctrl + ;]"],
+      ["Up Five Lines", "[Ctrl + Up]"],
+      ["Down Five Lines", "[Ctrl + Down]"],
       ["Right-Click Menu", "[Ctrl + Alt + Enter]"],
     ]);
     expect(glanced("plan")["Plan"]!.map(([label]) => label)).toEqual(["Right-Click Menu", "Open Card", "Rename Card", "Delete Card"]);
@@ -664,7 +666,7 @@ describe("one page, nothing scrolled, in the app's window", () => {
     // Was 675.6 when the list was the Editor's own, in File, Edit, View and Writing. Now the left column is
     // the Editor's 9 and Everywhere's 10 (523.2), the right the screenplay's 7 and the Tab order (429.6), and
     // the title adds a label's line and the form's gap (32.9): 82 + 32.9 + 523.2 + 44 = 682.1.
-    // Scroll Up and Scroll Down (Ctrl+Up, Ctrl+Down) are two more of the Editor's, a 24px row each:
+    // Up Five Lines and Down Five Lines (Ctrl+Up, Ctrl+Down; were Scroll Up and Down) are two more of the Editor's, a 24px row each:
     // 523.2 + 48 = 571.2 on the left, and 682.1 + 48 = 730.1 high, still inside 820.
     expect(packed().left).toBeCloseTo(571.2, 5);
     expect(packed().right).toBeCloseTo(429.6, 5);

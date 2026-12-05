@@ -77,7 +77,10 @@ import {
   chordMatches,
   chordsOverlap,
   fileRow,
+  FIVE_LINES_DOWN,
+  FIVE_LINES_UP,
   GLOBAL_KEYS,
+  moveViewCaretLines,
   isApplicationKey,
   NEXT_WORKSPACE,
   PREVIOUS_WORKSPACE,
@@ -93,7 +96,6 @@ import {
 } from "../../toolbox/index.ts";
 import { FIRST_SURFACE, hotkeysOf, SURFACES, type HostedSurface } from "../../surfaces/index.ts";
 import { ZOOM_LEVELS } from "./paper-zoom.ts";
-import { scrollPaper } from "./paper-scroll.ts";
 import { jumpToScene, type SceneHeading } from "./scene-jump.ts";
 
 /** The Editor's manifest id: whose keys these are (`editorWorkspace.id`). */
@@ -273,10 +275,10 @@ function toScene(host: CommandHost, direction: -1 | 1): void {
   if (view !== undefined) jumpToScene(view, direction, host.jumpTo?.());
 }
 
-/** Scroll Up or Scroll Down, once the manuscript has been read. */
-function toScroll(host: CommandHost, direction: -1 | 1): void {
+/** Up Five Lines or Down Five Lines, once the manuscript has been read. */
+function toLines(host: CommandHost, direction: -1 | 1): void {
   const view = host.view();
-  if (view !== undefined) scrollPaper(view, direction);
+  if (view !== undefined) moveViewCaretLines(view, direction);
 }
 
 /** The caret, where a command that acts at a place is not told where. */
@@ -403,11 +405,13 @@ const ownCommands = (surface: HostedSurface): readonly Command[] => [
   { id: "previous-scene", label: "Previous Scene", chord: { key: "<", alsoKeys: [","], mod: true }, run: (host) => toScene(host, -1) },
   { id: "next-scene", label: "Next Scene", chord: { key: ">", alsoKeys: ["."], mod: true }, run: (host) => toScene(host, 1) },
 
-  // The paper a line up or down, and the caret along with it when it would
-  // leave the window (`paper-scroll.ts`): it is always where the writer looks.
-  // Heard while the paper has the keys; a held key scrolls on.
-  { id: "scroll-up", label: "Scroll Up", chord: { key: "ArrowUp", mod: true }, notWithShift: true, run: (host) => toScroll(host, -1) },
-  { id: "scroll-down", label: "Scroll Down", chord: { key: "ArrowDown", mod: true }, notWithShift: true, run: (host) => toScroll(host, 1) },
+  // The caret five lines up or down, exactly as five presses of Up or Down
+  // (`caret-lines.ts`; 2026-12-05, replacing #179's Scroll Up and Down): the
+  // paper follows the caret as it does for Down. Heard while the paper has the
+  // keys; a held key moves on, paced as Down is. With Shift they stay the
+  // webview's selection keys.
+  { ...FIVE_LINES_UP, notWithShift: true, run: (host) => toLines(host, -1) },
+  { ...FIVE_LINES_DOWN, notWithShift: true, run: (host) => toLines(host, 1) },
 
   // The right-click menu, at the caret, from the keyboard (Noah). The Menu key
   // and Shift+F10 open it too, as a native menu opens (ADR-0034); those two are

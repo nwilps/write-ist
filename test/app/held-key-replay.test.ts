@@ -49,16 +49,16 @@ vi.mock("prosemirror-view", async (actual) => {
   return { ...real, EditorView: Kept };
 });
 vi.mock("../../app/src/spell-tauri.ts", () => ({ tauriSpellEngine: fakeEngine() }));
-// Scroll Up and Down (Ctrl+Up, Ctrl+Down) measure the window, which jsdom does
-// not lay out: played here as the paper moving a line and the caret brought
-// along onto the next one. The rule itself is `test/app/paper-scroll.test.ts`'s.
+// Up and Down Five Lines (Ctrl+Up, Ctrl+Down) move the webview's selection,
+// which jsdom does not lay out: played here as the caret going on an element.
+// The rule itself is `test/app/caret-lines.test.ts`'s.
 const scrolled = vi.hoisted(() => ({ times: [] as number[], clock: (): number => 0 }));
-vi.mock("../../app/src/workspaces/editor/paper-scroll.ts", async (actual) => {
-  const real = await actual<typeof import("../../app/src/workspaces/editor/paper-scroll.ts")>();
+vi.mock("../../app/src/screens/caret-lines.ts", async (actual) => {
+  const real = await actual<typeof import("../../app/src/screens/caret-lines.ts")>();
   const { TextSelection: Selection } = await import("prosemirror-state");
   return {
     ...real,
-    scrollPaper: (editor: EditorView, direction: 1 | -1) => {
+    moveViewCaretLines: (editor: EditorView, direction: 1 | -1) => {
       scrolled.times.push(scrolled.clock());
       const { state } = editor;
       const $head = state.selection.$head;
@@ -203,7 +203,7 @@ function play(sent: readonly Sent[], costs: Costs = WEBKITGTK_SLOW): Played {
     }
     advance(costs.keydown);
     if (pressed.defaultPrevented) {
-      // The keymap's own edit (Enter, Tab…), or a scroll, or the pacer's cancel: only the first two cost.
+      // The keymap's own edit (Enter, Tab…), or a caret move, or the pacer's cancel: only the first two cost.
       if (view().state.doc.eq(before) && scrolled.times.length === scrolls) advance(costs.cancelled);
       else {
         advance(costs.typing);
@@ -404,8 +404,8 @@ describe("what a held key never takes with it, through the Editor", () => {
   });
 });
 
-describe("a held key and the Editor's other keys, together (merged with #179's Scroll Down and offer)", () => {
-  it("Ctrl+Down held on Wayland: the paper keeps scrolling, stops when it is let go, and the caret comes along", () => {
+describe("a held key and the Editor's other keys, together (Down Five Lines, which replaced #179's Scroll Down, and the offer)", () => {
+  it("Ctrl+Down held on Wayland: the caret keeps going down, and stops when it is let go", () => {
     const from = 10_100;
     const holdMs = 1_750;
     const ctrl = { key: "Control", code: "ControlLeft" };
@@ -419,13 +419,13 @@ describe("a held key and the Editor's other keys, together (merged with #179's S
     play(sent);
     const after = scrolled.times.filter((at) => at > from + holdMs);
     console.log(
-      `Wayland replay, Ctrl+Down held ${holdMs} ms at 40/s: ${scrolled.times.length} scrolls of ${1 + (sent.length - 4) / 2} sent, ` +
+      `Wayland replay, Ctrl+Down held ${holdMs} ms at 40/s: ${scrolled.times.length} moves of ${1 + (sent.length - 4) / 2} sent, ` +
         `${after.length} after the release, ran on ${Math.max(0, (after.at(-1) ?? from + holdMs) - (from + holdMs)).toFixed(0)} ms`,
     );
-    // It repeats, and stops with the hand: at worst the scroll under way when the key came up.
+    // It repeats, and stops with the hand: at worst the move under way when the key came up.
     expect(scrolled.times.length).toBeGreaterThanOrEqual(15);
     expect(after.length).toBeLessThanOrEqual(1);
-    // Only the caret moved, a line a scroll; never a word.
+    // Only the caret moved; never a word.
     expect(view().state.doc.textContent).toBe(textBefore);
     expect(view().state.selection.head).toBeGreaterThan(caretBefore);
   });
