@@ -89,7 +89,8 @@ A reading aid added for implementing agents; the text below it is the record and
   (`pg: 23` goes to page 23); some come from the surface, such as a filter for each element kind
   (`ac: text` searches action lines only). Those two are examples, not the list. A new command is
   an addition, so `SURFACE_VERSION` does not change. Search stays the Editor's; PR 2 and PR 3 only
-  leave room for it.
+  leave room for it. *Built 2026-12-05 for exactly `pg:`, `cm:`, `ac:`, `di:`, `sc:` and `by:`;
+  see the amendment of that date at the end.*
 - **Prose is not in these PRs.** It is how the contract will be tested later.
 
 ## The forcing reason
