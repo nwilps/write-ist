@@ -559,7 +559,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
           write: (format, range, emphasis, more) =>
             exportScript(format, {
               // Outside the project: only to the place the writer has just chosen.
-              filesystem: chosenPlaceDisk(toolbox.writeChosen),
+              filesystem: chosenPlaceDisk(toolbox.writeChosen, (a, b) => disk.sameFile(a, b)),
               project: toolbox.project,
               places: toolbox,
               document: () => documentOf(more.draft),

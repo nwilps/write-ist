@@ -9,7 +9,7 @@
 import { exists, mkdir, readDir, readFile, stat, writeFile } from "@tauri-apps/plugin-fs";
 import { invoke } from "@tauri-apps/api/core";
 import { appLocalDataDir, documentDir, join } from "@tauri-apps/api/path";
-import type { DirectoryEntry, Filesystem } from "../../src/project/filesystem.ts";
+import { samePath, type DirectoryEntry, type Filesystem } from "../../src/project/filesystem.ts";
 
 /**
  * The number of the last write begun.
@@ -61,6 +61,18 @@ export const tauriFilesystem: Filesystem = {
 
   async exists(path: string): Promise<boolean> {
     return exists(path);
+  },
+
+  async sameFile(a: string, b: string): Promise<boolean> {
+    // Device and inode, as `stat` reads them through the link; Windows gives
+    // neither, and there the spellings decide (a Windows path ignores case).
+    try {
+      const [first, second] = await Promise.all([stat(a), stat(b)]);
+      if (first.dev === null || first.ino === null || second.dev === null || second.ino === null) return samePath(a, b);
+      return first.dev === second.dev && first.ino === second.ino;
+    } catch {
+      return false;
+    }
   },
 
   async modifiedAt(path: string): Promise<Date | undefined> {

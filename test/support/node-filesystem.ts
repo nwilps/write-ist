@@ -94,6 +94,8 @@ export const nodeFilesystem: Filesystem = {
     }
   },
 
+  sameFile,
+
   async modifiedAt(path: string): Promise<Date | undefined> {
     try {
       return (await stat(path)).mtime;
