@@ -1,7 +1,7 @@
 # Write-ist
 
-A fully local writing application. A project is created as a *format* — screenplay, novel,
-essay — and opens onto an editing *surface* tuned to it, with planning *workspaces*
+A fully local writing application. A project is created as a *format* (a Feature, say, or one day
+a Novel) and opens onto an editing *surface* tuned to it, with planning *workspaces*
 alongside.
 
 This file is a glossary and nothing else. Decisions live in [`docs/adr/`](docs/adr/).
@@ -115,7 +115,8 @@ _Avoid_: minor version, patch, point release
 
 **Manuscript**:
 The authored text of a draft — the thing the writer types into, and the only artifact that
-survives the app disappearing. Plain text.
+survives the app disappearing. Plain text. A screenplay's is one file; a novel's will be its
+chapter files and their **chapter order list** ([ADR-0047](docs/adr/0047-a-novel-is-one-file-per-chapter-shown-as-one-scroll.md)).
 _Avoid_: script, copy, body
 
 **Dual dialogue**:
@@ -154,12 +155,13 @@ A short prefix and a colon typed at the start of Search's box, so the rest is se
 only: `pg: 23` goes to page 23, `ac:` searches action lines, `di:` dialogue, `sc:` scene headings,
 `by: NAME` the dialogue one character speaks, `cm:` the comments' remarks. `pg:` and `cm:` are the
 Editor's, for every surface; the rest are the screenplay surface's. Anything else, colons included,
-is searched as plain words (ADR-0046, amended 2026-12-05). `ch:` is kept for prose's chapters.
+is searched as plain words (ADR-0046, amended 2026-12-05). `ch:` is kept for prose's chapters
+([`docs/PROSE.md`](docs/PROSE.md)).
 _Avoid_: filter, operator, slash command
 
 **Bundle**:
 The on-disk form of a project — a folder holding the manuscript and its sidecar, rather
-than a single file. Everything in a bundle is text; it never holds images or other binary
+than a single file. (For a novel the manuscript is many chapter files, [ADR-0047](docs/adr/0047-a-novel-is-one-file-per-chapter-shown-as-one-scroll.md).) Everything in a bundle is text; it never holds images or other binary
 files.
 _Avoid_: package, archive, container
 
@@ -206,9 +208,11 @@ deliberately few — screenplay and prose.
 _Avoid_: editor, mode, view, engine
 
 **Format**:
-What the user picks at New Project — a label plus defaults, running on a surface. Feature
-and TV are screenplay formats; novel, short story and essay are prose formats. Formats set
-defaults, never restrictions.
+What the user picks at New Project — a label plus defaults, running on a surface. Feature,
+Episode and Short Film are the screenplay formats. Novel, Short Story, Novella, Flash Fiction and
+Poem are the prose formats, shown dimmed at New Project until the prose surface exists
+(`FORMATS` and `COMING_FORMATS`, `src/project/marker.ts`). Formats set defaults, never
+restrictions.
 _Avoid_: project type, template, genre, document type
 (The New Project dialog's field is labelled *Project type*, in the home design's words, ADR-0042. The word stays out of code and prose.)
 
@@ -318,8 +322,18 @@ _Avoid_: dialogue (that is one element inside a speech), block, paragraph, line
 
 **Chapter**:
 Prose-surface vocabulary: the range from one chapter heading to the next. Chapters, grouped
-into optional parts, are the whole of a prose manuscript's structure.
+into optional parts, are the whole of a prose manuscript's structure. In a novel each chapter is
+also its own file, shown with the others as one long scroll ([ADR-0047](docs/adr/0047-a-novel-is-one-file-per-chapter-shown-as-one-scroll.md);
+[`docs/PROSE.md`](docs/PROSE.md)).
 _Avoid_: section, scene
+
+**Chapter order list**:
+The plain-text file that says in what order a novel's chapter files are read. It is part of the
+manuscript, not the sidecar: written as safely as the chapters and locked with them. Moving or
+inserting a chapter changes one line of it; a chapter's file name never changes
+([ADR-0047](docs/adr/0047-a-novel-is-one-file-per-chapter-shown-as-one-scroll.md)). Its exact syntax is not decided.
+_Avoid_: manifest (that declares a format or a workspace), table of contents (that is what the
+writer sees), index
 
 **Scene break**:
 A typographic mark inside a prose chapter signalling a jump in time or place. It is a real
@@ -338,6 +352,8 @@ _Avoid_: sheet, leaf, screen
 The visual sheet in the editor on which the writer types the screenplay — its shape, size,
 color and margins, and where text sits on it. It is how the manuscript looks, not a measure of
 it: a **Page** is the counted fact, the Paper is the surface the writer sees.
+For prose the paper will look like a printed book's, not an industry-format sheet
+([ADR-0047](docs/adr/0047-a-novel-is-one-file-per-chapter-shown-as-one-scroll.md)).
 _Avoid_: canvas, sheet, page (that is the counted unit)
 
 **Context menu**:

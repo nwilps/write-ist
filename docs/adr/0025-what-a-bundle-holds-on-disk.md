@@ -1,5 +1,12 @@
 # What a bundle holds on disk
 
+> **Superseded in part, 2026-12-05, by [ADR-0047](0047-a-novel-is-one-file-per-chapter-shown-as-one-scroll.md), for the prose surface only.**
+> A novel is one file per chapter with a plain-text order list, shown as one scroll, so the prose
+> lines below that assume one `manuscript.md`, one file per open draft and one file per lock no
+> longer hold for a novel. What replaces them is open: see *Open questions* in ADR-0047 and
+> [`docs/PROSE.md`](../PROSE.md) (drafts and locking across chapter files). The screenplay's
+> layout is unchanged.
+
 A bundle is a folder. Its contents, in full:
 
 ```
@@ -122,7 +129,7 @@ naming rule.
   temp-flush-rename. Sidecar writes are separate and must not be able to leave the bundle
   half-updated.
 - **The extension says which surface.** `manuscript.fountain` and `manuscript.md` are the two
-  shapes, which is ADR-0005's surfaces-are-few made visible on disk, and it means a stranger
+  shapes *(for a novel, not one `manuscript.md`: ADR-0047)*, which is ADR-0005's surfaces-are-few made visible on disk, and it means a stranger
   double-clicking the file gets a sensible handler.
 - **A bundle holds only text, and this layout has nowhere to put anything else** (ADR-0009).
 - **Retention for locked drafts is still open.** ADR-0002 deferred it — *"disk growth is bounded
@@ -147,7 +154,8 @@ The Pilot/
   drafts.md                  which open draft the writer is in; each lock's date and note
 ```
 
-- **An open draft keeps one file for its life.** A branch's open draft is named for the branch
+- **An open draft keeps one file for its life.** *(On the screenplay surface. For a prose work of
+  many chapter files this is open: ADR-0047.)* A branch's open draft is named for the branch
   (`manuscript 2a.fountain`), not for its next lock, so locking 2a, 2a.1 and 2a-2 never renames
   or moves it *(2b rather than 2a-2 since the last amendment below, 2026-11-29: the file is
   still `manuscript 2a.fountain`)*. Moving between open drafts writes nothing but which one is in front: there is no
@@ -157,7 +165,8 @@ The Pilot/
   goes on working. A copy kept beside a branch's open draft is named for it:
   `manuscript 2a changed elsewhere 2026-11-26 10.00.00.fountain`, which can never be mistaken
   for an open draft, because a branch's name has no spaces.
-- **A locked draft is `drafts/<name>.fountain`** (`.md` on the prose surface), written once, landing
+- **A locked draft is `drafts/<name>.fountain`** (`.md` on the prose surface; *for a novel of many
+  chapter files, what a lock holds is open: ADR-0047*), written once, landing
   whole or not at all (ADR-0008 rule 5), and never over a file already there.
 - **`drafts.md`** is a sidecar in this ADR's shape:
 

@@ -47,7 +47,7 @@ guide and the code disagree, the code is right.
   `pills`, hotkeys, `menus`, `names`, `jumpTo`, `dialogs`, `settings`, `details`, `window`, and
   *Things a workspace never does*); §4 (*Where the line is*: the toolbox's jobs, what each surface
   supplies, the surface contract); §5 (*Planned — not built yet*: prose as a surface, writer-built
-  surfaces, runtime loading, install and signing).
+  surfaces, runtime loading, install and signing). Prose's design is in [`PROSE.md`](PROSE.md).
 
 ---
 
@@ -910,6 +910,11 @@ The prose surface is not in the app yet (only its file model, in `src/prose/`). 
 it fills in the surface contract, and reaches the application only through the Editor and the
 toolbox. If it cannot fill a part of the contract, or needs something the toolbox lacks, that is a
 gap — which is exactly how we find out whether the contract and the toolbox are complete.
+
+One gap is already known (2026-12-05). A novel is one file per chapter, shown as one long scroll
+([ADR-0047](adr/0047-a-novel-is-one-file-per-chapter-shown-as-one-scroll.md)), so the prose surface will probably need the contract and the
+manuscript session to learn a work made of many files. That is a known future amendment to
+ADR-0046, not made yet. The prose design, and its open questions, are in [`PROSE.md`](PROSE.md).
 
 ### Eventually, writers can build their own surface types
 

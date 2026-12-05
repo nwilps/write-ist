@@ -20,7 +20,8 @@ GitHub Issues, never a doc.
   start-to-finish pass, and the numbers the spec names).
 - **Also built:** drafts and locking — File ▸ Lock this Draft… and Draft Tree…, several open
   drafts, a locked draft read on the paper (ADR-0002, ADR-0025, amended 2026-11-26).
-- **Not started:** the registry, the prose surface in the app, and the Log.
+- **Not started:** the registry (the project-identity one, ADR-0015/0016; the workspace registry
+  is built), the prose surface in the app, and the Log. Prose's design is in `docs/PROSE.md`.
   #105 is recorded later work.
 
 Before proposing work, read `SETUP-CHECKLIST.md` Phase 5. The round-trip gate is the acceptance
@@ -58,8 +59,9 @@ So, before starting:
 5. **`docs/STANDARDS.md`** — the rules, each naming the bug that produced it. Also short; read it
    whole.
 6. **`docs/CODE-MAP.md`** — what lives where in `app/src`, `src`, `test` and `src-tauri`.
+7. **`docs/PROSE.md`**, for prose work only: the prose design hub. Read its Summary for agents first.
 
-The biggest docs open with a **Summary for agents**: ADR-0002, ADR-0045, ADR-0046, `docs/WORKSPACES.md`,
+The biggest docs open with a **Summary for agents**: ADR-0002, ADR-0045, ADR-0046, ADR-0047, `docs/WORKSPACES.md`, `docs/PROSE.md`,
 `docs/specs/slice-2.md`, `docs/TOOLBOX-SURVEY.md`, and the two largest in `docs/research/`. Read
 the summary first; open the full sections it points to only as the work needs them.
 
@@ -109,17 +111,18 @@ In this order:
 
 1. **`GLOSSARY.md`** — the glossary. Use its terms; don't drift to synonyms it tells you to avoid.
 2. **`docs/adr/`** — the decisions, each with its forcing reason. The spine runs
-   0003 (local-first) → 0004 (Fountain) → 0010 and 0011 (prose) → 0019 and 0020 (the
+   0003 (local-first) → 0004 (Fountain) → 0010 and 0011 (prose; 0047 supersedes 0010 in part:
+   a novel is one file per chapter, shown as one scroll) → 0019 and 0020 (the
    document model, and what the app may change in a writer's file), with 0008 (sidecar
    integrity) explaining why v2 is a rewrite. 0019 onward are the most load-bearing
-   for implementation; 0032–0045 are the newest, made during Slice 2. A new workspace starts
+   for implementation; 0032 onward are the newest, made from Slice 2 on, and 0047 is the latest. A new workspace starts
    from 0045 and `docs/WORKSPACES.md`.
 3. **`docs/STANDARDS.md`** — the rules, which are not decisions. Each one names the bug that
    produced it. Short; read it whole.
 4. **`SETUP-CHECKLIST.md`** — where the work has got to, and the rule that the setup is
    timeboxed.
 5. **`docs/PLANNING.md`** — the v1 post-mortem, and how to work on this project.
-6. **`docs/research/`** — the evidence behind ADR-0010 and ADR-0011, and the editor-shape
+6. **`docs/research/`** — the evidence behind ADR-0010, ADR-0011 and ADR-0047, and the editor-shape
    spike that Phase 3 decides with.
 
 The old feature catalog (a Claude.ai Artifact) is **retired** (Noah, 2026-11-17). Don't read it
