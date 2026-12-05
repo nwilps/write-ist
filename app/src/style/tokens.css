@@ -279,13 +279,18 @@
   --size-pill: 32px;
   --size-icon: 14px;
   --space-desk-edge: var(--space-panel);
-  /** Between neighbouring pills along the foot (§2.3). */
-  --space-pill-gap: var(--space-panel);
   /**
-   * Between the draft pill and the name pill under it (2026-12-04): tighter
-   * than neighbours along a row, so the two read as one pair.
+   * **The one gap between floating things** (§2.3): between neighbouring pills
+   * along the foot, and between pills or panels stacked one above another —
+   * the draft pill over the name, the panels down a side column. The same as
+   * their gap to the window's edge and to the paper.
+   *
+   * Since Noah's retest (2026-12-05): the draft pill sat a tighter 6px over
+   * the name (`--space-pill-stack`, removed) and the panels stacked by a token
+   * of their own (`--space-panel-stack`, removed); every stacked gap is this
+   * one now, so they cannot drift apart again.
    */
-  --space-pill-stack: var(--space-tight);
+  --space-pill-gap: var(--space-panel);
   /** The save pill's icon (§4), a step up from the 14px of the panels. */
   --size-icon-large: 16px;
   /**
@@ -390,7 +395,8 @@
 
   /*
    * The side panels (the desk design, §2.2): columns 240px wide, 12px off the
-   * paper, starting 72px down, 12px between the panels stacked in one. A row is
+   * paper, starting 72px down, 12px between the panels stacked in one
+   * (`--space-pill-gap`, the pills' own). A row is
    * a 24px highlight on a 32px rhythm (8px between), its label 14px in from
    * the highlight. The design's "16px top and bottom" padding and its 144, 240
    * and 48px panel heights only agree at 12px, so that is the padding.
@@ -400,7 +406,6 @@
   --size-panel-scenes: 272px;
   --space-panel-gap: var(--space-panel);
   --space-panel-top: 72px;
-  --space-panel-stack: var(--space-panel);
   --space-panel-x: var(--space-panel);
   --space-panel-y: var(--space-panel);
   --space-row-gap: 8px;
@@ -417,7 +422,7 @@
    * above the name (2026-12-04): that row and its gap more, so a long scenes
    * list stops above the draft pill rather than running under it.
    */
-  --space-column-foot: calc(var(--space-desk-foot) + var(--size-pill) + var(--space-pill-stack));
+  --space-column-foot: calc(var(--space-desk-foot) + var(--size-pill) + var(--space-pill-gap));
 
   /* --- Spacing --------------------------------------------------------- */
 
@@ -998,7 +1003,7 @@
    */
   --opacity-comment-under-panel: 0.15;
   /** Cards that would overlap stack down their column this far apart. */
-  --space-comment-stack: var(--space-panel-stack);
+  --space-comment-stack: var(--space-pill-gap);
   /**
    * A long remark on an unlit card stops after four lines and fades out over
    * the last of them; lit, it shows in full.

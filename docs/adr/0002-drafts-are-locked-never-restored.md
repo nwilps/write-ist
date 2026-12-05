@@ -386,3 +386,9 @@ the name, then the Goal pill.
 The Editor's side columns stop a row higher to leave it room (`--space-column-foot`): on a short
 window the scenes panel otherwise covered the draft pill. Moving the Goal pill to the right was
 offered and Noah turned it down; the row wrapping on a narrow window is for later.
+
+**Note, 2026-12-05 (Noah's retest of polish pass 2):** the tight gap is gone. Noah found the
+stacked gaps different from the side-by-side ones, so the draft pill now sits the pills' one gap
+over the name (`--space-pill-gap`, 12px), the same as along a row, between the stacked side
+panels, and to the window's edge. `--space-pill-stack` was removed; the rest of the amendment
+stands.

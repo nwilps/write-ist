@@ -281,14 +281,15 @@
 
 /*
  * At the left, two rows (2026-12-04): the draft pill on top, then the name
- * and the Goal pill. Each row starts at the same left edge, a tight gap
- * between them, so the draft reads as the name's.
+ * and the Goal pill. Each row starts at the same left edge. The gap between
+ * the rows is the pills' one gap, as along a row (Noah's retest, 2026-12-05;
+ * it was a tighter 6px).
  */
 .pills--left {
   left: var(--space-desk-edge);
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--space-pill-stack);
+  gap: var(--space-pill-gap);
 }
 
 .pills__row {

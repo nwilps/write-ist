@@ -30,7 +30,7 @@
   width: var(--size-panel);
   display: flex;
   flex-direction: column;
-  gap: var(--space-panel-stack);
+  gap: var(--space-pill-gap);
   /* The scenes list scrolls rather than running under the foot of the desk. */
   max-height: calc(var(--size-desk-height) - var(--space-panel-top) - var(--space-column-foot));
   /* `top` also pushes the column down to 72px at rest, then holds it there. */
