@@ -59,7 +59,7 @@ So, before starting:
    whole.
 6. **`docs/CODE-MAP.md`** — what lives where in `app/src`, `src`, `test` and `src-tauri`.
 
-The biggest docs open with a **Summary for agents**: ADR-0046, `docs/WORKSPACES.md`,
+The biggest docs open with a **Summary for agents**: ADR-0002, ADR-0045, ADR-0046, `docs/WORKSPACES.md`,
 `docs/specs/slice-2.md`, `docs/TOOLBOX-SURVEY.md`, and the two largest in `docs/research/`. Read
 the summary first; open the full sections it points to only as the work needs them.
 
