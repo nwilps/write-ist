@@ -125,6 +125,9 @@ costs one CSS rule.
   marks are a set on its own reasoning; the library agreeing is convenient rather than causal.
 - **A 400-page manuscript still requires virtualised rendering and incremental pagination.**
   Letting CSS wrap removes the per-line DOM element, not the size of the document.
+  *(Note, 2026-12-05: for prose the target is now about 1,200 pages in 100 or more chapters, met
+  by chapter-level virtualisation, [ADR-0047](0047-a-novel-is-one-file-per-chapter-shown-as-one-scroll.md). The screenplay's 400-page bar
+  and its measurement are unchanged.)*
 - **User-chosen editor fonts stay a prose affordance**, as ADR-0001 already requires: on the
   screenplay surface a font that changes the page count is a bug.
 

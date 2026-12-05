@@ -60,7 +60,7 @@ Words are [`GLOSSARY.md`](../GLOSSARY.md)'s. The rules are [`STANDARDS.md`](STAN
 | `goals/` | Writing goals (ADR-0040): `goals.md`, the day, history, sprints, the live tracker. |
 | `notes/` | Notes without a window: the `notes/` folder, a note open for writing, tabs, plain text. |
 | `plan/` | Plan without a window: `plan.md`, the session, open cards, the grid outline, structure sheets. |
-| `prose/` | The prose file model only (ADR-0010, ADR-0011): document, parse, serialise, import, marks. **Not in the app.** |
+| `prose/` | The prose file model only (ADR-0011; ADR-0047, which supersedes ADR-0010 in part): document, parse, serialise, import, marks. **Not in the app.** See [`PROSE.md`](PROSE.md). |
 | `pdf/` | `render.ts`: pages of positioned text in, PDF bytes out. |
 | `spelling/` | `plain.ts`: spellcheck for plain text (ADR-0032). |
 | `settings/` | The writer's settings file, and the settings a workspace contributes. |
@@ -103,10 +103,11 @@ before it.
 | Saving | `src/project/save.ts`, `safe-save.ts`, `autosave.ts`; `commit_write` in `src-tauri/src/lib.rs`; workspaces go through `toolbox.files` (`src/project/workspace-files.ts`). |
 | The ledger | `src/project/ledger.ts` (ADR-0017). |
 | Name lists and autocomplete | `src/screenplay/names.ts`, `names-sync.ts`, `autocomplete.ts`; `src/names/named-things.ts`; `editor/autocomplete-draw.ts`, `name-list-dialog.ts`. |
-| Pagination and sheets | `src/screenplay/paginate.ts`, `layout.ts`, `sheets.ts`, `geometry.ts` (ADR-0033); `editor/sheet-break.ts`. |
+| Pagination and sheets | `src/screenplay/paginate.ts`, `layout.ts`, `sheets.ts`, `geometry.ts` (ADR-0033); `editor/sheet-break.ts`; `editor/seam-caret.ts` (Up and Down across a sheet seam). |
 | Export | `editor/export-dialog.ts`; `src/project/export-formats.ts`, `export-pdf.ts`, `copy.ts`; `src/screenplay/pdf-pages.ts`, `fountain-copy.ts`; `src/pdf/render.ts`. |
 | Spellcheck | `src/screenplay/spellcheck.ts`, `spelling.ts`; `src/spelling/plain.ts`; `app/src/spell-tauri.ts`; `src-tauri/src/spelling.rs` (ADR-0032). |
 | Drafts and locking | `src/project/drafts.ts`, `draft-desk.ts`; `editor/draft-tree-dialog.ts`, `lock-dialog.ts`. |
 | *Jump to* (scenes) | `src/screenplay/ranges.ts`; `editor/scene-jump.ts`, `panels.ts`; `toolbox.jumpTo`. |
 | Search | `src/screenplay/search.ts` (and the screenplay's search commands); `src/search-commands.ts`; `editor/search-dialog.ts`, `search-commands.ts`. |
 | A colour, size or spacing | `app/src/style/tokens.css` only (ADR-0030; `test/app/no-styling-literals.test.ts`). |
+| Prose (novels, chapters) | Not in the app. The file model is `src/prose/`; the design, what is decided and what is open, is [`PROSE.md`](PROSE.md) (ADR-0047). |

@@ -84,7 +84,9 @@ import {
   FIVE_LINES_DOWN,
   FIVE_LINES_UP,
   GLOBAL_KEYS,
+  moveCaretLines,
   moveViewCaretLines,
+  webviewCaret,
   isApplicationKey,
   NEXT_WORKSPACE,
   PREVIOUS_WORKSPACE,
@@ -198,6 +200,12 @@ export interface CommandHost extends EditorActions {
   readonly jumpTo?: () => readonly SceneHeading[];
   /** The surface the Editor hosts (ADR-0046). Without one, the first. */
   readonly surface?: HostedSurface;
+  /**
+   * One line down (`1`) or up (`-1`) that the Editor makes itself rather than
+   * the webview (beside a seam, `seam-caret.ts`): answers whether it moved.
+   * Up and Down Five Lines step with it first.
+   */
+  readonly lineStep?: (view: EditorView, direction: 1 | -1) => boolean;
 }
 
 /**
@@ -297,7 +305,16 @@ function toScene(host: CommandHost, direction: -1 | 1): void {
 /** Up Five Lines or Down Five Lines, once the manuscript has been read. */
 function toLines(host: CommandHost, direction: -1 | 1): void {
   const view = host.view();
-  if (view !== undefined) moveViewCaretLines(view, direction);
+  if (view === undefined) return;
+  const own = host.lineStep;
+  const webview = own === undefined ? undefined : webviewCaret(view);
+  if (own === undefined || webview === undefined) {
+    moveViewCaretLines(view, direction);
+    return;
+  }
+  // Each step the Editor's own where it makes one, else the webview's; the
+  // editor is told where the caret is first, so its own step starts there.
+  moveCaretLines({ step: (way) => (webview.settle(), own(view, way) || webview.step(way)), settle: webview.settle }, direction);
 }
 
 /** The caret, where a command that acts at a place is not told where. */

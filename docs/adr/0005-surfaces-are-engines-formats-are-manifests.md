@@ -5,8 +5,13 @@ Surfaces are expensive and deliberately few — screenplay and prose. A **format
 user picks at New Project: a label naming a surface, plus defaults. Formats are data.
 
 Adding a format is a config entry. Adding a surface is real work. Keeping the two apart is
-what makes the format list — feature, TV, novel, novella, short story, essay, article —
-cheap enough to be generous with.
+what makes the format list (Feature, Episode and Short Film on the screenplay surface; Novel,
+Short Story, Novella, Flash Fiction and Poem on the prose surface) cheap enough to be generous with.
+
+*(List updated 2026-12-05 to what New Project offers, `FORMATS` and `COMING_FORMATS` in
+`src/project/marker.ts`. When decided it read "feature, TV, novel, novella, short story, essay,
+article"; essay and article are not in the New Project list. The prose formats are shown dimmed
+until the prose surface exists: [ADR-0047](0047-a-novel-is-one-file-per-chapter-shown-as-one-scroll.md).)*
 
 ## Consequences
 

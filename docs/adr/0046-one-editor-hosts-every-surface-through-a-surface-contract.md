@@ -24,6 +24,9 @@ screenplay fills it, and the Editor's folder and the manuscript session import n
 The amendment at the end says what was built, and records Noah's decision that a surface's keys are
 a level of their own in the key registry.
 
+**As of 2026-12-05:** PR 2, PR 3 and the dated amendments below are built; "Nothing here is built"
+above is the status as first proposed. The *Summary for agents* and the amendments are current.
+
 ## Summary for agents
 
 A reading aid added for implementing agents; the text below it is the record and wins.
@@ -56,8 +59,9 @@ A reading aid added for implementing agents; the text below it is the record and
   *The sorting table* (every Editor file and screenplay feature, sorted); *Planned, not built:
   search commands*; *How tests guard it*; and the dated amendments at the end — PR 3 built (keys),
   View ▸ Hotkeys, the project's files through the contract (`Surface.project`), the `LATER:` fix
-  (whole scene headings), the words in a selection, Export As's options, and 2026-12-05's three
-  (hiding the side panels; hiding the comments; search commands built).
+  (whole scene headings), the words in a selection, Export As's options, 2026-12-05's three
+  (hiding the side panels; hiding the comments; search commands built), and the same day's note that
+  prose will be many chapter files (ADR-0047; nothing added to the contract).
 
 ## In one minute
 
@@ -358,8 +362,8 @@ surface fills in. **Surface-only** = wholly the surface's.
 | Word and page counts (`counts.ts`) | Configured | The pills and goals are general; counting rules are the surface's. |
 | Dual dialogue | Surface-only | Two speakers side by side is screenplay alone (ADR-0037). |
 | Forced page breaks | Surface-only | Fountain's `===` today; promoted to configured if prose wants page breaks. |
-| Boneyard | Surface-only | Fountain's `/* */`; prose has no equivalent today. |
-| Title page | Surface-only | Fountain's title page; nothing like it is planned for prose. |
+| Boneyard | Surface-only | Fountain's `/* */`. Prose's counterpart is cut prose, `<!--cut-->` (ADR-0023; corrected 2026-12-05). |
+| Title page | Surface-only | The title page *dialog* is the screenplay's. Prose's front matter is part of the manuscript (ADR-0011, ADR-0023), and where it lives is open ([`docs/PROSE.md`](../PROSE.md); corrected 2026-12-05). |
 
 ## PR 2: the Editor on the toolbox
 
@@ -807,3 +811,16 @@ move the light, Tab or Enter take the lit name with a space after it, a press on
 Escape puts the list away first — the dialog closes only on a second Escape. While names are on
 offer Enter is the offer's; with none, it searches as before. One difference from a cue: a space
 after the name ends it, because the words searched for come next.
+
+## Amended 2026-12-05: prose will be many chapter files (ADR-0047)
+
+**A novel is one file per chapter, shown as one long scroll**
+([ADR-0047](0047-a-novel-is-one-file-per-chapter-shown-as-one-scroll.md), Noah, 2026-12-05). The
+contract assumes one manuscript file: `Surface.file` names one, and the manuscript session
+(`src/project/manuscript-session.ts`) takes one manuscript and holds one editing state. Prose will
+need both to learn a work made of many chapter files, with only the chapters near the viewport
+mounted. **That is a known future amendment, and nothing is added now.** The caution above still
+holds: nothing goes into the contract "for prose" until prose is being built, and the shape of
+the new part is open (ADR-0047, *Open questions*; [`docs/PROSE.md`](../PROSE.md)).
+**`SURFACE_VERSION` stays 1.** The sorting table's rows for the boneyard and the title page are
+corrected the same day.
