@@ -28,7 +28,7 @@ describe("the shadow on floating surfaces", () => {
     ["home.css", ".new-project-dialog"],
     ["search.css", ".search__panel"],
     ["editor.css", ".workspace-bar__pill"],
-    ["editor.css", ".pills > .pill"],
+    ["editor.css", ".pills .pill"],
     ["panels.css", ".panel"],
     ["drafts.css", ".locked-draft"],
   ])("%s gives %s the shared shadow", (file, selector) => {
