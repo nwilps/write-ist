@@ -32,7 +32,7 @@ Words are [`GLOSSARY.md`](../GLOSSARY.md)'s. The rules are [`STANDARDS.md`](STAN
 | --- | --- |
 | `shell/` | The frame and the application's one key registry: `shell.ts`, `toolbox.ts`, `hotkeys.ts` (the registry, ADR-0045), `workspace.ts` (what a workspace declares), `workspace-keys.ts` (Alt+N, Alt+Left/Right), `name-pill.ts`, `select-all.ts`. The shell must not know a surface by name (`test/app/shell-knows-nothing.test.ts`). |
 | `toolbox/index.ts` | The toolbox's public module (above). |
-| `workspaces/editor/` | The Editor workspace (ADR-0046): `editor.ts`, the command table `commands.ts`, `menus.ts`, `context-menu-items.ts`, `panels.ts`, `panel-toggles.ts` (hiding the panels and the comments), the paper (`paper-*.ts`, `sheet-break.ts`, `margin-click.ts`, `caret-*.ts`), `scene-jump.ts`, `search-dialog.ts`, `autocomplete-draw.ts`, comment cards, drafts (`draft-*.ts`, `lock-dialog.ts`, `locked-pill.ts`), and its dialogs (export, goals, name lists, Tab order for View ▸ Hotkeys). |
+| `workspaces/editor/` | The Editor workspace (ADR-0046): `editor.ts`, the command table `commands.ts`, `menus.ts`, `context-menu-items.ts`, `panels.ts`, `panel-toggles.ts` (hiding the panels and the comments), the paper (`paper-*.ts`, `sheet-break.ts`, `margin-click.ts`, `caret-*.ts`), `scene-jump.ts`, `search-dialog.ts`, `search-commands.ts` (`pg:`, `cm:`, and the list Search reads), `autocomplete-draw.ts`, comment cards, drafts (`draft-*.ts`, `lock-dialog.ts`, `locked-pill.ts`), and its dialogs (export, goals, name lists, Tab order for View ▸ Hotkeys). |
 | `workspaces/notes/` | Notes: plain-text notes in tabs, one `.md` file each in `notes/`. |
 | `workspaces/plan/` | Plan: cards on a grid, kept in `plan.md`. |
 | `workspaces/_template/` | The template a new workspace is copied from ([`WORKSPACES.md`](WORKSPACES.md) §2). |
@@ -51,6 +51,7 @@ Words are [`GLOSSARY.md`](../GLOSSARY.md)'s. The rules are [`STANDARDS.md`](STAN
 | `surface.ts` | The surface contract (ADR-0046). |
 | `comments.ts`, `marks.ts` | Comments stored inline (ADR-0018); inline marks over an element's text. |
 | `decode.ts`, `normalise.ts` | Bytes to text in any encoding; the normalisations allowed on first open (ADR-0020). |
+| `search-commands.ts` | Search commands: a prefix and a colon at the start of Search's box, and names read longest-first (ADR-0046). |
 | `status-aside.ts`, `preferences.ts`, `instant.ts`, `message.ts` | What the counts pill is told besides its line; the tunable values; a clock; how a caught thing is said. |
 | `screenplay/` | The screenplay surface without a window: Fountain `parse.ts` / `serialise.ts` / `import.ts`, `document.ts` and `schema.ts` (ADR-0019, ADR-0024), `element-keys.ts` (Enter and Tab), `paginate.ts`, `layout.ts`, `sheets.ts`, `geometry.ts`, `continuations.ts`, `names.ts`, `autocomplete.ts`, `spellcheck.ts`, `search.ts`, `counts.ts`, `pdf-pages.ts`, `fountain-copy.ts`, title page, dual dialogue, `project-files.ts`, and `surface.ts` (the surface as the contract has it). |
 | `editing/` | Editing jobs the Editor owns for any surface: undo grouping, off-paper undo, key repeat and timing, document attributes. |
@@ -107,5 +108,5 @@ before it.
 | Spellcheck | `src/screenplay/spellcheck.ts`, `spelling.ts`; `src/spelling/plain.ts`; `app/src/spell-tauri.ts`; `src-tauri/src/spelling.rs` (ADR-0032). |
 | Drafts and locking | `src/project/drafts.ts`, `draft-desk.ts`; `editor/draft-tree-dialog.ts`, `lock-dialog.ts`. |
 | *Jump to* (scenes) | `src/screenplay/ranges.ts`; `editor/scene-jump.ts`, `panels.ts`; `toolbox.jumpTo`. |
-| Search | `src/screenplay/search.ts`; `editor/search-dialog.ts`. |
+| Search | `src/screenplay/search.ts` (and the screenplay's search commands); `src/search-commands.ts`; `editor/search-dialog.ts`, `search-commands.ts`. |
 | A colour, size or spacing | `app/src/style/tokens.css` only (ADR-0030; `test/app/no-styling-literals.test.ts`). |

@@ -10,10 +10,17 @@
  * **Every key stays inside the dialog.** The window answers Escape by closing
  * the project (`main.ts`), so an Escape that reached it would throw the writer
  * out of their screenplay for dismissing a search.
+ *
+ * **Search commands** (2026-12-05; `src/search-commands.ts`): a prefix it is
+ * handed, a colon, and the rest searched that command's way. While one is
+ * typed its label shows under the field, quietly; a command that reads a name
+ * offers the names that fit, and Tab takes the first. Anything else in the
+ * box, colons and all, is searched as it always was.
  */
-import { createElement, ArrowUpDown, Search } from "lucide";
+import { createElement, ArrowUpDown, ListFilter, Search } from "lucide";
 import type { Node as EditorNode } from "prosemirror-model";
-import type { FoundText as Match } from "../../../../src/surface.ts";
+import { commandTyped, nameRead, namesOffered, type SearchCommand } from "../../../../src/search-commands.ts";
+import type { Findings, FoundText as Match } from "../../../../src/surface.ts";
 import { FIRST_SURFACE, type HostedSurface } from "../../surfaces/index.ts";
 import { element, overlayFocus } from "../../toolbox/index.ts";
 
@@ -30,6 +37,8 @@ export interface SearchDialogOptions {
   readonly jump: (match: Match) => void;
   /** Which text is searched is the surface's (`Surface.find`, ADR-0046). Default: the first surface's. */
   readonly find?: HostedSurface["find"];
+  /** The search commands it understands: the Editor's and the surface's (`searchCommandsFor`). None: plain text only. */
+  readonly commands?: readonly SearchCommand[];
   /** The dialog is gone, however it went. */
   readonly closed: () => void;
 }
@@ -61,6 +70,11 @@ export function openSearch(into: HTMLElement, options: SearchDialogOptions): Sea
     element("span", { className: "search__footer-item", textContent: "Esc close" }),
   ]);
   count.hidden = list.hidden = footer.hidden = true;
+  // The command being typed, said under the field: its label, the name it read, the names on offer.
+  const commandSaid = element("span", { className: "search__command-label" });
+  const commandOffer = element("span", { className: "search__command-offer" });
+  const commandLine = element("p", { className: "search__command", ariaLive: "polite" }, [icon(ListFilter), commandSaid, commandOffer]);
+  commandLine.hidden = true;
 
   const panel = element("div", { className: "search__panel" }, [
     element("div", { className: "search__field" }, [
@@ -68,6 +82,7 @@ export function openSearch(into: HTMLElement, options: SearchDialogOptions): Sea
       query,
       element("span", { className: "search__hint", textContent: "[Esc]" }),
     ]),
+    commandLine,
     count,
     list,
     footer,
@@ -79,6 +94,8 @@ export function openSearch(into: HTMLElement, options: SearchDialogOptions): Sea
   let matches: readonly Match[] = [];
   let chosen = 0;
   let done = false;
+  /** A name the box would complete to on Tab, with what it would then hold. */
+  let completion: string | undefined;
 
   const close = (): void => {
     if (done) return;
@@ -107,14 +124,48 @@ export function openSearch(into: HTMLElement, options: SearchDialogOptions): Sea
     options.jump(match);
   };
 
+  /** What the box finds: a command's way when it starts with one, else as plain text. */
+  const findNow = (text: string): { readonly found: Findings; readonly goes: boolean } => {
+    const typed = commandTyped(text, options.commands ?? []);
+    completion = undefined;
+    if (typed === undefined) {
+      commandLine.hidden = true;
+      return { found: (options.find ?? FIRST_SURFACE.find)(options.doc(), text), goes: false };
+    }
+    const { command, rest } = typed;
+    commandLine.hidden = false;
+    let label = command.label;
+    let offer = "";
+    let found: Findings;
+    if (command.names !== undefined) {
+      const names = command.names();
+      const read = nameRead(rest, names);
+      const offered = namesOffered(rest, names);
+      if (offered.length > 0) {
+        completion = `${text.slice(0, text.length - rest.length)}${offered[0]} `;
+        offer = `Tab: ${offered.slice(0, 3).join(", ")}`;
+      }
+      // A name being typed is offered, not said; one typed whole is said, and one not on the list says so.
+      if (offered.length === 0 && read.name !== "") label = `${command.label} ${read.name}${read.known ? "" : " (not on the list)"}`;
+      found = command.find(options.doc(), read.query, read.name);
+    } else {
+      found = command.find(options.doc(), rest);
+    }
+    sayInPlace(commandSaid, label);
+    sayInPlace(commandOffer, offer);
+    return { found, goes: command.goes === true };
+  };
+
   const show = (): void => {
     const text = query.value;
-    const found = (options.find ?? FIRST_SURFACE.find)(options.doc(), text);
+    const { found, goes } = findNow(text);
     matches = found.matches;
     chosen = 0;
 
     const searching = text !== "";
     count.hidden = list.hidden = footer.hidden = !searching;
+    // A command that goes somewhere lists where, and says no count.
+    if (goes) count.hidden = true;
     query.setAttribute("aria-expanded", String(found.total > 0));
     query.removeAttribute("aria-activedescendant");
     if (!searching) {
@@ -142,6 +193,14 @@ export function openSearch(into: HTMLElement, options: SearchDialogOptions): Sea
   };
 
   query.addEventListener("input", show);
+  // Tab takes the name on offer, and the box goes on searching with it.
+  query.addEventListener("keydown", (event) => {
+    if (event.key !== "Tab" || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || completion === undefined) return;
+    event.preventDefault();
+    event.stopPropagation();
+    query.value = completion;
+    show();
+  });
   backdrop.addEventListener("keydown", (event) => {
     event.stopPropagation();
     if (event.key === "Escape") {
@@ -165,6 +224,13 @@ export function openSearch(into: HTMLElement, options: SearchDialogOptions): Sea
   into.append(backdrop);
   query.focus();
   return { close };
+}
+
+/** Change a line's words in place, never its node (STANDARDS: redraw a control in place). */
+function sayInPlace(line: HTMLElement, text: string): void {
+  const words = line.firstChild;
+  if (words === null) line.append(text);
+  else if (words.nodeValue !== text) words.nodeValue = text;
 }
 
 /** "7 results", and honest when the list is shorter than the count. */

@@ -168,6 +168,29 @@ export interface Findings {
   readonly matches: readonly FoundText[];
 }
 
+/**
+ * **A search command the surface offers** (ADR-0046, amended 2026-12-05): a
+ * short prefix and a colon at the start of Search's box, and the rest of the
+ * box found the command's way. The Editor offers its own general ones beside
+ * these (`pg:` to a page, `cm:` in comments), reads the combined list, and
+ * draws the hint; a surface only says what its own find. One entry a command.
+ */
+export interface SurfaceSearchCommand {
+  /** What is typed before the colon: `ac`. Lower case letters, and not one of the Editor's own (`pg`, `cm`). */
+  readonly prefix: string;
+  /** What Search says while it is typed: `Action lines`. */
+  readonly label: string;
+  /**
+   * A kind of named thing (`Surface.names.kinds`, by id) whose names the
+   * command's first words name: `by:` names a `character`. The Editor reads
+   * the name off the front by the longest one on that list, and offers the
+   * list's names as they are typed.
+   */
+  readonly names?: string;
+  /** Every place the query is, the command's way, in reading order; `named` is the name read, for a command with `names`. */
+  find(doc: EditorNode, query: string, named?: string): Findings;
+}
+
 /** The dictionary, as the application sees it (ADR-0032): `toolbox.spelling`. */
 export interface SpellEngine {
   misspelled(words: readonly string[]): Promise<readonly string[]>;
@@ -478,6 +501,13 @@ export interface Surface<Types extends SurfaceTypes = SurfaceTypes> {
   spellcheck(options: { readonly engine: SpellEngine; readonly pause: number }): Types["spellcheck"];
   /** Every place the query is in the visible text, in reading order. */
   find(doc: EditorNode, query: string): Findings;
+  /**
+   * Its search commands (ADR-0046, amended 2026-12-05): filters on its own
+   * element types, and anything else only it can read. Optional, and an
+   * addition: `SURFACE_VERSION` stays 1. Without it, Search has the Editor's
+   * general commands only.
+   */
+  readonly search?: { readonly commands: readonly SurfaceSearchCommand[] };
   readonly caretPlace: {
     /** Where the caret is, as the place memory keeps it. */
     of(doc: EditorNode, head: number): SurfaceCaretPlace | undefined;

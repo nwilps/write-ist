@@ -36,7 +36,9 @@ A reading aid added for implementing agents; the text below it is the record and
 - **Status:** decided 2026-12-01 (Noah). PR 2 (the Editor on the toolbox), the retirement of the
   earlier calls (`TOOLBOX_VERSION` 2), PR 3 (the contract, `SURFACE_VERSION` 1) and the `LATER:`
   fix are **built**. The Editor's folder and the manuscript session import no `src/screenplay`.
-- **Planned, not built:** search commands (`pg: 23`, `ac: text`; "examples, not the list").
+- **Search commands: built 2026-12-05** for exactly `pg:`, `cm:` (the Editor's, every surface) and
+  `ac:`, `di:`, `sc:`, `by:` (the screenplay's, `Surface.search`, an optional addition:
+  `SURFACE_VERSION` stays 1). The set stays open: a command is one entry. `ch:` is kept for prose.
   **Prose is not in these PRs**; it is how the contract will be tested later.
 - **Rules to honour:**
   - The sorting rule: would a second surface plausibly use it? Then it is a general Editor or
@@ -54,7 +56,8 @@ A reading aid added for implementing agents; the text below it is the record and
   *The sorting table* (every Editor file and screenplay feature, sorted); *Planned, not built:
   search commands*; *How tests guard it*; and the dated amendments at the end — PR 3 built (keys),
   View ▸ Hotkeys, the project's files through the contract (`Surface.project`), the `LATER:` fix
-  (whole scene headings), the words in a selection, Export As's options.
+  (whole scene headings), the words in a selection, Export As's options, and 2026-12-05's three
+  (hiding the side panels; hiding the comments; search commands built).
 
 ## In one minute
 
@@ -237,6 +240,9 @@ note only puts the list where they could reach it. If one is built, asking the l
 holds this place?" is an addition to the toolbox, free under ADR-0045's versioning rule.
 
 ### Planned, not built: search commands
+
+**Built, 2026-12-05 (polish pass 2, YUG-22), for exactly `pg:`, `cm:`, `ac:`, `di:`, `sc:` and
+`by:`** — the amendment of that date at the end says how. The text below is the plan as written.
 
 **Planned, after PR 3, and not part of PR 2 or PR 3 (Noah, 2026-12-01).** A writer types a short
 command into Search instead of words to find. **The commands are an open set that grows**, which
@@ -742,3 +748,44 @@ is the same hidden or shown (`test/app/comments-hidden.test.ts` saves the same b
   hidden are kept first, and the keys go back to the paper.
 - Comments are drawn by the Editor (`comment-cards.ts`) from what the surface says
   (`Surface.comments`); **`SURFACE_VERSION` stays 1** and the toolbox is untouched by this part.
+
+## Amended 2026-12-05: search commands, built (polish pass 2, YUG-22)
+
+**Built, for exactly these six.** A command is a short prefix and a colon at the very start of
+Search's box (`src/search-commands.ts`); the rest of the box is searched the command's way:
+
+| Command | Whose | What it finds |
+| --- | --- | --- |
+| `pg: 23` | the Editor's | Page 23's first line, as one find; Enter goes there. A page past the last is the last, quietly; anything but a whole number finds nothing. |
+| `cm: text` | the Editor's | The text in comments' remarks only; a find selects the words the comment is about. |
+| `ac: text` | the screenplay's | Action lines only. |
+| `di: text` | the screenplay's | Dialogue only. |
+| `sc: text` | the screenplay's | Scene headings only. |
+| `by: NAME text` | the screenplay's | The dialogue NAME speaks (`MARGO (V.O.)` is MARGO). With no text, every line of theirs. |
+
+- **Whose is which, by the sorting rule.** Pages are the Editor's — the paper, its sheets and the
+  page each element starts on — so `pg:` works for any surface unchanged; so are the comments'
+  cards, drawn from `Surface.comments`, so `cm:` is the Editor's too. Element kinds are the
+  surface's, so the kind filters and `by:` are the screenplay's.
+- **The contract gains one optional part, `Surface.search`**: `commands`, each a `prefix`, a
+  `label`, an optional `names` (a named kind's id: `by:` names a `character`), and `find(doc,
+  query, named?)`. A kind filter is one line in the screenplay (`byType`). **An addition: no
+  contract shape changed, and `SURFACE_VERSION` stays 1.** The toolbox is untouched:
+  `TOOLBOX_VERSION` stays 3.
+- **The Editor reads one list** (`searchCommandsFor`): its own two first, then the surface's; a
+  surface's command can never shadow one of the Editor's. Adding a command is one entry in either
+  list (`test/app/search-commands.test.ts` adds one for a sketch surface).
+- **Names can have spaces.** `by:` reads the name off the front by the longest name on the
+  toolbox's character list — the list autocomplete offers from — so `by: MARGO LANE the lamp` is
+  MARGO LANE with MARGO on the list too. While a name is typed, the names it begins are offered
+  under the field, and Tab takes the first. A name not on the list is taken to be the first word,
+  and the hint says "(not on the list)", so a cue the writer took off the list is still found.
+- **Plain text stays plain.** Only a prefix in the list is a command, at the very start of the
+  box: `Note: this`, `zz: lamp` and `ch: one` are searched as the words they are. **`ch:` is not a
+  command**: it is kept for prose's chapters.
+- **Quiet.** While a command is typed, its label shows under the field with a Lucide icon
+  (`ListFilter`), in tokens; nothing else is said, and an unknown prefix is just text. Results
+  list, move (Up, Down) and jump (Enter) as Find's do, the found words marked. On a locked draft
+  Search reads and jumps, and writes nothing.
+- **Off the typing path.** A command runs on the search box's input, never on the paper's keys:
+  the keystroke budget and the held-key pacer are untouched.

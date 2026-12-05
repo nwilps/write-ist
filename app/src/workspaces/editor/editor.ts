@@ -76,6 +76,7 @@ import { commandById, commandForKey, EDITOR_KEY_TABLE, keyTakenAway, runCommand,
 import { contextMenuItems } from "./context-menu-items.ts";
 import { editorMenus } from "./menus.ts";
 import { sidePanels } from "./panels.ts";
+import { searchCommandsFor } from "./search-commands.ts";
 import { HIDDEN_COMMENTS_KEY, HIDDEN_PANELS_KEY, hiddenPanelsOf, keptHiddenPanels, toggledAll, toggledOne, type PanelId } from "./panel-toggles.ts";
 import { sceneHeadings } from "./scene-jump.ts";
 import { commentCards, type CommentCards } from "./comment-cards.ts";
@@ -369,6 +370,12 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     searching = openSearch(into, {
       doc: () => writing.state.doc,
       find: surface.find,
+      // `pg:` and `cm:`, then the surface's own (2026-12-05); `by:`'s names are the toolbox's lists, autocomplete's.
+      commands: searchCommandsFor(
+        surface,
+        { state: () => writing.state, pageOfElement: () => writing.layout.pagination.pageOfElement },
+        (kind) => toolbox.names.lists()?.list(kind) ?? [],
+      ),
       pageOf: (index) => writing.layout.pagination.pageOfElement[index],
       // A result is a jump: its line in the middle of the window (`caret-centre.ts`).
       jump: ({ from, to }) => {

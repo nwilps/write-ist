@@ -878,6 +878,10 @@ What a surface fills in, grouped as the Editor uses it:
 - **Export:** `exports` — its formats, and the page range's words. The Export As flow is the Editor's.
 - **Spellcheck, find, caret place and paste:** `spellcheck` (which text is checked; the dictionary
   is the toolbox's), `find`, `caretPlace`, `paste`.
+- **Search commands, optional (built 2026-12-05):** `search.commands` — a prefix, a label, the
+  named kind its first words name (if any), and how it finds: one entry a command. The screenplay's
+  are `ac:`, `di:`, `sc:` and `by:`; the Editor adds its own `pg:` and `cm:` for every surface and
+  draws the hint (ADR-0046, amended 2026-12-05). An addition: `SURFACE_VERSION` stays 1.
 - **Extra hooks, optional:** `hooks` — today the title page, a dialog of the surface's own. A hook
   adds to a general job and never replaces one.
 
