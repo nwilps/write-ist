@@ -1034,7 +1034,9 @@ describe("the caret when a draft goes on the paper (amended 2026-11-29)", () => 
     expect(document.activeElement).not.toBe(fileRow(into));
     // Only looked at, the caret never moved: no place is made up for it.
     await returnToLive(into);
-    expect(placesFile()).not.toContain("drafts/1.fountain");
+    // Waited for: the write that takes the draft off the paper is the store's, on
+    // its own time, and a slow disk (the Windows runner) lands it after the paper.
+    await vi.waitFor(() => expect(placesFile()).not.toContain("drafts/1.fountain"));
   });
 
   it("puts the caret back where the writer left it in each draft, the locked one read and the open one, on Return to live too", async () => {
