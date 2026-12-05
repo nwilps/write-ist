@@ -16,6 +16,7 @@ import { EditorView } from "prosemirror-view";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MountedWorkspace } from "../../app/src/shell/workspace.ts";
 import {
+  deskFits,
   paperZoomLevel,
   setPaperZoomLevel,
   ZOOM_DEFAULT,
@@ -111,6 +112,20 @@ describe("the five levels", () => {
         expect(scales[0]!).toBeGreaterThan(0);
       }
     }
+  });
+
+  it("leave the desk whole only where the paper and both columns fit: 1344px at 100%, the gap, a panel and the gap from each edge", () => {
+    // The paper, two panels and four gaps: 816 + 480 + 48.
+    expect(deskFits(room(1344, 820), 1)).toBe(true);
+    expect(deskFits(room(1343, 820), 1)).toBe(false);
+    // The first window has never had room for the columns at 100%.
+    expect(deskFits(room(1100, 820), 1)).toBe(false);
+    // On a wide window, level 3 is exactly the room there is, and level 4 is more.
+    const [, , middle, in1, in2] = zoomScales(room(1920, 1000));
+    expect([middle, in1, in2].map((scale) => deskFits(room(1920, 1000), scale!))).toEqual([true, true, false]);
+    // A 1080p TV at Windows' 150% is 1280 wide: too narrow even at 100%.
+    expect(deskFits(room(1280, 720), 1)).toBe(false);
+    expect(deskFits(room(0, 0), 1)).toBe(true);
   });
 
   it("are all 100% where there is no window to measure yet", () => {
@@ -412,12 +427,36 @@ describe("in the Editor", () => {
     await mounted.unmount();
   });
 
-  it("at the largest level leaves the panels on the desk, past the window's edges, and Alt+F still opens File", async () => {
+  it("folds the columns to the window's edges whenever the desk does not fit, and unfolds them when it does", async () => {
+    const desk = (): string | undefined => document.documentElement.dataset["desk"];
+    const { mounted } = await editor();
+    // The first window, 1100 wide, is narrower than the paper and both columns.
+    expect(desk()).toBe("narrow");
+    size.width = 1600;
+    window.dispatchEvent(new Event("resize"));
+    expect(desk()).toBeUndefined();
+    // Level 3 still fits by its own measure; level 4 fills the window with paper.
+    press("=", { ctrlKey: true });
+    expect(desk()).toBeUndefined();
+    press("=", { ctrlKey: true });
+    expect(desk()).toBe("narrow");
+    press("0", { ctrlKey: true });
+    expect(desk()).toBeUndefined();
+    size.width = 1100;
+    window.dispatchEvent(new Event("resize"));
+    expect(desk()).toBe("narrow");
+    await mounted.unmount();
+    // With no Editor up, nothing is folded.
+    expect(desk()).toBeUndefined();
+  });
+
+  it("at the largest level keeps the panels on the desk, folded to the window's edges, and Alt+F still opens File", async () => {
     const { into, mounted, scroller, window } = await editor();
     press("=", { ctrlKey: true });
     press("=", { ctrlKey: true });
     expect(paperZoomLevel()).toBe(4);
-    // The paper and a gap either side fill the window; the panels hang beyond the gaps.
+    expect(document.documentElement.dataset["desk"]).toBe("narrow");
+    // The paper and a gap either side fill the window; the panels are folded over its edges.
     expect(Number(drawn()) * 816 + 2 * 12).toBeCloseTo(1100, 0);
     const columns = into.querySelectorAll<HTMLElement>(".desk > .desk__column");
     expect(columns).toHaveLength(2);

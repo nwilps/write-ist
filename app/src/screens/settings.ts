@@ -44,6 +44,8 @@ import {
   wholeNumber,
   presetOf,
   BACKGROUND_CONTRAST,
+  INTERFACE_SIZES,
+  interfaceSizeOf,
   type Appearance,
   type KeyBinding,
   type ProjectDefaults,
@@ -293,6 +295,14 @@ export function openSettingsDialog(into: HTMLElement, options: SettingsDialogOpt
     onChange: (value) => changeLook({ paperCorners: value === "sharp" ? "sharp" : "rounded" }),
   });
   paperCorners.set(current.appearance.paperCorners);
+  // The whole window, larger: for a TV across the room (`main.ts` draws it).
+  const interfaceSize = dialogSelect({
+    id: idOf("interface-size"),
+    label: "Interface size",
+    choices: INTERFACE_SIZES.map((size) => ({ value: String(size), label: `${size}%` })),
+    onChange: (value) => changeLook({ interfaceSize: interfaceSizeOf(Number(value)) }),
+  });
+  interfaceSize.set(String(current.appearance.interfaceSize));
   // Reactive or Ambient: dimmed while the animation is off, and kept as it was.
   const backgroundMotion = dialogSelect({
     id: idOf("background-motion"),
@@ -370,6 +380,7 @@ export function openSettingsDialog(into: HTMLElement, options: SettingsDialogOpt
       switchRow("White paper", whitePaper),
       selectField("Interface corners", interfaceCorners),
       selectField("Paper corners", paperCorners),
+      selectField("Interface size", interfaceSize),
       switchRow("Background animation", backgroundAnimation),
       selectField("Background", backgroundPreset),
       selectField("Background motion", backgroundMotion),
@@ -390,6 +401,7 @@ export function openSettingsDialog(into: HTMLElement, options: SettingsDialogOpt
       [whitePaper.control],
       [interfaceCorners.control],
       [paperCorners.control],
+      [interfaceSize.control],
       [backgroundAnimation.control],
       [backgroundPreset.control],
       [backgroundMotion.control],

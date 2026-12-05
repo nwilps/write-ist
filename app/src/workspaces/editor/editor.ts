@@ -91,6 +91,8 @@ import { caretFromMargins } from "./margin-click.ts";
 import { caretScrolling, centrePaper, holdCaretWhile, measureCaretRoom, scrollCaretIntoView, scrollerOf, stopGlide } from "./caret-margin.ts";
 import { centreCaretLine } from "./caret-centre.ts";
 import {
+  deskFits,
+  drawDeskFit,
   drawPaperZoom,
   measureZoomRoom,
   paperZoomLevel,
@@ -342,8 +344,11 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
   const root = into.ownerDocument.documentElement;
   let scale = 1;
   const drawZoom = (): void => {
-    scale = zoomScales(measureZoomRoom(root, scrollerOf(page)))[paperZoomLevel()] ?? 1;
+    const room = measureZoomRoom(root, scrollerOf(page));
+    scale = zoomScales(room)[paperZoomLevel()] ?? 1;
     drawPaperZoom(root, scale);
+    // A window too narrow for the paper and both columns folds the columns to its edges.
+    drawDeskFit(root, deskFits(room, scale));
     fitCaretRoom?.();
     // The words have moved on the window, and the cards go with them.
     cards?.redraw();
@@ -1257,6 +1262,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
         window.removeEventListener("resize", redrawZoom);
         document.removeEventListener("scroll", holdCentred, true);
         drawPaperZoom(root, 1);
+        drawDeskFit(root, true);
         return true;
       }
       // The final save first, and it decides: the paper comes down only once
@@ -1289,6 +1295,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
       view?.destroy();
       view = undefined;
       drawPaperZoom(root, 1);
+      drawDeskFit(root, true);
       return true;
     },
   };

@@ -430,6 +430,15 @@
   --size-row: 24px;
   --size-row-scene: 28px;
   --leading-label: 16px;
+  /**
+   * A window too narrow for the paper and both columns (a TV with the display
+   * scale turned up): each column is folded to its edge of the window with
+   * this much of it showing, and slides out over the paper on the pointer or
+   * the keys (`panels.css`, `deskFits`). Prototype values, for Noah to judge.
+   */
+  --size-panel-peek: 14px;
+  --duration-panel-fold: 160ms;
+  --ease-panel-fold: cubic-bezier(0.2, 0, 0, 1);
   /** What a column may be as tall as: the window. */
   --size-desk-height: 100vh;
   /** The room left under a column for the pills along the foot of the desk. */

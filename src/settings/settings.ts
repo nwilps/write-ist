@@ -72,6 +72,17 @@ export type BackgroundPreset = (typeof BACKGROUND_PRESETS)[number];
  * chose and the file kept, Drift included, is theirs and is never changed.
  */
 export const DEFAULT_BACKGROUND_PRESET: BackgroundPreset = "field";
+/**
+ * **Settings ▸ Appearance ▸ Interface size:** how large the whole window is
+ * drawn, as a percentage — the chrome, the panels and the paper together, on
+ * top of the display's own scale. For Write-ist on a TV, read from across the
+ * room. 100 for fresh settings, and for anything that is not one of these.
+ */
+export const INTERFACE_SIZES = [100, 125, 150, 175, 200] as const;
+export type InterfaceSize = (typeof INTERFACE_SIZES)[number];
+/** A kept size, or 100% for anything this version does not offer. */
+export const interfaceSizeOf = (value: unknown): InterfaceSize =>
+  (INTERFACE_SIZES as readonly unknown[]).includes(value) ? (value as InterfaceSize) : 100;
 /** The one theme there is. Light is drawn as coming. */
 export type Theme = "dark";
 
@@ -107,6 +118,8 @@ export interface Appearance {
    * before, which sat too high for the eye (Noah).
    */
   readonly backgroundContrast: number;
+  /** How large the whole window is drawn (`INTERFACE_SIZES`); a file from before the setting existed reads as 100. */
+  readonly interfaceSize: InterfaceSize;
 }
 
 /** Background contrast's range, in percent of each look's own strength, and where it starts. */
@@ -239,6 +252,7 @@ export const DEFAULT_SETTINGS: Settings = {
     backgroundMotion: "reactive",
     backgroundPreset: DEFAULT_BACKGROUND_PRESET,
     backgroundContrast: BACKGROUND_CONTRAST.initial,
+    interfaceSize: 100,
   },
   projectDefaults: Object.fromEntries(DEFAULTS_ALL.map((type) => [type, DEFAULT_PROJECT_DEFAULTS])),
   keyBindings: {},
@@ -435,6 +449,7 @@ export function settingsFrom(value: unknown): Settings {
       backgroundMotion: motion(appearance["backgroundMotion"]),
       backgroundPreset: presetOf(appearance["backgroundPreset"]),
       backgroundContrast: backgroundContrastOf(appearance["backgroundContrast"]),
+      interfaceSize: interfaceSizeOf(appearance["interfaceSize"]),
     },
     projectDefaults: Object.fromEntries(DEFAULTS_ALL.map((type) => [type, projectDefaultsOf(defaults[type])])),
     keyBindings: keyBindingsOf(kept["keyBindings"]),

@@ -70,6 +70,26 @@ export function zoomScales(room: ZoomRoom): readonly number[] {
   return [out2, out1, 1, in1, in2];
 }
 
+/**
+ * **Whether the desk fits the window:** the paper drawn at `scale` and both
+ * side columns, from each edge the gap, a panel, the gap, the paper — level 3's
+ * room. When it does not (a small window, or a TV with Windows' display scale
+ * turned up so the words can be read from the couch), the columns are folded
+ * to the window's edges and slide out over the paper on the pointer or the
+ * keys (`panels.css`, `data-desk="narrow"`), rather than hanging past the
+ * edges where nothing can reach them. A room that cannot be measured fits.
+ */
+export function deskFits(room: ZoomRoom, scale: number): boolean {
+  if (!(room.viewWidth > 0 && room.pageWidth > 0)) return true;
+  return room.viewWidth >= room.pageWidth * scale + 2 * room.panel + 4 * room.gap;
+}
+
+/** Say on the document's root whether the desk fits (`deskFits`); the stylesheet folds the columns when it does not. */
+export function drawDeskFit(root: HTMLElement, fits: boolean): void {
+  if (fits) delete root.dataset["desk"];
+  else root.dataset["desk"] = "narrow";
+}
+
 /** One level larger, stopping at the largest. */
 export function zoomedIn(level: number): number {
   return held(level + 1);

@@ -7,9 +7,12 @@
  * stays exactly where it was and the columns move with it. They stay put as the
  * paper scrolls, 72px down.
  *
- * On a window narrower than both columns and the paper the left column goes
- * off the edge and the right one is reached by scrolling sideways. How a small
- * window should behave is an open question for the writer, not decided here.
+ * On a window narrower than both columns and the paper (`deskFits`,
+ * `paper-zoom.ts`) the columns are folded to the window's edges instead, a
+ * strip of each showing, and slide out over the paper while the pointer or the
+ * keys are in them: see the end of this file. A prototype answer to what was an
+ * open question for the writer, made for Write-ist on a TV, where Windows'
+ * display scale is turned up until the words read from the couch.
  */
 
 .desk {
@@ -229,4 +232,40 @@
 .panel__scene:hover {
   background: var(--colour-overlay);
   color: var(--colour-muted);
+}
+
+/*
+ * The narrow desk (`data-desk="narrow"` on the root, from `deskFits`): each
+ * column is pinned to its edge of the window, over the paper, and folded away
+ * but for `--size-panel-peek` of it. It slides out whole while the pointer is
+ * on it or the keys are in it (Alt+F opens File in it, and the menu keeps it
+ * out), and folds again when they leave. Nothing in it moves or changes: only
+ * where it sits.
+ */
+:root[data-desk="narrow"] .desk__column {
+  position: fixed;
+  z-index: var(--layer-menu);
+  margin: 0;
+  transition: transform var(--duration-panel-fold) var(--ease-panel-fold);
+}
+
+:root[data-desk="narrow"] .desk__column--left {
+  left: var(--space-panel-gap);
+  transform: translateX(calc(-100% - var(--space-panel-gap) + var(--size-panel-peek)));
+}
+
+:root[data-desk="narrow"] .desk__column--right {
+  right: var(--space-panel-gap);
+  transform: translateX(calc(100% + var(--space-panel-gap) - var(--size-panel-peek)));
+}
+
+:root[data-desk="narrow"] .desk__column:hover,
+:root[data-desk="narrow"] .desk__column:focus-within {
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-desk="narrow"] .desk__column {
+    transition: none;
+  }
 }

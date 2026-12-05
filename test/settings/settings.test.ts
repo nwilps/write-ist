@@ -89,6 +89,7 @@ describe("settings from anything at all", () => {
       backgroundPreset: "field",
       // Half each look's own strength (2026-12-05).
       backgroundContrast: 50,
+      interfaceSize: 100,
     });
     // Every type New Project lists, the coming ones too (Noah: "Show all types right now").
     expect(Object.keys(DEFAULT_SETTINGS.projectDefaults)).toEqual(["Feature", "Episode", "Short Film", "Novel", "Short Story", "Novella", "Flash Fiction", "Poem"]);
@@ -119,6 +120,7 @@ describe("settings from anything at all", () => {
       backgroundPreset: "field",
       // Half each look's own strength (2026-12-05).
       backgroundContrast: 50,
+      interfaceSize: 100,
     });
     expect(kept.projectDefaults["Feature"]).toEqual({
       shown: false,
@@ -180,6 +182,13 @@ describe("settings from anything at all", () => {
     // Kept as it was while the animation itself is off.
     const off = settingsFrom({ appearance: { backgroundAnimation: false, backgroundMotion: "ambient" } });
     expect(off.appearance).toMatchObject({ backgroundAnimation: false, backgroundMotion: "ambient" });
+  });
+
+  it("read the interface size as one of the five it offers, and anything else as 100%", () => {
+    for (const size of [100, 125, 150, 175, 200]) expect(settingsFrom({ appearance: { interfaceSize: size } }).appearance.interfaceSize).toBe(size);
+    for (const wrong of [undefined, null, "150", 150.5, 120, 0, 250, true, {}]) {
+      expect(settingsFrom({ appearance: { interfaceSize: wrong } }).appearance.interfaceSize).toBe(100);
+    }
   });
 
   it("write the same bytes for the same settings, and read them back as they were", () => {

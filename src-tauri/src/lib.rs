@@ -3,7 +3,9 @@
 //! It opens a window onto the system webview and registers the two plugins the
 //! application reaches the outside world through. The engine is TypeScript and
 //! runs in the webview (ADR-0024), so the only traffic across this boundary is
-//! reading and writing files and asking the writer to choose one.
+//! reading and writing files and asking the writer to choose one. A third,
+//! window-state, keeps the window's size and place, and whether it was full
+//! screen, from one run to the next (for Write-ist on a TV).
 //!
 //! `commit_write` is here because the plugin cannot do what ADR-0008 rule 5
 //! asks for, `move_folder` because the plugin's rename replaces an empty folder
@@ -230,6 +232,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_window_state::Builder::default().build())
         .manage(Landed::default())
         .manage(key_log::KeyLog::from_env())
         .setup(|app| {

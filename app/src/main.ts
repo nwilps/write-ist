@@ -36,6 +36,7 @@ import "./style/settings.css";
 // project, and this is the file where both words are in play.
 import { open as chooseFile, save as chooseSavePath } from "@tauri-apps/plugin-dialog";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { CannotCreate, createProject } from "../../src/project/create.ts";
 import { newProjectId } from "../../src/project/import.ts";
 import { listProjects, type ProjectsListing } from "../../src/project/projects.ts";
@@ -64,11 +65,11 @@ import { hearSelectAll } from "./shell/select-all.ts";
 import { mountGround } from "./background/ground.ts";
 import { suppressNativeMenus } from "./menus/native-menu.ts";
 import { tauriDictionary, tauriSpellEngine } from "./spell-tauri.ts";
-import { GLOBAL_KEYS, HOTKEYS_KEY, listedHotkeys, offerWorkspaces, reservedKeys, useKeyBindings } from "./shell/hotkeys.ts";
+import { FULL_SCREEN_KEY, GLOBAL_KEYS, HOTKEYS_KEY, listedHotkeys, offerWorkspaces, reservedKeys, useKeyBindings } from "./shell/hotkeys.ts";
 import { toggleHotkeysDialog } from "./screens/hotkeys-dialog.ts";
 import { askToImportProject, importPicker } from "./screens/import-project.ts";
 import { FIRST_SURFACE, surfaceFor } from "./surfaces/index.ts";
-import { answerKey, isCapturedKey, type Gesture, type KeyPress } from "./screens/shortcuts.ts";
+import { answerKey, chordMatches, isCapturedKey, type Gesture, type KeyPress } from "./screens/shortcuts.ts";
 import { message } from "./screens/trouble.ts";
 import { mountShell, type MountedShell } from "./shell/shell.ts";
 import { startKeyLog } from "./key-log.ts";
@@ -161,10 +162,27 @@ const settingsRead: Promise<void> = (async () => {
 const settingsChanged = new Set<() => void>();
 
 /** Use these settings from now on: where the day ends, how the window looks, and the writer's keys. */
+/** The size the window is drawn at now, as a percentage: 100 until the settings say otherwise. */
+let drawnSize = 100;
+
+/**
+ * Draw the whole window at Settings ▸ Appearance ▸ Interface size: the
+ * webview's own zoom, so the chrome, the panels and the paper all grow, and
+ * the Editor measures its desk in the larger pixels (`deskFits`).
+ */
+function drawInterfaceSize(size: number): void {
+  if (size === drawnSize) return;
+  drawnSize = size;
+  getCurrentWebview()
+    .setZoom(size / 100)
+    .catch((error: unknown) => console.error("Interface size failed:", error));
+}
+
 function useSettings(next: Settings): void {
   settings = next;
   setDayEndsAt(next.dayEndsAt);
   applyAppearance(document.documentElement, next.appearance);
+  drawInterfaceSize(next.appearance.interfaceSize);
   ground.look(next.appearance.backgroundPreset);
   ground.react(next.appearance.backgroundMotion === "reactive");
   ground.set(next.appearance.backgroundAnimation);
@@ -402,6 +420,19 @@ function show(next: Screen): void {
 }
 
 /**
+ * Fill the screen with the window, or give the frame back. The window-state
+ * plugin (`lib.rs`) remembers which it was for the next run.
+ */
+async function toggleFullScreen(): Promise<void> {
+  const window = getCurrentWindow();
+  try {
+    await window.setFullscreen(!(await window.isFullscreen()));
+  } catch (error) {
+    console.error("Full Screen failed:", error);
+  }
+}
+
+/**
  * The letters beside the gestures, answered in one place.
  *
  * While a modal `<dialog>` is open it is the writer's whole attention, so the
@@ -412,6 +443,12 @@ function show(next: Screen): void {
 hearSelectAll();
 
 window.addEventListener("keydown", (event) => {
+  // F11, Full Screen: the application's own, on every screen (`FULL_SCREEN_KEY`).
+  if (!event.defaultPrevented && !isCapturedKey(event) && chordMatches(FULL_SCREEN_KEY, event)) {
+    event.preventDefault();
+    if (!event.repeat) void toggleFullScreen();
+    return;
+  }
   // Ctrl+K, the application's global key, here too: the keys that are everyone's
   // (the toolbox survey, 1f). In a project the shell has answered it already.
   if (!event.defaultPrevented && !isCapturedKey(event) && GLOBAL_KEYS.matches(HOTKEYS_KEY, event)) {

@@ -26,6 +26,9 @@ tauri-plugin-fs = "2"
 # Choosing the file to import. The writer's own file, read once and never
 # written to.
 tauri-plugin-dialog = "2"
+# The window's size, place, and whether it is maximised or full screen, kept
+# from one run to the next: on a TV it opens the way it was left.
+tauri-plugin-window-state = "2"
 spellbook = "0.4.2"
 
 [profile.release]

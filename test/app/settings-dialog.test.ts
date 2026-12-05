@@ -420,6 +420,7 @@ describe("Appearance, inside General", () => {
       "White paper",
       "Interface corners",
       "Paper corners",
+      "Interface size",
       "Background animation",
       "Background",
       "Background motion",
@@ -436,6 +437,18 @@ describe("Appearance, inside General", () => {
     expect(document.activeElement).toBe(byId("settings-theme"));
     press("ArrowDown");
     expect(document.activeElement).toBe(byId("settings-white-paper"));
+  });
+
+  it("offers five interface sizes, 100% to 200%, and keeps the one chosen at once", () => {
+    const { current } = open();
+    const size = byId<HTMLButtonElement>("settings-interface-size");
+    expect(size.textContent).toBe("100%");
+    size.click();
+    const options = [...document.querySelectorAll<HTMLElement>("#settings-interface-size-list [role=option]")];
+    expect(options.map((option) => option.textContent)).toEqual(["100%", "125%", "150%", "175%", "200%"]);
+    options[2]!.click();
+    expect(size.textContent).toBe("150%");
+    expect(current().appearance.interfaceSize).toBe(150);
   });
 
   it("changes a corner at once, and the stylesheet reads it from the root", () => {
@@ -481,9 +494,11 @@ describe("Appearance, inside General", () => {
     expect(current().appearance.backgroundAnimation).toBe(true);
   });
 
-  it("is reached from the keyboard after the paper's corners", () => {
+  it("is reached from the keyboard after the paper's corners and the interface size", () => {
     open();
     byId("settings-paper-corners").focus();
+    press("ArrowDown");
+    expect(document.activeElement).toBe(byId("settings-interface-size"));
     press("ArrowDown");
     expect(document.activeElement).toBe(byId("settings-background-animation"));
   });
