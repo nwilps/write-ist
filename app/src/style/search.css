@@ -28,6 +28,8 @@
 }
 
 .search__field {
+  /* The names on offer hang from it (`.autocomplete__list`). */
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--space-tight);
@@ -69,6 +71,55 @@
 .search__field .search__hint {
   font-size: var(--size-label);
 }
+
+/*
+ * The box's words up to a name being typed, set as the box sets them and never
+ * seen: how far along the name starts, so the names on offer hang under it.
+ */
+.search__measure {
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+  white-space: pre;
+  font-size: var(--size-query);
+  pointer-events: none;
+}
+
+/*
+ * A search command being typed (2026-12-05): its label, small and quiet under
+ * the field, with the names it offers after it. The count's own size and
+ * colour, and the command's own colour for its label.
+ */
+.search__command {
+  display: flex;
+  align-items: center;
+  gap: var(--space-tight);
+  margin: var(--space-snug) var(--space-tight) 0;
+  font-size: var(--size-label);
+  color: var(--colour-faint);
+}
+
+.search__command[hidden] {
+  display: none;
+}
+
+.search__command .search__icon {
+  width: var(--size-label);
+  height: var(--size-label);
+  color: var(--colour-accent);
+}
+
+.search__command-label {
+  color: var(--colour-muted);
+}
+
+/*
+ * The names on offer for a name typed after `by:` are the paper's own offer
+ * list (`autocomplete.css`, Noah's retest, 2026-12-05), hung just below the
+ * field where the name starts: the list's top at the field's foot, its left
+ * edge measured (`--offer-x`). Over whatever is under the field.
+ */
 
 .search__count {
   margin: var(--space-snug) var(--space-tight) var(--space-tight);

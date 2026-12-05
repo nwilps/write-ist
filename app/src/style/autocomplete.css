@@ -53,6 +53,11 @@
   white-space: pre;
 }
 
+/* A row with nothing to offer in a list kept for redrawing in place (Search's). */
+.autocomplete__choice[hidden] {
+  display: none;
+}
+
 /* The one Tab or Enter would take is lit, as a menu's focused row is. */
 .autocomplete__list .autocomplete__choice--selected {
   background: var(--colour-overlay);

@@ -75,6 +75,12 @@ export interface CommentCards {
   readonly editing: () => boolean;
   /** Put any words typed in a card into its remark now: before a save on leaving. */
   readonly flush: () => void;
+  /**
+   * View ▸ Comments off (2026-12-05): no card and no line, and nothing
+   * measured or drawn for them until they are shown again. Words being typed
+   * in a card are kept first. The comments themselves are untouched.
+   */
+  readonly hide: (hidden: boolean) => void;
   readonly dispose: () => void;
 }
 
@@ -123,6 +129,8 @@ export function commentCards(parts: {
   let frame: number | undefined;
   let drawnDoc: unknown;
   let drawnKey = "";
+  /** View ▸ Comments is off: nothing drawn. */
+  let hidden = false;
   let pause: ReturnType<typeof setTimeout> | undefined;
   let readOnly = false;
 
@@ -269,7 +277,7 @@ export function commentCards(parts: {
   /** The cards as the state says, drawn in place. Reads first, then writes, so the window lays out once. */
   const draw = (): void => {
     frame = undefined;
-    if (view === undefined) return;
+    if (view === undefined || hidden) return;
     const state = view.state;
     const shown = shownComments(state);
     drawnDoc = state.doc;
@@ -424,6 +432,8 @@ export function commentCards(parts: {
       schedule();
     },
     update: (state) => {
+      // Hidden, a keystroke costs this test and nothing more.
+      if (hidden) return;
       if (state.doc === drawnDoc && keyOf(shownComments(state)) === drawnKey) return;
       // Nothing to draw and nothing drawn: typing in a script with no comments costs this test.
       if (cards.size === 0 && shownComments(state).length === 0) {
@@ -433,7 +443,7 @@ export function commentCards(parts: {
       schedule();
     },
     add: () => {
-      if (view === undefined || readOnly || editing()) return false;
+      if (view === undefined || readOnly || hidden || editing()) return false;
       const tr = startComment(view.state);
       if (tr === null) return false;
       view.dispatch(tr);
@@ -449,6 +459,28 @@ export function commentCards(parts: {
     editing,
     flush: () => {
       for (const card of cards.values()) if (document.activeElement === card.text) finish(card);
+    },
+    hide: (hide) => {
+      if (hide === hidden) return;
+      if (hide) {
+        // The words typed so far are the remark's before the card goes; the keys go back to the paper.
+        const typing = [...cards.values()].find((card) => document.activeElement === card.text);
+        if (typing !== undefined) {
+          finish(typing);
+          view?.focus();
+        }
+      }
+      hidden = hide;
+      layer.hidden = hide;
+      if (hide) {
+        if (frame !== undefined) layer.ownerDocument.defaultView?.cancelAnimationFrame(frame);
+        frame = undefined;
+      } else {
+        // Drawn again from the state as it is now.
+        drawnDoc = undefined;
+        drawnKey = "";
+        schedule();
+      }
     },
     dispose: () => {
       clearTimeout(pause);
@@ -488,7 +520,8 @@ function wordsOf(view: EditorView, comment: CardComment): { first: Rect; last: R
 
 /** The panels of a column, top of the first to foot of the last: one solid block. */
 function blockOf(column: HTMLElement): { top: number; bottom: number } | undefined {
-  const panels = column.querySelectorAll<HTMLElement>(":scope > .panel");
+  // A panel the writer hid is not there to slide under (`panel-toggles.ts`).
+  const panels = column.querySelectorAll<HTMLElement>(":scope > .panel:not(.panel--hidden)");
   if (panels.length === 0) return undefined;
   return { top: panels[0]!.getBoundingClientRect().top, bottom: panels[panels.length - 1]!.getBoundingClientRect().bottom };
 }

@@ -16,37 +16,64 @@ import { element } from "../../toolbox/index.ts";
 
 export function drawOffer(drawing: Drawing): HTMLElement {
   const ghost = element("span", { className: "autocomplete__ghost", textContent: drawing.ghost });
-  const list =
-    drawing.choices.length > 1
-      ? [
-          element(
-            "span",
-            { className: "drop-menu autocomplete__list" },
-            drawing.choices.map((choice, at) => {
-              const row = element("span", {
-                className:
-                  at === drawing.selected
-                    ? "drop-menu__item autocomplete__choice autocomplete__choice--selected"
-                    : "drop-menu__item autocomplete__choice",
-                textContent: choice.trimEnd(),
-              });
-              // A press, not a click, so the paper keeps the keys and its caret.
-              row.addEventListener("mousedown", (event) => {
-                if (event.button !== 0) return;
-                event.preventDefault();
-                drawing.choose?.(at);
-              });
-              return row;
-            }),
-          ),
-        ]
-      : [];
+  const list = drawing.choices.length > 1 ? [drawChoices(drawing.choices, drawing.selected, (at) => drawing.choose?.(at))] : [];
   const offer = element("span", { className: "autocomplete", contentEditable: "false" }, [
     ghost,
     ...list,
   ]);
   offer.setAttribute("aria-hidden", "true");
   return offer;
+}
+
+/**
+ * The list of choices, the one Tab or Enter would take lit: the paper's offer
+ * draws it under a cue, and Search draws it under a name typed after `by:`
+ * (Noah's retest, 2026-12-05). **A press on a row takes it** — a press, not a
+ * click, so whatever has the keys (the paper, or Search's box) keeps them and
+ * its caret. A row's words can be changed in place (`relabelChoices`), so a
+ * list redrawn between the press and the release is still the one pressed.
+ */
+export function drawChoices(choices: readonly string[], selected: number, choose: (at: number) => void): HTMLElement {
+  return element(
+    "span",
+    { className: "drop-menu autocomplete__list" },
+    choices.map((choice, at) => {
+      const row = element("span", {
+        className:
+          at === selected
+            ? "drop-menu__item autocomplete__choice autocomplete__choice--selected"
+            : "drop-menu__item autocomplete__choice",
+        textContent: choice.trimEnd(),
+      });
+      row.addEventListener("mousedown", (event) => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        choose(at);
+      });
+      return row;
+    }),
+  );
+}
+
+/**
+ * Show these choices in a list `drawChoices` made with at least as many rows,
+ * in place: each row's words changed in its own text node, the lit one moved,
+ * the rows left over hidden; the list hidden when there is nothing to offer.
+ * No node is made or dropped, so a press on a row still lands (STANDARDS:
+ * redraw a control in place).
+ */
+export function relabelChoices(list: HTMLElement, choices: readonly string[], selected: number): void {
+  const rows = [...list.children] as HTMLElement[];
+  rows.forEach((row, at) => {
+    const choice = choices[at];
+    row.hidden = choice === undefined;
+    row.classList.toggle("autocomplete__choice--selected", at === selected && choice !== undefined);
+    const words = choice === undefined ? "" : choice.trimEnd();
+    const text = row.firstChild;
+    if (text === null) row.append(words);
+    else if (text.nodeValue !== words) text.nodeValue = words;
+  });
+  list.hidden = choices.length === 0;
 }
 
 /** A box on the window, in the window's own pixels. */

@@ -143,7 +143,19 @@ file, delimited in band and matched by id — but it is not part of the work: it
 before pagination, before word and page counts, and before export, and the writer never sees
 its syntax. A comment anchors, so it belongs to one draft and freezes with it. *Resolving* a
 comment deletes it and keeps the words it was about (ADR-0018, amended 2026-11-25).
+*Hiding* the comments (View ▸ Comments, 2026-12-05) takes every card and connector line off the
+screen at once and changes nothing else: the tint on each comment's words stays, to show where the
+comments are, the comments stay in the file, and the counts are as they were (ADR-0046, amended
+2026-12-05, and its note of the same day).
 _Avoid_: note (that anchors to nothing), annotation, highlight, work marker
+
+**Search command**:
+A short prefix and a colon typed at the start of Search's box, so the rest is searched one way
+only: `pg: 23` goes to page 23, `ac:` searches action lines, `di:` dialogue, `sc:` scene headings,
+`by: NAME` the dialogue one character speaks, `cm:` the comments' remarks. `pg:` and `cm:` are the
+Editor's, for every surface; the rest are the screenplay surface's. Anything else, colons included,
+is searched as plain words (ADR-0046, amended 2026-12-05). `ch:` is kept for prose's chapters.
+_Avoid_: filter, operator, slash command
 
 **Bundle**:
 The on-disk form of a project — a folder holding the manuscript and its sidecar, rather

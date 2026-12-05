@@ -281,14 +281,15 @@
 
 /*
  * At the left, two rows (2026-12-04): the draft pill on top, then the name
- * and the Goal pill. Each row starts at the same left edge, a tight gap
- * between them, so the draft reads as the name's.
+ * and the Goal pill. Each row starts at the same left edge. The gap between
+ * the rows is the pills' one gap, as along a row (Noah's retest, 2026-12-05;
+ * it was a tighter 6px).
  */
 .pills--left {
   left: var(--space-desk-edge);
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--space-pill-stack);
+  gap: var(--space-pill-gap);
 }
 
 .pills__row {
@@ -316,10 +317,14 @@
 }
 
 /*
- * Lifted off the desk like the workspace bar. Only the pills along the foot:
- * the Goals dialog borrows `.pill` for its days, which sit in the dialog.
+ * Lifted off the desk like the workspace bar and the side panels, with their
+ * shadow. Every pill along the foot, in a row or not: the name and the Goal
+ * pill sit in a row of their own (`.pills__row`), and a rule for the strip's
+ * own children alone left them flat (2026-12-05). Only the foot's: the Goals
+ * dialog borrows `.pill` for its days, which sit in the dialog. A shadow takes
+ * no room, so nothing moves.
  */
-.pills > .pill {
+.pills .pill {
   box-shadow: var(--shadow-float);
 }
 
@@ -558,8 +563,8 @@ button.pill--goal[data-kind="sprint"]:focus-visible {
   width: var(--page-width);
   margin: 0 auto;
   background: var(--colour-page);
-  /* The first sheet's top and the last sheet's foot; the seams round their own
-     (`sheets.css`). */
+  /* The first sheet's top and the last sheet's foot, for the column's shadow;
+     each sheet rounds its own (`.page__sheet`). */
   border-radius: var(--radius-paper);
   /*
    * No outline and no border: the paper is the same family of grey as the
@@ -570,8 +575,8 @@ button.pill--goal[data-kind="sprint"]:focus-visible {
    * A shadow, though, which takes no room: with a background moving behind the
    * desk, a flat sheet sank into it. A `box-shadow` on this one box and not a
    * `filter`, so it is painted with the sheet and costs nothing per keystroke
-   * or per scroll; the seams
-   * draw the foot of each sheet into the gap below it (`sheets.css`).
+   * or per scroll. Only until the sheets are measured: then each sheet casts
+   * its own and the column none (`.page--sheets`).
    */
   box-shadow: var(--shadow-paper);
   padding: var(--page-inset-top) var(--page-inset-right) var(--page-inset-bottom)
@@ -582,6 +587,46 @@ button.pill--goal[data-kind="sprint"]:focus-visible {
    * transform, because it takes room as drawn, so the window scrolls to it.
    */
   zoom: var(--paper-zoom);
+}
+
+/*
+ * The paper as sheets (Noah's retest, 2026-12-05): once they are measured
+ * (`paper-sheets.ts`) the column paints nothing of its own, and each sheet is a
+ * box of its own behind the manuscript, with a shadow of its own that reaches
+ * only a little way into the gap. The gap between two is a hole, so the
+ * background moving behind the desk shows through it.
+ *
+ * The column's shadow goes too (Noah's third look, the same day): it ran down
+ * both sides of the whole script as one strip, straight past every gap. Each
+ * sheet's shadow is all the way round it and ends at it (`--shadow-sheet`),
+ * so nothing on the paper is drawn across a gap.
+ *
+ * Under the manuscript by `z-index` without making the paper a stacking
+ * context of its own: the autocomplete's list is in the paper and must still
+ * rise over the panels. The background is first in the window, so it is
+ * still beneath the sheets.
+ */
+.page--sheets {
+  background: none;
+  box-shadow: none;
+}
+
+.page__sheets {
+  position: absolute;
+  inset: 0;
+  z-index: var(--layer-sheets);
+  pointer-events: none;
+}
+
+.page__sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(var(--sheet-top, 0) * var(--size-pixel));
+  height: calc(var(--sheet-height, 0) * var(--size-pixel));
+  background: var(--colour-page);
+  border-radius: var(--radius-paper);
+  box-shadow: var(--shadow-sheet);
 }
 
 .page__reading {

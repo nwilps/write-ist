@@ -121,7 +121,8 @@ describe("one layer under every screen", () => {
     expect(rule).toContain("inset: 0;");
     expect(rule).toContain("z-index: -1;");
     expect(rule).toContain("pointer-events: none;");
-    expect(rule).toContain("opacity: var(--opacity-background-drift);");
+    // Each look's own quietness, times the writer's Background contrast (2026-12-05).
+    expect(rule).toContain("opacity: calc(var(--opacity-background-drift) * var(--scale-background-contrast));");
     // The desk colour is the window's, so a layer between `html` and `body` shows.
     expect(app).toMatch(/\nhtml \{\s*background: var\(--colour-base\);\s*\}/);
     expect(/\nbody \{([^}]*)\}/.exec(app)?.[1]).not.toContain("background");
@@ -607,7 +608,7 @@ describe("each look, quiet in Write-ist's own tokens", () => {
     expect(value).toBeLessThanOrEqual(UP_TO(id));
     if (id !== "drift") {
       const rule = new RegExp(`\\.background-ground\\[data-look="${id}"\\] \\{([^}]*)\\}`).exec(app)?.[1] ?? "";
-      expect(rule.trim()).toBe(`opacity: var(--opacity-background-${id});`);
+      expect(rule.trim()).toBe(`opacity: calc(var(--opacity-background-${id}) * var(--scale-background-contrast));`);
     }
   });
 

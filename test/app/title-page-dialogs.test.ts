@@ -875,12 +875,14 @@ describe("the Edit and View menus", () => {
       "Undo", "Redo", "—", "Edit Title Page…", "Edit Character List…", "Edit Location List…", "—", "Edit Goals…",
     ]);
     expect(labels("View")).toEqual([
-      "Zoom", "Reset Zoom", "—", "Spellcheck", "—", "View Title Page…", "—", "Show Hotkeys…",
+      "Zoom", "Reset Zoom", "—", "Spellcheck", "—",
+      "Menus Panel", "Scenes Panel", "Element Types Panel", "Search Panel", "All Panels", "—",
+      "Comments", "—", "View Title Page…", "—", "Show Hotkeys…",
     ]);
-    // No shortcut is shown that does not exist: only Undo, Redo, Spellcheck, Reset Zoom and Hotkeys
+    // No shortcut is shown that does not exist: only Undo, Redo, Spellcheck, Reset Zoom, the panels, Comments and Hotkeys
     // have one here. The Zoom row is − and +, whose keys the Hotkeys dialog lists.
     expect(menus["View"]!.flatMap((entry) => ("act" in entry && hintNow(entry) !== undefined ? [hintNow(entry)] : []))).toEqual([
-      "[Ctrl + 0]", "[Ctrl + ;]", "[Ctrl + K]",
+      "[Ctrl + 0]", "[Ctrl + ;]", "[F6]", "[F7]", "[F8]", "[F9]", "[Ctrl + \\]", "[Ctrl + /]", "[Ctrl + K]",
     ]);
     expect(menus["Edit"]!.flatMap((entry) => ("act" in entry && hintNow(entry) !== undefined ? [hintNow(entry)] : []))).toEqual(["[Ctrl + Z]", "[Ctrl + Y]"]);
   });

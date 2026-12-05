@@ -29,6 +29,12 @@
   background-color: color-mix(in srgb, var(--colour-comment) var(--mix-comment-highlight-active), transparent);
 }
 
+/*
+ * View ▸ Comments off hides the cards and their lines, never this: the tint
+ * and its underline stay on the paper, to show where the comments are (Noah's
+ * retest, 2026-12-05). No rule here may name `.desk--comments-hidden`.
+ */
+
 /* --- On the desk ------------------------------------------------------------ */
 
 /*
@@ -41,6 +47,11 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
+}
+
+/* View ▸ Comments off: no card and no line. */
+.comments[hidden] {
+  display: none;
 }
 
 .comment-card {

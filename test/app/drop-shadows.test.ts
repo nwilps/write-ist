@@ -7,7 +7,7 @@
  * between two sheets without filling it, and fading out with the paper at the
  * window's edges when the paper itself fades.
  */
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -88,15 +88,108 @@ describe("the corners", () => {
 });
 
 describe("between two sheets", () => {
-  it("the foot of the sheet above shades the top of the gap, over the desk's colour", () => {
+  /**
+   * Noah's retest (2026-12-05): the gap was a flat band of the desk's colour,
+   * exactly as wide as the paper, and the background never showed in it. It is
+   * a hole now: the strip paints nothing, and each sheet is a box of its own.
+   */
+  it("the strip of desk paints nothing: no fill, no shade, no corner pieces", () => {
     const desk = rule("sheets.css", ".sheet-break__desk");
-    expect(desk).toContain("background: var(--colour-base)");
-    expect(desk).toContain("background-image: var(--shade-paper-seam)");
-    expect(desk.indexOf("background:")).toBeLessThan(desk.indexOf("background-image:"));
+    expect(desk.trim()).toBe("height: var(--sheet-gap);");
+    expect(sheet("sheets.css")).not.toMatch(/\.sheet-break__desk::/);
+    expect(tokens).not.toContain("--shade-paper-seam");
   });
 
-  it("fades out before the next sheet, so the gap stays desk", () => {
-    expect(token("--shade-paper-seam")).toMatch(/^linear-gradient\( to bottom, .+, transparent \d+% \)$/);
+  /**
+   * Noah's third look (2026-12-05): the column's own shadow ran down both
+   * sides of the whole script as one strip, straight past every gap. Once the
+   * sheets are drawn the column paints nothing at all, shadow included.
+   */
+  it("the column stops painting once its sheets are drawn, shadow and all, and each sheet paints itself", () => {
+    const column = rule("editor.css", ".page--sheets");
+    expect(column).toContain("background: none");
+    expect(column).toContain("box-shadow: none");
+    const one = rule("editor.css", ".page__sheet");
+    expect(one).toContain("background: var(--colour-page)");
+    expect(one).toContain("border-radius: var(--radius-paper)");
+    expect(one).toContain("box-shadow: var(--shadow-sheet)");
+    expect(rule("editor.css", ".page__sheets")).toContain("z-index: var(--layer-sheets)");
+    expect(token("--layer-sheets")).toBe("-1");
+  });
+
+  it("nothing on the paper but a sheet casts a shadow or paints across a gap", () => {
+    // The layer the sheets are drawn in, and the strip between two sheets.
+    expect(rule("editor.css", ".page__sheets")).not.toMatch(/background|box-shadow|filter|border/);
+    expect(sheet("sheets.css")).not.toMatch(/box-shadow|filter:|background-image|--shadow-/);
+    // No shadow drawn as a filter anywhere: it would be the box's whole height.
+    for (const name of readdirSync(style).filter((file) => file.endsWith(".css"))) {
+      expect(sheet(name), name).not.toMatch(/drop-shadow\(/);
+    }
+    // In the paper's own styles, the only shadows are the column's, which is
+    // dropped once the sheets are drawn (above), and each sheet's.
+    const paperShadows = [...sheet("editor.css").matchAll(/([^{}]*)\{[^}]*box-shadow:\s*([^;]+);/g)]
+      .map(([, selector, value]) => [selector!.trim(), value!.trim()])
+      .filter(([selector]) => /\.page(?![-\w]*-fade)/.test(selector!));
+    expect(paperShadows).toEqual([
+      [".page", "var(--shadow-paper)"],
+      [".page--sheets", "none"],
+      [".page__sheet", "var(--shadow-sheet)"],
+    ]);
+  });
+
+  /**
+   * Each sheet's shadow is the whole of it, all four sides, and ends at it:
+   * it reaches out beside the sheet, but above and below it only so far that
+   * the shadows of two sheets 12px apart never meet, and the middle of the gap
+   * between them is left clear for the background.
+   */
+  describe("a sheet's own shadow", () => {
+    const layers = token("--shadow-sheet")
+      .split(/,\s*(?=-?\d)/)
+      .map((layer) => {
+        const found = /^(-?\d+)(?:px)? (-?\d+)(?:px)? (\d+)px(?: (-?\d+)px)? (color-mix\(in srgb, var\(--colour-shadow\) \d+%, transparent\))$/.exec(layer);
+        if (found === null) throw new Error(`not a plain shadow layer: ${layer}`);
+        const [, x, y, blur, spread = "0"] = found;
+        return { x: Number(x), y: Number(y), blur: Number(blur), spread: Number(spread) };
+      });
+    // How far past each edge of the sheet any layer paints: its blur and
+    // spread, pushed out or pulled in by its offset.
+    const reach = {
+      below: Math.max(...layers.map((l) => l.y + l.blur + l.spread)),
+      above: Math.max(...layers.map((l) => l.blur + l.spread - l.y)),
+      right: Math.max(...layers.map((l) => l.x + l.blur + l.spread)),
+      left: Math.max(...layers.map((l) => l.blur + l.spread - l.x)),
+    };
+    const gap = Number(/--space-panel:\s*(\d+)px/.exec(tokens)![1]);
+
+    it("is in the shadow colour, never inset", () => {
+      expect(layers.length).toBeGreaterThan(0);
+      expect(token("--shadow-sheet")).not.toContain("inset");
+    });
+
+    it("falls on all four sides of the sheet", () => {
+      for (const [side, px] of Object.entries(reach)) expect(px, side).toBeGreaterThan(0);
+    });
+
+    it("never meets the next sheet's across the gap, and leaves the middle half of it clear", () => {
+      expect(token("--sheet-gap")).toBe("var(--space-panel)");
+      // Below the sheet above, and above the sheet below.
+      expect(reach.below).toBeLessThanOrEqual(gap / 3);
+      expect(reach.above).toBeLessThanOrEqual(gap / 3);
+      expect(reach.below + reach.above).toBeLessThan(gap);
+      expect(gap - reach.below - reach.above).toBeGreaterThanOrEqual(gap / 2);
+    });
+
+    it("reaches beside the sheet no further than the paper's fade at the window's edges covers", () => {
+      expect(token("--size-paper-shadow-reach")).toBe("var(--space-panel-gap)");
+      expect(token("--space-panel-gap")).toBe("var(--space-panel)");
+      expect(reach.left).toBeLessThanOrEqual(gap);
+      expect(reach.right).toBeLessThanOrEqual(gap);
+    });
+
+    it("reaches further beside the sheet than into the gap, so it still lifts the sheet as the column's did", () => {
+      expect(Math.min(reach.left, reach.right)).toBeGreaterThan(Math.max(reach.below, reach.above));
+    });
   });
 });
 

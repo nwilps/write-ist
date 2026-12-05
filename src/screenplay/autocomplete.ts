@@ -56,6 +56,7 @@ import type { EditorView } from "prosemirror-view";
 import { Decoration, DecorationSet } from "prosemirror-view";
 import { splitElement, structural } from "./element-keys.ts";
 import type { NameLists } from "./names.ts";
+import { MOST_OFFERED, namesFinishing } from "../names/named-things.ts";
 import { screenplaySchema } from "./schema.ts";
 
 /** What a piece of the offer completes: a whole scene heading (`LATER:`) is the whole line. */
@@ -72,8 +73,8 @@ export const TIMES_OF_DAY: readonly string[] = [
 /** A heading's prefix, finished: the forms ADR-0021 reads, then a dot and/or space. */
 const DONE_PREFIX = /^(?:INT\.?\s*\/\s*EXT|EXT\.?\s*\/\s*INT|I\s*\/\s*E|INT|EXT|EST)(?:\.\s*|\s+)/i;
 
-/** The most choices drawn at once: the best three, first the one Tab takes. */
-export const MOST_OFFERED = 3;
+/** The most choices drawn at once: the best three, first the one Tab takes (the names' rule, `namesFinishing`). */
+export { MOST_OFFERED };
 
 /** What is on offer for the line the caret ends. */
 export interface Offer {
@@ -98,11 +99,9 @@ export function completions(
 ): { piece: Piece; start: number; choices: readonly string[] } | undefined {
   if (text.trim() === "") return undefined;
   if (type === "character") {
-    const typed = text.toUpperCase();
-    const choices = names
-      .startingWith("character", text)
-      .filter((name) => name.startsWith(typed) && name !== typed);
-    return choices.length === 0 ? undefined : { piece: "cue", start: 0, choices: cap(choices) };
+    // The one rule for a name being typed, which Search's `by:` offers by too.
+    const choices = namesFinishing(names.startingWith("character", text), text);
+    return choices.length === 0 ? undefined : { piece: "cue", start: 0, choices };
   }
   if (type !== "scene-heading") return undefined;
 

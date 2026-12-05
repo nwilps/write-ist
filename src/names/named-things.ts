@@ -39,6 +39,25 @@ export function normaliseName(raw: string): string {
   return raw.replace(/\s+/g, " ").trim().toUpperCase();
 }
 
+/** The most names offered at once: the best three, first the one Tab or Enter takes. */
+export const MOST_OFFERED = 3;
+
+/**
+ * **The names offered for one being typed**, wherever it is typed: a cue on
+ * the paper (`src/screenplay/autocomplete.ts`) and the name after `by:` in
+ * Search (`src/search-commands.ts`, Noah's retest, 2026-12-05) offer these,
+ * by this one rule. From the names on a list, in the list's order, those that
+ * begin with what is typed and are not it already, the best few. A name typed
+ * whole is offered nothing more, unless a longer one begins with it and a
+ * space (`MARGO ` offers MARGO LANE).
+ */
+export function namesFinishing(onList: readonly string[], typed: string): readonly string[] {
+  if (normaliseName(typed) === "") return [];
+  const start = normaliseName(typed);
+  const exactly = typed.toUpperCase();
+  return onList.filter((name) => name.startsWith(start) && name.startsWith(exactly) && name !== exactly).slice(0, MOST_OFFERED);
+}
+
 /** A kind of named thing, as its caller declares it, with the names file's headings for it. */
 export interface NamedKind<K extends string = string> {
   readonly id: K;

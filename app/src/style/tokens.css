@@ -170,6 +170,16 @@
   --opacity-background-noise: 0.22;
   --opacity-background-silk: 0.42;
   --opacity-background-weave: 0.18;
+  /**
+   * How much of its look's own strength above the background is drawn at:
+   * a share each look's opacity is multiplied by (`app.css`). Settings ▸
+   * Background contrast puts the writer's own on the root in this one's place
+   * (`applyAppearance`, 10% to 100%); this is where it starts, and what a
+   * settings file from before it reads as: half of what every look was drawn at
+   * until 2026-12-05, when Noah found the background sat too high in what the
+   * eye goes to first. Drift's 0.3 is drawn at 0.15, Field's 0.28 at 0.14.
+   */
+  --scale-background-contrast: 0.5;
   /** The engine's own cross-fade from one look to the next, which the layer's quietness follows. */
   --duration-background-swap: 320ms;
 
@@ -269,13 +279,18 @@
   --size-pill: 32px;
   --size-icon: 14px;
   --space-desk-edge: var(--space-panel);
-  /** Between neighbouring pills along the foot (§2.3). */
-  --space-pill-gap: var(--space-panel);
   /**
-   * Between the draft pill and the name pill under it (2026-12-04): tighter
-   * than neighbours along a row, so the two read as one pair.
+   * **The one gap between floating things** (§2.3): between neighbouring pills
+   * along the foot, and between pills or panels stacked one above another —
+   * the draft pill over the name, the panels down a side column. The same as
+   * their gap to the window's edge and to the paper.
+   *
+   * Since Noah's retest (2026-12-05): the draft pill sat a tighter 6px over
+   * the name (`--space-pill-stack`, removed) and the panels stacked by a token
+   * of their own (`--space-panel-stack`, removed); every stacked gap is this
+   * one now, so they cannot drift apart again.
    */
-  --space-pill-stack: var(--space-tight);
+  --space-pill-gap: var(--space-panel);
   /** The save pill's icon (§4), a step up from the 14px of the panels. */
   --size-icon-large: 16px;
   /**
@@ -357,16 +372,38 @@
     0 2px 4px color-mix(in srgb, var(--colour-shadow) 45%, transparent),
     0 6px 20px color-mix(in srgb, var(--colour-shadow) 70%, transparent);
   /**
-   * The paper is one column, so a sheet's foot casts no shadow of its own into
-   * the desk between two sheets (`sheets.css`); this draws it there. It starts
-   * at the strength of the paper's shadow at its edge and is gone three
-   * quarters of the way down the gap, so the gap still reads as clean desk.
+   * Each sheet's own shadow (`paper-sheets.ts`; Noah's retest, 2026-12-05),
+   * all the way round it and ending at it: the paper's shadow, made for a
+   * sheet with another sheet 12px above and below it. Three layers from the
+   * same shadow colour as `--shadow-paper`:
+   *
+   * - a tight one all round, 1px down and 3px of blur: it reaches 4px below a
+   *   sheet and 2px above one, so the sheet above and the sheet below each
+   *   shade only their own edge of the gap, and its middle 6px are clear for
+   *   the background to show through;
+   * - two soft ones beside the sheet, one each side, for the lift
+   *   `--shadow-paper` gave the long column: pushed out sideways by as much
+   *   as they are shrunk (10px), so they reach 12px beside a sheet
+   *   (`--size-paper-shadow-reach`, as far as the fade at the window's edges
+   *   covers) but only 1px above and 3px below it, inside the tight layer.
+   *
+   * `--shadow-paper`'s own 6px offset and 20px blur would reach 26px below a
+   * sheet, across the whole gap and onto the next sheet, which is why a sheet
+   * has a token of its own. One `box-shadow` on one box per sheet, so it is
+   * painted with the sheet: no filter, and no layer of its own.
+   *
+   * Before: the column carried `--shadow-paper`, one strip down both sides of
+   * the whole script and straight past every gap (Noah's third look, the same
+   * day). Before that the gap was painted in the desk's flat colour with a
+   * shade from the sheet above (`--shade-paper-seam`, removed), a band the
+   * background never showed through.
    */
-  --shade-paper-seam: linear-gradient(
-    to bottom,
-    color-mix(in srgb, var(--colour-shadow) 55%, transparent),
-    transparent 75%
-  );
+  --shadow-sheet:
+    0 1px 3px color-mix(in srgb, var(--colour-shadow) 55%, transparent),
+    10px 1px 12px -10px color-mix(in srgb, var(--colour-shadow) 70%, transparent),
+    -10px 1px 12px -10px color-mix(in srgb, var(--colour-shadow) 70%, transparent);
+  /** The sheets lie under the manuscript's text, over the background (`editor.css`). */
+  --layer-sheets: -1;
   /**
    * How far beside the paper its shadow is worth fading out with it at the
    * window's edges: as far as the gap to the panels, which cover the rest.
@@ -375,7 +412,8 @@
 
   /*
    * The side panels (the desk design, §2.2): columns 240px wide, 12px off the
-   * paper, starting 72px down, 12px between the panels stacked in one. A row is
+   * paper, starting 72px down, 12px between the panels stacked in one
+   * (`--space-pill-gap`, the pills' own). A row is
    * a 24px highlight on a 32px rhythm (8px between), its label 14px in from
    * the highlight. The design's "16px top and bottom" padding and its 144, 240
    * and 48px panel heights only agree at 12px, so that is the padding.
@@ -385,7 +423,6 @@
   --size-panel-scenes: 272px;
   --space-panel-gap: var(--space-panel);
   --space-panel-top: 72px;
-  --space-panel-stack: var(--space-panel);
   --space-panel-x: var(--space-panel);
   --space-panel-y: var(--space-panel);
   --space-row-gap: 8px;
@@ -402,7 +439,7 @@
    * above the name (2026-12-04): that row and its gap more, so a long scenes
    * list stops above the draft pill rather than running under it.
    */
-  --space-column-foot: calc(var(--space-desk-foot) + var(--size-pill) + var(--space-pill-stack));
+  --space-column-foot: calc(var(--space-desk-foot) + var(--size-pill) + var(--space-pill-gap));
 
   /* --- Spacing --------------------------------------------------------- */
 
@@ -543,6 +580,16 @@
   --colour-toggle-off: var(--colour-border-strong);
   --colour-toggle-knob-on: var(--colour-on-accent);
   --colour-toggle-knob-off: var(--colour-faint);
+  /*
+   * A slider (Settings ▸ Background contrast; 2026-12-05): a thin track in the
+   * switch's off colour and a round knob in its on colour, the knob the
+   * switch's own size, so the two read as one family.
+   */
+  --size-slider-width: 140px;
+  --size-slider-track: 4px;
+  --size-slider-knob: var(--size-toggle-height);
+  --colour-slider-track: var(--colour-toggle-off);
+  --colour-slider-knob: var(--colour-toggle-on);
   --duration-toggle: var(--duration-quick);
 }
 
@@ -973,7 +1020,7 @@
    */
   --opacity-comment-under-panel: 0.15;
   /** Cards that would overlap stack down their column this far apart. */
-  --space-comment-stack: var(--space-panel-stack);
+  --space-comment-stack: var(--space-pill-gap);
   /**
    * A long remark on an unlit card stops after four lines and fades out over
    * the last of them; lit, it shows in full.

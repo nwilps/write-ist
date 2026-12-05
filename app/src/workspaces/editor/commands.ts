@@ -61,6 +61,10 @@ import {
   Lock,
   MapPin,
   MessageSquareText,
+  MessagesSquare,
+  PanelLeft,
+  PanelRight,
+  PanelsLeftRight,
   Redo2,
   RotateCcw,
   SpellCheck,
@@ -77,7 +81,10 @@ import {
   chordMatches,
   chordsOverlap,
   fileRow,
+  FIVE_LINES_DOWN,
+  FIVE_LINES_UP,
   GLOBAL_KEYS,
+  moveViewCaretLines,
   isApplicationKey,
   NEXT_WORKSPACE,
   PREVIOUS_WORKSPACE,
@@ -93,7 +100,7 @@ import {
 } from "../../toolbox/index.ts";
 import { FIRST_SURFACE, hotkeysOf, SURFACES, type HostedSurface } from "../../surfaces/index.ts";
 import { ZOOM_LEVELS } from "./paper-zoom.ts";
-import { scrollPaper } from "./paper-scroll.ts";
+import { PANEL_IDS, panelLabel, type PanelId } from "./panel-toggles.ts";
 import { jumpToScene, type SceneHeading } from "./scene-jump.ts";
 
 /** The Editor's manifest id: whose keys these are (`editorWorkspace.id`). */
@@ -154,6 +161,20 @@ export interface EditorActions {
   readonly addComment: () => void;
   /** Whether the paper is a locked draft, read and never changed: what changes it is not offered. */
   readonly readOnly?: () => boolean;
+  /**
+   * Whether a side panel shows, and hiding or showing it; All Panels together
+   * (`panel-toggles.ts`, 2026-12-05). Without them, every panel shows.
+   */
+  readonly panelShown?: (id: PanelId) => boolean;
+  readonly togglePanel?: (id: PanelId) => void;
+  readonly allPanelsShown?: () => boolean;
+  readonly toggleAllPanels?: () => void;
+  /**
+   * Whether the comments' cards and lines show (their tints always do), and hiding or showing
+   * them all at once (2026-12-05). Without them, they show.
+   */
+  readonly commentsShown?: () => boolean;
+  readonly toggleComments?: () => void;
 }
 
 /** A word the spelling pass has underlined, and what can be done about it. */
@@ -273,10 +294,10 @@ function toScene(host: CommandHost, direction: -1 | 1): void {
   if (view !== undefined) jumpToScene(view, direction, host.jumpTo?.());
 }
 
-/** Scroll Up or Scroll Down, once the manuscript has been read. */
-function toScroll(host: CommandHost, direction: -1 | 1): void {
+/** Up Five Lines or Down Five Lines, once the manuscript has been read. */
+function toLines(host: CommandHost, direction: -1 | 1): void {
   const view = host.view();
-  if (view !== undefined) scrollPaper(view, direction);
+  if (view !== undefined) moveViewCaretLines(view, direction);
 }
 
 /** The caret, where a command that acts at a place is not told where. */
@@ -379,6 +400,44 @@ const ownCommands = (surface: HostedSurface): readonly Command[] => [
     checked: (host) => host.spellcheckOn(),
     run: (host) => host.toggleSpellcheck(),
   },
+  // The side panels, each on its own and then all together (`panel-toggles.ts`,
+  // 2026-12-05): ticked while they show. Heard wherever focus is, as zoom is.
+  // F6 to F9, the panels in order, left column then right; Ctrl+\ for all.
+  ...PANEL_IDS.map(
+    (panel, at): Command => ({
+      id: `panel-${panel}`,
+      label: panelLabel(panel, surface.jumpTo.title),
+      icon: at < 2 ? PanelLeft : PanelRight,
+      chord: { key: `F${6 + at}` },
+      keys: "window",
+      menu: { name: "View", group: "panels" },
+      checked: (host) => host.panelShown?.(panel) ?? true,
+      run: (host) => host.togglePanel?.(panel),
+    }),
+  ),
+  {
+    id: "all-panels",
+    label: "All Panels",
+    icon: PanelsLeftRight,
+    chord: { key: "\\", mod: true },
+    keys: "window",
+    menu: { name: "View", group: "panels" },
+    checked: (host) => host.allPanelsShown?.() ?? true,
+    run: (host) => host.toggleAllPanels?.(),
+  },
+  // Every comment's card and line, hidden or shown at once; the tints stay (2026-12-05).
+  // Only what is drawn: the script and what is saved never change. Ctrl+/,
+  // the key other editors comment with.
+  {
+    id: "comments",
+    label: "Comments",
+    icon: MessagesSquare,
+    chord: { key: "/", mod: true },
+    keys: "window",
+    menu: { name: "View", group: "comments" },
+    checked: (host) => host.commentsShown?.() ?? true,
+    run: (host) => host.toggleComments?.(),
+  },
   ...(surface.hooks.titlePage === undefined
     ? []
     : [{ id: "view-title-page", label: "View Title Page…", icon: Eye, menu: { name: "View", group: "title-page" }, run: (host) => host.viewTitlePage() } satisfies Command]),
@@ -403,11 +462,13 @@ const ownCommands = (surface: HostedSurface): readonly Command[] => [
   { id: "previous-scene", label: "Previous Scene", chord: { key: "<", alsoKeys: [","], mod: true }, run: (host) => toScene(host, -1) },
   { id: "next-scene", label: "Next Scene", chord: { key: ">", alsoKeys: ["."], mod: true }, run: (host) => toScene(host, 1) },
 
-  // The paper a line up or down, and the caret along with it when it would
-  // leave the window (`paper-scroll.ts`): it is always where the writer looks.
-  // Heard while the paper has the keys; a held key scrolls on.
-  { id: "scroll-up", label: "Scroll Up", chord: { key: "ArrowUp", mod: true }, notWithShift: true, run: (host) => toScroll(host, -1) },
-  { id: "scroll-down", label: "Scroll Down", chord: { key: "ArrowDown", mod: true }, notWithShift: true, run: (host) => toScroll(host, 1) },
+  // The caret five lines up or down, exactly as five presses of Up or Down
+  // (`caret-lines.ts`; 2026-12-05, replacing #179's Scroll Up and Down): the
+  // paper follows the caret as it does for Down. Heard while the paper has the
+  // keys; a held key moves on, paced as Down is. With Shift they stay the
+  // webview's selection keys.
+  { ...FIVE_LINES_UP, notWithShift: true, run: (host) => toLines(host, -1) },
+  { ...FIVE_LINES_DOWN, notWithShift: true, run: (host) => toLines(host, 1) },
 
   // The right-click menu, at the caret, from the keyboard (Noah). The Menu key
   // and Shift+F10 open it too, as a native menu opens (ADR-0034); those two are
@@ -440,7 +501,8 @@ const ownCommands = (surface: HostedSurface): readonly Command[] => [
     context: { group: "comment" },
     available: (host, at) => {
       const view = host.view();
-      return view !== undefined && writable(host) && surfaceOf(host).comments.range(view.state, at) !== undefined;
+      // Not while the comments are hidden, where its card could not be seen (2026-12-05).
+      return view !== undefined && writable(host) && host.commentsShown?.() !== false && surfaceOf(host).comments.range(view.state, at) !== undefined;
     },
     run: (host) => host.addComment(),
   },

@@ -83,13 +83,14 @@ describe("the bottom pills", () => {
     expect(rule(".pills--left")).toContain("flex-direction: column");
     // One left edge: each line starts at the column's left.
     expect(rule(".pills--left")).toContain("align-items: flex-start");
-    expect(rule(".pills--left")).toContain("gap: var(--space-pill-stack)");
+    // The pills' one gap between the rows, as along a row (Noah's retest, 2026-12-05).
+    expect(rule(".pills--left")).toContain("gap: var(--space-pill-gap)");
     expect(rule(".pills__row")).toContain("display: flex");
     expect(rule(".pills__row")).toContain("gap: var(--space-pill-gap)");
     const tokens = readFileSync(join(style, "tokens.css"), "utf8");
-    expect(tokens).toContain("--space-pill-stack: var(--space-tight);");
+    expect(tokens).not.toMatch(/--space-pill-stack:/);
     // The side columns stop above both rows, so the scenes list never runs under the draft pill.
-    expect(tokens).toContain("--space-column-foot: calc(var(--space-desk-foot) + var(--size-pill) + var(--space-pill-stack));");
+    expect(tokens).toContain("--space-column-foot: calc(var(--space-desk-foot) + var(--size-pill) + var(--space-pill-gap));");
     const panels = readFileSync(join(style, "panels.css"), "utf8");
     expect(panels).toContain("max-height: calc(var(--size-desk-height) - var(--space-panel-top) - var(--space-column-foot));");
   });
@@ -509,6 +510,23 @@ describe("the bottom pills", () => {
       expect(rule(".pill--spellcheck")).toContain("color: var(--colour-text)");
       expect(rule(".pill--spellcheck")).not.toContain("affirm");
     });
+  });
+
+  /**
+   * Every pill along the foot wears the side panels' shadow (2026-12-05): the
+   * name and the Goal pill too, in their row of their own, which a rule for
+   * the strip's own children had left flat. A shadow takes no room.
+   */
+  it("each wear the side panels' shadow, the name and the Goal pill in their row included", () => {
+    const { into } = shell();
+    const pills = [...into.querySelectorAll<HTMLElement>(".pill")];
+    expect(pills.map((pill) => pill.classList[1])).toEqual(["pill--draft", "pill--project", "pill--goal", "pill--spellcheck", "pill--counts", "pill--save"]);
+    for (const pill of pills) expect(pill.matches(".pills .pill"), pill.className).toBe(true);
+    expect(rule(".pills .pill")).toContain("box-shadow: var(--shadow-float)");
+    const panels = readFileSync(join(style, "panels.css"), "utf8");
+    expect(panels).toMatch(/\.panel \{[^}]*box-shadow: var\(--shadow-float\)/);
+    // No room taken: neither margin nor border is given for it.
+    expect(rule(".pills .pill")).not.toMatch(/margin|border|padding/);
   });
 
   it("are the design's: 32px raised pills, 12px from the edge, 12px apart, a green check and a pulse", () => {

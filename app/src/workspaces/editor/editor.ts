@@ -76,6 +76,8 @@ import { commandById, commandForKey, EDITOR_KEY_TABLE, keyTakenAway, runCommand,
 import { contextMenuItems } from "./context-menu-items.ts";
 import { editorMenus } from "./menus.ts";
 import { sidePanels } from "./panels.ts";
+import { searchCommandsFor } from "./search-commands.ts";
+import { HIDDEN_COMMENTS_KEY, HIDDEN_PANELS_KEY, hiddenPanelsOf, keptHiddenPanels, toggledAll, toggledOne, type PanelId } from "./panel-toggles.ts";
 import { sceneHeadings } from "./scene-jump.ts";
 import { commentCards, type CommentCards } from "./comment-cards.ts";
 import { drawOffer, placeOffer } from "./autocomplete-draw.ts";
@@ -84,6 +86,7 @@ import type { ProjectDetails } from "../../../../src/project/details.ts";
 import { formattingAttributes } from "./paper-formatting.ts";
 import { openNameListDialog } from "./name-list-dialog.ts";
 import { drawSheetBreak } from "./sheet-break.ts";
+import { drawPaperSheets } from "./paper-sheets.ts";
 import { caretFromMargins } from "./margin-click.ts";
 import { caretScrolling, centrePaper, holdCaretWhile, measureCaretRoom, scrollCaretIntoView, scrollerOf, stopGlide } from "./caret-margin.ts";
 import { centreCaretLine } from "./caret-centre.ts";
@@ -158,6 +161,8 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     textContent: `Reading your ${surface.name.toLowerCase()}…`,
   });
   page.append(reading);
+  // Each sheet drawn on its own behind the manuscript, so the gaps between them are holes (`paper-sheets.ts`).
+  const sheets = drawPaperSheets(page);
   // Until the manuscript has been read there is nothing to do with it, and
   // each of these asked for then is rightly nothing. The menus are built
   // before the manuscript is read, so they reach it through the session.
@@ -368,6 +373,12 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     searching = openSearch(into, {
       doc: () => writing.state.doc,
       find: surface.find,
+      // `pg:` and `cm:`, then the surface's own (2026-12-05); `by:`'s names are the toolbox's lists, autocomplete's.
+      commands: searchCommandsFor(
+        surface,
+        { state: () => writing.state, pageOfElement: () => writing.layout.pagination.pageOfElement },
+        (kind) => toolbox.names.lists()?.list(kind) ?? [],
+      ),
       pageOf: (index) => writing.layout.pagination.pageOfElement[index],
       // A result is a jump: its line in the middle of the window (`caret-centre.ts`).
       jump: ({ from, to }) => {
@@ -685,6 +696,43 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     if (item !== undefined) toolbox.memory.moved(placeOnPaper, item);
   };
 
+  // Which side panels the writer hid (View; 2026-12-05), kept with the
+  // project's place beside the draft on the paper (`panel-toggles.ts`).
+  let hiddenPanels: ReadonlySet<PanelId> = new Set();
+  // And whether the comments are hidden: their cards and lines, never their tints or the comments (2026-12-05).
+  let commentsHidden = false;
+  /** The Editor's own place in the toolbox's memory: the draft on the paper, and how the desk is laid. */
+  const deskPlace = (file: string): WorkspacePlace => {
+    const hiddenKept = keptHiddenPanels(hiddenPanels);
+    return {
+      paper: file,
+      ...(hiddenKept === undefined ? {} : { [HIDDEN_PANELS_KEY]: hiddenKept }),
+      ...(commentsHidden ? { [HIDDEN_COMMENTS_KEY]: "yes" } : {}),
+    };
+  };
+  const keepDesk = (): void => {
+    const file = itemOnPaper();
+    if (file !== undefined) void toolbox.memory.keep(deskPlace(file));
+  };
+  const hidePanels = (hidden: ReadonlySet<PanelId>, keep = true): void => {
+    hiddenPanels = hidden;
+    panels.hide(hidden);
+    // A card no longer under a panel is no longer faded under it.
+    cards?.slide();
+    if (keep) keepDesk();
+  };
+  /**
+   * View ▸ Comments: every card and line hidden or shown at once. Only what is
+   * drawn: the tints stay on the paper to say where the comments are, and the
+   * script, what is saved and what is counted never change.
+   */
+  const hideComments = (hidden: boolean, keep = true): void => {
+    commentsHidden = hidden;
+    deskElement.classList.toggle("desk--comments-hidden", hidden);
+    commentLayer.hide(hidden);
+    if (keep) keepDesk();
+  };
+
   // What the command table (`commands.ts`) runs against: the menus, the keys
   // and the panels all go through it.
   const host: CommandHost = {
@@ -717,8 +765,9 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     redo: () => undoOrRedo("redo"),
     openContextMenu: openContextAtCaret,
     addComment: () => {
-      // Its key is heard wherever focus is, and does nothing under a dialog.
-      if (!readOnly() && document.querySelector("dialog[open]") === null) void cards?.add();
+      // Its key is heard wherever focus is, and does nothing under a dialog —
+      // nor while the comments are hidden, where its card could not be seen.
+      if (!readOnly() && !commentsHidden && document.querySelector("dialog[open]") === null) void cards?.add();
     },
     misspellingAt: (at) => {
       const writing = session;
@@ -741,6 +790,12 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
         },
       };
     },
+    panelShown: (id) => !hiddenPanels.has(id),
+    togglePanel: (id) => hidePanels(toggledOne(hiddenPanels, id)),
+    allPanelsShown: () => hiddenPanels.size === 0,
+    toggleAllPanels: () => hidePanels(toggledAll(hiddenPanels)),
+    commentsShown: () => !commentsHidden,
+    toggleComments: () => hideComments(!commentsHidden),
     view: () => view,
     jumpTo: toolbox.jumpTo.list,
     surface,
@@ -758,7 +813,8 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     commentLayer.update(writing.state);
     toolbox.pills.setSpellcheck(writing.spellcheck.isOn(writing.state));
   };
-  into.replaceChildren(element("div", { className: "desk" }, [panels.left, page, commentLayer.layer, panels.right]));
+  const deskElement = element("div", { className: "desk" }, [panels.left, page, commentLayer.layer, panels.right]);
+  into.replaceChildren(deskElement);
   drawZoom();
   window.addEventListener("resize", redrawZoom);
   // The paper never scrolls sideways (`centrePaper`): whatever moved the window
@@ -944,8 +1000,8 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     paperScroll = opensScrolled;
     // Which draft is on the paper, so the project opens on it again, open or
     // locked (2026-12-02): kept when the writer moves to it, never on opening.
-    if (firstPaper) toolbox.memory.openedAt({ paper: file });
-    else void toolbox.memory.keep({ paper: file });
+    if (firstPaper) toolbox.memory.openedAt(deskPlace(file));
+    else void toolbox.memory.keep(deskPlace(file));
     firstPaper = false;
 
     // #48 / #49 — page count from the model, never the DOM. Open and reload
@@ -1129,6 +1185,9 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
   // trunk's when there is no saying — a project made before drafts has only
   // that one (2026-12-02).
   void toolbox.memory.recall().then((kept) => {
+    // The panels as the writer left them in this project (2026-12-05).
+    hidePanels(hiddenPanelsOf(kept?.[HIDDEN_PANELS_KEY]), false);
+    hideComments(kept?.[HIDDEN_COMMENTS_KEY] === "yes", false);
     const left = kept?.["paper"];
     return desk.start(typeof left === "string" ? left : undefined);
   });
@@ -1190,6 +1249,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
         stopFillingJumpTo();
         stopListeningForSearch?.();
         page.removeEventListener("contextmenu", onContextMenu);
+        sheets.stop();
         stopMarginClicks();
         contextMenu?.close(false);
         panels.dispose();
@@ -1219,6 +1279,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
       stopFillingJumpTo();
       session = undefined;
       page.removeEventListener("contextmenu", onContextMenu);
+      sheets.stop();
       stopMarginClicks();
       contextMenu?.close(false);
       stopListeningForSearch?.();

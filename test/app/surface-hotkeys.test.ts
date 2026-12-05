@@ -73,13 +73,13 @@ describe("the surface's level of the registry of keys", () => {
     offerWorkspaces(WORKSPACES);
     const press = (key: string, ctrlKey = true) => ({ key, ctrlKey, altKey: false, metaKey: false });
     expect(commandForKey(press("2"), "editor")?.id).toBe("element-action");
-    useKeyBindings({ "element-action": [{ key: "F6" }] });
-    expect(commandForKey(press("F6", false), "editor")?.id).toBe("element-action");
+    useKeyBindings({ "element-action": [{ key: "F4" }] });
+    expect(commandForKey(press("F4", false), "editor")?.id).toBe("element-action");
     expect(commandForKey(press("2"), "editor")).toBeUndefined();
-    expect(hintOf(commandById("element-action")!)).toBe("[F6]");
-    expect(ownerOf({ key: "F6" }, "editor")).toBe("Action");
+    expect(hintOf(commandById("element-action")!)).toBe("[F4]");
+    expect(ownerOf({ key: "F4" }, "editor")).toBe("Action");
     // Answered only while the Editor is on screen.
-    expect(ownerOf({ key: "F6" }, "notes")).toBeUndefined();
+    expect(ownerOf({ key: "F4" }, "notes")).toBeUndefined();
   });
 
   it("refuses a surface an application key, as it refuses a workspace one", () => {

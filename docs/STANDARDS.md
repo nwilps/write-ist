@@ -66,6 +66,17 @@ press is half a click, and whatever it set off may redraw the control before the
 > WebKitGTK drops the click of a press whose node has left the document. jsdom does not, so
 > only the real app showed it. `say` in `shell.ts` now changes a pill's words in place.
 
+**A box that is hidden and shown again must not clip its overflow.** In WebKitGTK, a box with
+`overflow` other than visible (`clip` too) that goes `visibility: hidden` and comes back is
+repainted only where its contents are: its own padding, rounded edge and shadow stay as they were
+while it was hidden. Let an inner box do the scrolling, and leave the one that hides unclipped.
+
+> After View hid the Scenes panel and showed it again, it came back as a square patch of its own
+> contents, short of its edge and with no shadow (Noah, 2026-12-05). On Xvfb it happened in 38 of
+> 40 hide-and-show cycles with F7 and 40 of 40 with Ctrl+\\; with the panel's `overflow: hidden`
+> taken off, in none of 320. The list in it already scrolled in a box of its own, so the clip had
+> been doing nothing. jsdom paints nothing, so only the real app shows it.
+
 **What a transaction changed is the whole apply's: read every transaction a plugin appended to
 it, not only the one dispatched.** And a plugin that appends leaves undo and redo alone.
 
