@@ -797,3 +797,13 @@ Search's box (`src/search-commands.ts`); the rest of the box is searched the com
   Search reads and jumps, and writes nothing.
 - **Off the typing path.** A command runs on the search box's input, never on the paper's keys:
   the keystroke budget and the held-key pacer are untouched.
+
+**Note, 2026-12-05 (Noah's retest, the same day): `by:` offers names as a cue does.** The names on
+offer for a name being typed after `by:` no longer sit in a line under the field with Tab taking the
+first. They drop down just below the name in the box, in the paper's own offer list
+(`drawChoices`, `autocomplete-draw.ts`), by the same rule over the same list as a cue being typed
+(`namesFinishing`, `src/names/named-things.ts`): the best three, in the list's order. Up and Down
+move the light, Tab or Enter take the lit name with a space after it, a press on one takes it, and
+Escape puts the list away first — the dialog closes only on a second Escape. While names are on
+offer Enter is the offer's; with none, it searches as before. One difference from a cue: a space
+after the name ends it, because the words searched for come next.

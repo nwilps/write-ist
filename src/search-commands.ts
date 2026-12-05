@@ -25,7 +25,7 @@
  */
 import type { Node as EditorNode } from "prosemirror-model";
 import type { Findings } from "./surface.ts";
-import { normaliseName } from "./names/named-things.ts";
+import { namesFinishing, normaliseName } from "./names/named-things.ts";
 
 /** A search command, as the search dialog reads it. */
 export interface SearchCommand {
@@ -102,12 +102,18 @@ export function nameRead(rest: string, names: readonly string[]): NameRead {
 }
 
 /**
- * The names on the list that what is typed so far begins, for the dialog to
- * offer while a name is being typed: only before the name is finished (no
- * name on the list is matched whole yet, or the rest has no query after it).
+ * The names on offer while a name is being typed after the command: the same
+ * names, by the same rule and in the same order, that a cue being typed on the
+ * paper is offered (`namesFinishing`, Noah's retest, 2026-12-05) — the best
+ * three, none for a name typed whole. The list is the toolbox's, in its order.
+ *
+ * One difference from a cue, and only one: **a space after the name ends it**.
+ * Here the words searched for come after it, and a name taken from the offer
+ * is put in with a space after it, so the offer would otherwise come straight
+ * back for the longer names it begins (`MARGO ` offering MARGO LANE) and
+ * Enter would take one of those instead of searching.
  */
 export function namesOffered(rest: string, names: readonly string[]): readonly string[] {
-  const typed = normaliseName(rest);
-  if (typed === "" || /\s$/.test(rest)) return [];
-  return [...new Set(names.map(normaliseName))].filter((name) => name.startsWith(typed) && name !== typed).sort();
+  if (/\s$/.test(rest)) return [];
+  return namesFinishing(names.map(normaliseName), rest);
 }

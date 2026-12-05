@@ -6,6 +6,9 @@
  */
 import { describe, expect, it } from "vitest";
 import { commandTyped, nameRead, namesOffered, type SearchCommand } from "../src/search-commands.ts";
+import { completions } from "../src/screenplay/autocomplete.ts";
+import type { NameLists } from "../src/screenplay/names.ts";
+import { MOST_OFFERED, normaliseName } from "../src/names/named-things.ts";
 
 const nothing = () => ({ total: 0, matches: [] });
 const COMMANDS: readonly SearchCommand[] = ["pg", "cm", "ac", "di", "sc", "by"].map((prefix) => ({ prefix, label: prefix, find: nothing }));
@@ -53,9 +56,27 @@ describe("a name read off the front", () => {
   it("is offered while it is typed: the names it begins, until it is finished", () => {
     expect(namesOffered("MAR", CAST)).toEqual(["MARGO", "MARGO LANE"]);
     expect(namesOffered("margo", CAST)).toEqual(["MARGO LANE"]);
+    expect(namesOffered("margo l", CAST)).toEqual(["MARGO LANE"]);
     expect(namesOffered("MARGO LANE", CAST)).toEqual([]);
     expect(namesOffered("MAR ", CAST)).toEqual([]);
+    // A space ends the name: the words searched for come next.
+    expect(namesOffered("margo ", CAST)).toEqual([]);
     expect(namesOffered("", CAST)).toEqual([]);
     expect(namesOffered("Q", CAST)).toEqual([]);
+  });
+
+  /** Noah's retest (2026-12-05): `by:` offers as a cue on the paper does. */
+  it("offers the best three in the list's order, the names a cue being typed on the paper is offered", () => {
+    const crowd = ["MAE", "MARA", "MARGO", "MARGO LANE", "MARTA", "TOBIAS"];
+    expect(MOST_OFFERED).toBe(3);
+    expect(namesOffered("ma", crowd)).toEqual(["MAE", "MARA", "MARGO"]);
+    expect(namesOffered("mar", crowd)).toEqual(["MARA", "MARGO", "MARGO LANE"]);
+    expect(namesOffered("marg", crowd)).toEqual(["MARGO", "MARGO LANE"]);
+    expect(namesOffered("t", crowd)).toEqual(["TOBIAS"]);
+    // The paper's offer for a cue, by the same rule over the same list.
+    const lists = { startingWith: (_kind: string, prefix: string) => crowd.filter((name) => name.startsWith(normaliseName(prefix))) } as unknown as NameLists;
+    for (const typed of ["ma", "mar", "marg", "margo", "margo l", "MARGO LANE", "t", "q"]) {
+      expect(namesOffered(typed, crowd), typed).toEqual(completions("character", typed, lists)?.choices ?? []);
+    }
   });
 });

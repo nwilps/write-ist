@@ -51,6 +51,8 @@ function script(): string {
     lines.push("TOBIAS", "Forty-one. Forty-two.", "");
   }
   lines.push("[[c:n1 Check the tide tables]]Gulls.[[/c:n1]] [[c:n2 lamp colour?]]Spray.[[/c:n2]]", "");
+  // Two more names beginning MAR, so `by: MAR` has more on offer than it shows.
+  lines.push("MARA", "Yes.", "", "MARTA", "No.", "");
   return lines.join("\n");
 }
 
@@ -109,7 +111,15 @@ async function opening() {
     return line.hidden ? undefined : line.textContent!;
   };
   const count = (): string => into.querySelector(".search__count")!.textContent!;
-  return { into, view, field, type, press, rows, hint, count };
+  /** The names on offer under the field, the lit one marked `*`; none while the list is hidden. */
+  const offers = (): string[] => {
+    const list = into.querySelector<HTMLElement>(".search__field > .autocomplete__list")!;
+    if (list.hidden) return [];
+    return [...list.querySelectorAll<HTMLElement>(".autocomplete__choice")]
+      .filter((row) => !row.hidden)
+      .map((row) => `${row.textContent}${row.classList.contains("autocomplete__choice--selected") ? " *" : ""}`);
+  };
+  return { into, view, field, type, press, rows, hint, count, offers };
 }
 
 describe("the screenplay's commands, on the document", () => {
@@ -249,13 +259,17 @@ describe("in the Editor's Search", () => {
   });
 
   it("reads by:'s name off the toolbox's character list, longest first, offers names as they are typed, and Tab takes one", async () => {
-    const { type, press, field, hint, count, rows, into } = await opening();
+    const { type, press, field, hint, count, rows, into, offers } = await opening();
     type("by: MAR");
-    expect(hint()).toBe("Dialogue by· Tab: MARGO, MARGO LANE");
+    expect(hint()).toBe("Dialogue by");
+    // The best three, in the list's order, the first lit: as a cue being typed on the paper.
+    expect(offers()).toEqual(["MARA *", "MARGO", "MARGO LANE"]);
     // Not a search that found nothing: no count while a name is being typed.
     expect(into.querySelector<HTMLElement>(".search__count")!.hidden).toBe(true);
+    press("ArrowDown");
     expect(press("Tab").defaultPrevented).toBe(true);
     expect(field.value).toBe("by: MARGO ");
+    expect(offers()).toEqual([]);
     type("by: MARGO LANE lamp");
     expect(hint()).toBe("Dialogue by MARGO LANE");
     expect(count()).toBe("12 results");
@@ -267,6 +281,102 @@ describe("in the Editor's Search", () => {
     type("by: ZED lamp");
     expect(hint()).toBe("Dialogue by ZED (not on the list)");
     expect(count()).toBe("No results");
+  });
+
+  /** Noah's retest (2026-12-05): the names drop down under the name as a cue's do on the paper. */
+  describe("by:'s names on offer", () => {
+    it("hang just below the field, in the paper's own offer list, under where the name starts", async () => {
+      const { type, into } = await opening();
+      type("by: mar");
+      const list = into.querySelector<HTMLElement>(".search__field > .autocomplete__list")!;
+      expect(list.classList.contains("drop-menu")).toBe(true);
+      expect(list.hidden).toBe(false);
+      expect(list.getAttribute("aria-hidden")).toBe("true");
+      // What the box holds before the name, measured in the box's own type.
+      expect(into.querySelector(".search__measure")!.textContent).toBe("by: ");
+      expect(list.style.getPropertyValue("--offer-y")).toBe("0");
+    });
+
+    it("move with Up and Down, round the ends, and Enter takes the lit one rather than searching", async () => {
+      const { type, press, field, offers, into, view } = await opening();
+      const before = view().state.selection.from;
+      type("by: mar");
+      press("ArrowDown");
+      press("ArrowDown");
+      expect(offers()).toEqual(["MARA", "MARGO", "MARGO LANE *"]);
+      press("ArrowDown");
+      expect(offers()).toEqual(["MARA *", "MARGO", "MARGO LANE"]);
+      press("ArrowUp");
+      expect(offers()).toEqual(["MARA", "MARGO", "MARGO LANE *"]);
+      expect(press("Enter").defaultPrevented).toBe(true);
+      expect(field.value).toBe("by: MARGO LANE ");
+      // Taken, not searched: the dialog is still open and the caret has not moved.
+      expect(into.querySelector(".search")).not.toBeNull();
+      expect(view().state.selection.from).toBe(before);
+      // With nothing on offer, Enter searches as it always did.
+      press("Enter");
+      expect(into.querySelector(".search")).toBeNull();
+      expect(view().state.doc.resolve(view().state.selection.from).parent.textContent).toBe("Did you see the lamp go out?");
+    });
+
+    it("close on Escape first, and stay shut while the name is typed; the next Escape closes the dialog", async () => {
+      const { type, press, field, offers, into, count } = await opening();
+      type("by: mar");
+      expect(press("Escape").defaultPrevented).toBe(true);
+      expect(into.querySelector(".search")).not.toBeNull();
+      expect(offers()).toEqual([]);
+      expect(field.value).toBe("by: mar");
+      // Shut, the box is searched as typed: MAR, not on the list.
+      expect(count()).toBe("No results");
+      type("by: marg");
+      expect(offers()).toEqual([]);
+      press("Escape");
+      expect(into.querySelector(".search")).toBeNull();
+    });
+
+    it("open again once the box no longer has a name being typed", async () => {
+      const { type, press, offers } = await opening();
+      type("by: mar");
+      press("Escape");
+      type("by: ");
+      type("by: mar");
+      expect(offers()).toEqual(["MARA *", "MARGO", "MARGO LANE"]);
+    });
+
+    it("are taken by a press on one, and the box keeps the keys", async () => {
+      const { type, field, offers, into } = await opening();
+      type("by: mar");
+      const rows = [...into.querySelectorAll<HTMLElement>(".search__field .autocomplete__choice")];
+      type("by: marg");
+      // Changed in place: the very rows that were there, so a press between redraws still lands.
+      expect([...into.querySelectorAll<HTMLElement>(".search__field .autocomplete__choice")]).toEqual(rows);
+      expect(offers()).toEqual(["MARGO *", "MARGO LANE"]);
+      const press = new MouseEvent("mousedown", { button: 0, bubbles: true, cancelable: true });
+      rows[1]!.dispatchEvent(press);
+      expect(press.defaultPrevented).toBe(true);
+      expect(field.value).toBe("by: MARGO LANE ");
+      expect(offers()).toEqual([]);
+      expect(into.querySelector(".search")).not.toBeNull();
+    });
+
+    it("take names with spaces, and offer nothing more for a name typed whole", async () => {
+      const { type, offers, hint } = await opening();
+      type("by: margo l");
+      expect(offers()).toEqual(["MARGO LANE *"]);
+      type("by: MARGO LANE");
+      expect(offers()).toEqual([]);
+      expect(hint()).toBe("Dialogue by MARGO LANE");
+      type("by: tob");
+      expect(offers()).toEqual(["TOBIAS *"]);
+    });
+
+    it("are offered for by: only: not for the other commands, nor for plain text", async () => {
+      const { type, offers } = await opening();
+      for (const text of ["ac: mar", "di: mar", "sc: mar", "cm: mar", "pg: 1", "mar", "Note: mar"]) {
+        type(text);
+        expect(offers(), text).toEqual([]);
+      }
+    });
   });
 
   it("finds cm: only in comments' remarks, and selects the words the comment is about", async () => {

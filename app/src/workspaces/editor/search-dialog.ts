@@ -13,9 +13,16 @@
  *
  * **Search commands** (2026-12-05; `src/search-commands.ts`): a prefix it is
  * handed, a colon, and the rest searched that command's way. While one is
- * typed its label shows under the field, quietly; a command that reads a name
- * offers the names that fit, and Tab takes the first. Anything else in the
- * box, colons and all, is searched as it always was.
+ * typed its label shows under the field, quietly. Anything else in the box,
+ * colons and all, is searched as it always was.
+ *
+ * **A name being typed after `by:` is offered as a cue is on the paper**
+ * (Noah's retest, 2026-12-05): the same names by the same rule
+ * (`namesFinishing`), in the same drop-down (`drawChoices`), just below the
+ * name in the box. Up and Down move the light, Tab or Enter take the lit name
+ * and a space after it, a press on one takes it, and Escape closes the offer
+ * first — the dialog only on a second Escape. While an offer shows, Enter is
+ * the offer's, not the search's.
  */
 import { createElement, ArrowUpDown, ListFilter, Search } from "lucide";
 import type { Node as EditorNode } from "prosemirror-model";
@@ -23,6 +30,8 @@ import { commandTyped, nameRead, namesOffered, type SearchCommand } from "../../
 import type { Findings, FoundText as Match } from "../../../../src/surface.ts";
 import { FIRST_SURFACE, type HostedSurface } from "../../surfaces/index.ts";
 import { element, overlayFocus } from "../../toolbox/index.ts";
+import { MOST_OFFERED } from "../../../../src/names/named-things.ts";
+import { drawChoices, relabelChoices } from "./autocomplete-draw.ts";
 
 export interface SearchDialog {
   readonly close: () => void;
@@ -70,17 +79,25 @@ export function openSearch(into: HTMLElement, options: SearchDialogOptions): Sea
     element("span", { className: "search__footer-item", textContent: "Esc close" }),
   ]);
   count.hidden = list.hidden = footer.hidden = true;
-  // The command being typed, said under the field: its label, the name it read, the names on offer.
+  // The command being typed, said under the field: its label, and the name it read.
   const commandSaid = element("span", { className: "search__command-label" });
-  const commandOffer = element("span", { className: "search__command-offer" });
-  const commandLine = element("p", { className: "search__command", ariaLive: "polite" }, [icon(ListFilter), commandSaid, commandOffer]);
+  const commandLine = element("p", { className: "search__command", ariaLive: "polite" }, [icon(ListFilter), commandSaid]);
   commandLine.hidden = true;
+  // The names on offer, drawn once with room for the most and changed in place after.
+  const offers = drawChoices(Array.from({ length: MOST_OFFERED }, () => ""), 0, (at) => takeOffer(at));
+  offers.setAttribute("aria-hidden", "true");
+  offers.hidden = true;
+  // The box's text up to the name, set in the box's own type, to find where the name starts.
+  const measure = element("span", { className: "search__measure" });
+  measure.setAttribute("aria-hidden", "true");
 
   const panel = element("div", { className: "search__panel" }, [
     element("div", { className: "search__field" }, [
       icon(Search),
       query,
       element("span", { className: "search__hint", textContent: "[Esc]" }),
+      measure,
+      offers,
     ]),
     commandLine,
     count,
@@ -94,8 +111,13 @@ export function openSearch(into: HTMLElement, options: SearchDialogOptions): Sea
   let matches: readonly Match[] = [];
   let chosen = 0;
   let done = false;
-  /** A name the box would complete to on Tab, with what it would then hold. */
-  let completion: string | undefined;
+  /** The names on offer for the name being typed, and what the box holds before that name. */
+  let offered: readonly string[] = [];
+  let beforeName = "";
+  /** The lit one, which Tab or Enter takes. */
+  let offerAt = 0;
+  /** Escape closed the offer: shut until the box no longer has a name being typed, as a cue's is for its line. */
+  let offerShut = false;
 
   const close = (): void => {
     if (done) return;
@@ -127,41 +149,63 @@ export function openSearch(into: HTMLElement, options: SearchDialogOptions): Sea
   /** What the box finds: a command's way when it starts with one, else as plain text. */
   const findNow = (text: string): { readonly found: Findings; readonly quiet: boolean } => {
     const typed = commandTyped(text, options.commands ?? []);
-    completion = undefined;
+    offered = [];
     if (typed === undefined) {
+      offerShut = false;
       commandLine.hidden = true;
       return { found: (options.find ?? FIRST_SURFACE.find)(options.doc(), text), quiet: false };
     }
     const { command, rest } = typed;
     commandLine.hidden = false;
     let label = command.label;
-    let offer = "";
     let found: Findings;
     // A name half typed, and nothing after it yet, is not a search that found nothing.
     let naming = false;
     if (command.names !== undefined) {
       const names = command.names();
       const read = nameRead(rest, names);
-      const offered = namesOffered(rest, names);
-      if (offered.length > 0) {
-        completion = `${text.slice(0, text.length - rest.length)}${offered[0]} `;
-        offer = `· Tab: ${offered.slice(0, 3).join(", ")}`;
+      const fitting = namesOffered(rest, names);
+      if (fitting.length === 0) offerShut = false;
+      if (fitting.length > 0 && !offerShut) {
+        offered = fitting;
+        beforeName = text.slice(0, text.length - rest.length);
         naming = read.query === "";
       }
       // A name being typed is offered, not said; one typed whole is said, and one not on the list says so.
       if (offered.length === 0 && read.name !== "") label = `${command.label} ${read.name}${read.known ? "" : " (not on the list)"}`;
       found = command.find(options.doc(), read.query, read.name);
     } else {
+      offerShut = false;
       found = command.find(options.doc(), rest);
     }
     sayInPlace(commandSaid, label);
-    sayInPlace(commandOffer, offer);
     return { found, quiet: command.goes === true || naming };
+  };
+
+  /** The offer, as it now is: its rows' words and light in place, hung under where the name starts. */
+  const drawOffers = (): void => {
+    relabelChoices(offers, offered, offerAt);
+    if (offered.length === 0) return;
+    sayInPlace(measure, beforeName);
+    const left = query.offsetLeft + measure.offsetWidth - query.scrollLeft;
+    offers.style.setProperty("--offer-x", String(Math.max(0, left)));
+    offers.style.setProperty("--offer-y", "0");
+  };
+
+  /** Take a name on offer: it and a space go in the box, and the search goes on with it. */
+  const takeOffer = (at: number): void => {
+    const name = offered[at];
+    if (name === undefined) return;
+    query.value = `${beforeName}${name} `;
+    query.setSelectionRange(query.value.length, query.value.length);
+    show();
   };
 
   const show = (): void => {
     const text = query.value;
     const { found, quiet } = findNow(text);
+    offerAt = 0;
+    drawOffers();
     matches = found.matches;
     chosen = 0;
 
@@ -196,13 +240,21 @@ export function openSearch(into: HTMLElement, options: SearchDialogOptions): Sea
   };
 
   query.addEventListener("input", show);
-  // Tab takes the name on offer, and the box goes on searching with it.
+  // While names are on offer, the arrows, Tab, Enter and Escape are the offer's, as on the paper.
   query.addEventListener("keydown", (event) => {
-    if (event.key !== "Tab" || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || completion === undefined) return;
+    if (offered.length === 0 || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      offerAt = (offerAt + (event.key === "ArrowDown" ? 1 : offered.length - 1)) % offered.length;
+      relabelChoices(offers, offered, offerAt);
+    } else if (event.key === "Tab" || event.key === "Enter") {
+      takeOffer(offerAt);
+    } else if (event.key === "Escape") {
+      // The offer goes, and the dialog stays: a second Escape closes it.
+      offerShut = true;
+      show();
+    } else return;
     event.preventDefault();
     event.stopPropagation();
-    query.value = completion;
-    show();
   });
   backdrop.addEventListener("keydown", (event) => {
     event.stopPropagation();
