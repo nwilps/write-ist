@@ -479,11 +479,12 @@ the word count and the Goal pill (`app/src/workspaces/editor/goals-dialog.ts`). 
 from one function (`dayEndsAt`) a settings page will drive. **Not built:** that settings page, and the
 completion animations.
 
-### Left in Slice 2 (#86)
+### Done: Slice 2 closed (#86)
 
-- [ ] **#92** — check the caret, Backspace and Delete where one sheet meets the next, in the real
-      window on Linux (WebKitGTK).
-- [ ] **#103** — a full pass from start to finish, with the numbers the spec names.
+- [x] **#92** — the caret, Backspace and Delete where one sheet meets the next, checked in the real
+      window on Linux (WebKitGTK). Up and Down beside a seam inside an element now move by the
+      lines as drawn (`app/src/workspaces/editor/seam-caret.ts`, with `test/app/seam-caret.test.ts`).
+- **#103** — no longer matches where Write-ist is now; a later test audit will cover it.
 
 ### Done: Notes and Plan
 
@@ -583,7 +584,7 @@ and `test/app/drafts-from-editor.test.ts` the proof. Retention of locked drafts 
 The registry (ADR-0015/0016), the prose surface in the
 application (novels as one file per chapter, shown as one scroll: ADR-0047, `docs/PROSE.md`), and the rest of the workspaces (the Log). Workspaces
 loaded at runtime, a permission sandbox for them, and installing and signing them (ADR-0045, *Not
-yet*). Recorded for later: Write-ist drawing every context menu itself (#105).
+yet*). The paper's own right-click menu is the design; Write-ist adds no other right-click menus (#105).
 
 Open questions live in GitHub Issues and nowhere else. Slice 1's parent is #37; Slice 2's is #86.
 The early list's last question, #15 (leading whitespace), was decided 2026-10-30: normalised

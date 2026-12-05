@@ -4,7 +4,7 @@ A fully local, offline writing application. See [`README.md`](README.md) for the
 project and [`docs/PLANNING.md`](docs/PLANNING.md) for the v1 post-mortem. Open questions are
 GitHub Issues, never a doc.
 
-**Status: v2. Slice 1 is done (#37); most of Slice 2 (#86) is on `main`.** A short summary —
+**Status: v2. Slice 1 is done (#37); Slice 2 (#86) is done.** A short summary —
 `SETUP-CHECKLIST.md` Phase 5 is the detailed record, and wins where the two disagree.
 
 - **Built:** the document model (**bytes on disk ↔ a flat sequence of typed elements**, both
@@ -16,13 +16,13 @@ GitHub Issues, never a doc.
   autocomplete; on-demand spellcheck; search; the bottom pills; writing goals. **Notes** (plain-text
   notes in tabs, one `.md` file each in `notes/`) and **Plan** (cards on a grid as long as the target page count,
   `plan.md`) as workspaces of their own, through the registry.
-- **Left in Slice 2:** #92 (the caret at sheet seams, checked on Linux/WebKitGTK) and #103 (a full
-  start-to-finish pass, and the numbers the spec names).
+- **Slice 2 closed:** #92 (the caret at sheet seams) is done, checked in the real window on
+  Linux/WebKitGTK; #103 no longer matches where Write-ist is now and a later test audit will cover it.
 - **Also built:** drafts and locking — File ▸ Lock this Draft… and Draft Tree…, several open
   drafts, a locked draft read on the paper (ADR-0002, ADR-0025, amended 2026-11-26).
 - **Not started:** the registry (the project-identity one, ADR-0015/0016; the workspace registry
   is built), the prose surface in the app, and the Log. Prose's design is in `docs/PROSE.md`.
-  #105 is recorded later work.
+  The paper's own right-click menu is the design; Write-ist adds no other right-click menus (#105).
 
 Before proposing work, read `SETUP-CHECKLIST.md` Phase 5. The round-trip gate is the acceptance
 test for anything touching `src/`: `npm test`.
