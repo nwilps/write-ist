@@ -245,6 +245,8 @@ describe("the Editor's menus", () => {
         "Search Panel[F9]",
         "All Panels[Ctrl + \\]",
         "---",
+        "Comments[Ctrl + /]",
+        "---",
         "View Title Page…",
         "---",
         "Show Hotkeys…[Ctrl + K]",
@@ -256,8 +258,8 @@ describe("the Editor's menus", () => {
     const ids = Object.values(editorMenus(host()))
       .flat()
       .filter((entry) => !("divider" in entry)).length;
-    // File 8, Edit 6, View 5 — as before — and View's side panels, each and all (2026-12-05).
-    expect(ids).toBe(24);
+    // File 8, Edit 6, View 5 — as before — and View's side panels, each and all, and Comments (2026-12-05).
+    expect(ids).toBe(25);
   });
 
   it("run the command the table names", () => {

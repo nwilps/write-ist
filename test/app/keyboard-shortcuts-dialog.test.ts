@@ -677,9 +677,9 @@ describe("one page, nothing scrolled, in the app's window", () => {
   });
 
   it("packs inside 1100 by 820 with room to spare, as wide as it was", () => {
-    // Editor: 16 keys of its own; the screenplay's 7 and the Tab order; Everywhere's 10, run on across both columns.
+    // Editor: 17 keys of its own; the screenplay's 7 and the Tab order; Everywhere's 10, run on across both columns.
     expect(glanceAt("editor").map((one) => [one.heading, one.rows.length])).toEqual([
-      ["Editor", 16],
+      ["Editor", 17],
       ["Screenplay", 7],
       // Home, Save, Previous and Next Workspace, Undo, Redo and Hotkeys, and a tab's key for each workspace.
       ["Everywhere", 7 + WORKSPACES.length],
@@ -689,11 +689,11 @@ describe("one page, nothing scrolled, in the app's window", () => {
     // the Editor's 9 and Everywhere's 10 (523.2), the right the screenplay's 7 and the Tab order (429.6), and
     // the title adds a label's line and the form's gap (32.9): 82 + 32.9 + 523.2 + 44 = 682.1.
     // Up Five Lines and Down Five Lines (were Scroll Up and Down) made it 571.2 on the left, 730.1 high.
-    // The side panels' five rows (2026-12-05) would have made the left 691.2 and the glance 850.1 high, past
-    // the window; so Everywhere now runs on into the right column. Left: the Editor's 16 and 5 of Everywhere's
-    // (21.6 + 384 + 24 + 21.6 + 120 = 571.2); right: the screenplay's 7, the Tab order, and Everywhere's
-    // other 5 (429.6 + 24 + 21.6 + 120 = 595.2); 82 + 32.9 + 595.2 + 44 = 754.1 high.
-    expect(packed().left).toBeCloseTo(571.2, 5);
+    // The side panels' five rows and Comments (2026-12-05) would have made the left 715.2 and the glance 874.1
+    // high, past the window; so Everywhere now runs on into the right column. Left: the Editor's 17 and 5 of
+    // Everywhere's (21.6 + 408 + 24 + 21.6 + 120 = 595.2); right: the screenplay's 7, the Tab order, and
+    // Everywhere's other 5 (429.6 + 24 + 21.6 + 120 = 595.2); 82 + 32.9 + 595.2 + 44 = 754.1 high.
+    expect(packed().left).toBeCloseTo(595.2, 5);
     expect(packed().right).toBeCloseTo(595.2, 5);
     expect(packed().height).toBeCloseTo(754.1, 5);
     expect(packed().width + px("--space-loose") * 2).toBeLessThanOrEqual(appWindow.width);

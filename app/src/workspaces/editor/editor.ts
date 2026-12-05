@@ -76,7 +76,7 @@ import { commandById, commandForKey, EDITOR_KEY_TABLE, keyTakenAway, runCommand,
 import { contextMenuItems } from "./context-menu-items.ts";
 import { editorMenus } from "./menus.ts";
 import { sidePanels } from "./panels.ts";
-import { HIDDEN_PANELS_KEY, hiddenPanelsOf, keptHiddenPanels, toggledAll, toggledOne, type PanelId } from "./panel-toggles.ts";
+import { HIDDEN_COMMENTS_KEY, HIDDEN_PANELS_KEY, hiddenPanelsOf, keptHiddenPanels, toggledAll, toggledOne, type PanelId } from "./panel-toggles.ts";
 import { sceneHeadings } from "./scene-jump.ts";
 import { commentCards, type CommentCards } from "./comment-cards.ts";
 import { drawOffer, placeOffer } from "./autocomplete-draw.ts";
@@ -689,10 +689,16 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
   // Which side panels the writer hid (View; 2026-12-05), kept with the
   // project's place beside the draft on the paper (`panel-toggles.ts`).
   let hiddenPanels: ReadonlySet<PanelId> = new Set();
+  // And whether the comments are hidden: their cards, lines and tints, never the comments (2026-12-05).
+  let commentsHidden = false;
   /** The Editor's own place in the toolbox's memory: the draft on the paper, and how the desk is laid. */
   const deskPlace = (file: string): WorkspacePlace => {
     const hiddenKept = keptHiddenPanels(hiddenPanels);
-    return { paper: file, ...(hiddenKept === undefined ? {} : { [HIDDEN_PANELS_KEY]: hiddenKept }) };
+    return {
+      paper: file,
+      ...(hiddenKept === undefined ? {} : { [HIDDEN_PANELS_KEY]: hiddenKept }),
+      ...(commentsHidden ? { [HIDDEN_COMMENTS_KEY]: "yes" } : {}),
+    };
   };
   const keepDesk = (): void => {
     const file = itemOnPaper();
@@ -701,6 +707,18 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
   const hidePanels = (hidden: ReadonlySet<PanelId>, keep = true): void => {
     hiddenPanels = hidden;
     panels.hide(hidden);
+    // A card no longer under a panel is no longer faded under it.
+    cards?.slide();
+    if (keep) keepDesk();
+  };
+  /**
+   * View ▸ Comments: every card, line and tint hidden or shown at once. Only
+   * what is drawn: the script, what is saved and what is counted never change.
+   */
+  const hideComments = (hidden: boolean, keep = true): void => {
+    commentsHidden = hidden;
+    deskElement.classList.toggle("desk--comments-hidden", hidden);
+    commentLayer.hide(hidden);
     if (keep) keepDesk();
   };
 
@@ -736,8 +754,9 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     redo: () => undoOrRedo("redo"),
     openContextMenu: openContextAtCaret,
     addComment: () => {
-      // Its key is heard wherever focus is, and does nothing under a dialog.
-      if (!readOnly() && document.querySelector("dialog[open]") === null) void cards?.add();
+      // Its key is heard wherever focus is, and does nothing under a dialog —
+      // nor while the comments are hidden, where its card could not be seen.
+      if (!readOnly() && !commentsHidden && document.querySelector("dialog[open]") === null) void cards?.add();
     },
     misspellingAt: (at) => {
       const writing = session;
@@ -764,6 +783,8 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     togglePanel: (id) => hidePanels(toggledOne(hiddenPanels, id)),
     allPanelsShown: () => hiddenPanels.size === 0,
     toggleAllPanels: () => hidePanels(toggledAll(hiddenPanels)),
+    commentsShown: () => !commentsHidden,
+    toggleComments: () => hideComments(!commentsHidden),
     view: () => view,
     jumpTo: toolbox.jumpTo.list,
     surface,
@@ -781,7 +802,8 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     commentLayer.update(writing.state);
     toolbox.pills.setSpellcheck(writing.spellcheck.isOn(writing.state));
   };
-  into.replaceChildren(element("div", { className: "desk" }, [panels.left, page, commentLayer.layer, panels.right]));
+  const deskElement = element("div", { className: "desk" }, [panels.left, page, commentLayer.layer, panels.right]);
+  into.replaceChildren(deskElement);
   drawZoom();
   window.addEventListener("resize", redrawZoom);
   // The paper never scrolls sideways (`centrePaper`): whatever moved the window
@@ -1154,6 +1176,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
   void toolbox.memory.recall().then((kept) => {
     // The panels as the writer left them in this project (2026-12-05).
     hidePanels(hiddenPanelsOf(kept?.[HIDDEN_PANELS_KEY]), false);
+    hideComments(kept?.[HIDDEN_COMMENTS_KEY] === "yes", false);
     const left = kept?.["paper"];
     return desk.start(typeof left === "string" ? left : undefined);
   });

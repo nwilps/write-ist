@@ -61,6 +61,7 @@ import {
   Lock,
   MapPin,
   MessageSquareText,
+  MessagesSquare,
   PanelLeft,
   PanelRight,
   PanelsLeftRight,
@@ -168,6 +169,12 @@ export interface EditorActions {
   readonly togglePanel?: (id: PanelId) => void;
   readonly allPanelsShown?: () => boolean;
   readonly toggleAllPanels?: () => void;
+  /**
+   * Whether the comments' cards, lines and tints show, and hiding or showing
+   * them all at once (2026-12-05). Without them, they show.
+   */
+  readonly commentsShown?: () => boolean;
+  readonly toggleComments?: () => void;
 }
 
 /** A word the spelling pass has underlined, and what can be done about it. */
@@ -418,6 +425,19 @@ const ownCommands = (surface: HostedSurface): readonly Command[] => [
     checked: (host) => host.allPanelsShown?.() ?? true,
     run: (host) => host.toggleAllPanels?.(),
   },
+  // Every comment's card, line and tint, hidden or shown at once (2026-12-05).
+  // Only what is drawn: the script and what is saved never change. Ctrl+/,
+  // the key other editors comment with.
+  {
+    id: "comments",
+    label: "Comments",
+    icon: MessagesSquare,
+    chord: { key: "/", mod: true },
+    keys: "window",
+    menu: { name: "View", group: "comments" },
+    checked: (host) => host.commentsShown?.() ?? true,
+    run: (host) => host.toggleComments?.(),
+  },
   ...(surface.hooks.titlePage === undefined
     ? []
     : [{ id: "view-title-page", label: "View Title Page…", icon: Eye, menu: { name: "View", group: "title-page" }, run: (host) => host.viewTitlePage() } satisfies Command]),
@@ -481,7 +501,8 @@ const ownCommands = (surface: HostedSurface): readonly Command[] => [
     context: { group: "comment" },
     available: (host, at) => {
       const view = host.view();
-      return view !== undefined && writable(host) && surfaceOf(host).comments.range(view.state, at) !== undefined;
+      // Not while the comments are hidden, where its card could not be seen (2026-12-05).
+      return view !== undefined && writable(host) && host.commentsShown?.() !== false && surfaceOf(host).comments.range(view.state, at) !== undefined;
     },
     run: (host) => host.addComment(),
   },

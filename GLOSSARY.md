@@ -143,6 +143,9 @@ file, delimited in band and matched by id — but it is not part of the work: it
 before pagination, before word and page counts, and before export, and the writer never sees
 its syntax. A comment anchors, so it belongs to one draft and freezes with it. *Resolving* a
 comment deletes it and keeps the words it was about (ADR-0018, amended 2026-11-25).
+*Hiding* the comments (View ▸ Comments, 2026-12-05) takes every card, line and tint off the
+screen at once and changes nothing else: the comments stay in the file, and the counts are as
+they were (ADR-0046, amended 2026-12-05).
 _Avoid_: note (that anchors to nothing), annotation, highlight, work marker
 
 **Bundle**:

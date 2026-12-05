@@ -723,3 +723,22 @@ rebind; none of them clashes with another key of the Editor's, its surface's or 
   it inside the app's first window (1100 × 820): the five new rows would have made the Editor's
   glance 850px high. Everywhere's last rows now sit at the foot of the screenplay's column, under
   their heading again.
+
+## Amended 2026-12-05: hiding the comments (polish pass 2, YUG-22)
+
+**View ▸ Comments (Ctrl+/) hides every comment's card, connector line and tint at once**, and shows
+them again; ticked while they show. All or nothing: there is no hiding one comment. It is drawing
+only. **The script, the file saved and the counts never change**: no transaction is made, the
+comments stay in the manuscript as written, and the word count — which never counted a remark —
+is the same hidden or shown (`test/app/comments-hidden.test.ts` saves the same bytes both ways).
+
+- **Add Comment is refused, quietly, while they are hidden** — its key does nothing, and its menu
+  rows are greyed — because its card could not be seen. The conservative of the two choices (the
+  other was to show them again); nothing is said either way.
+- **Remembered per project**, as the hidden panels are (`hidden-comments: yes` in the Editor's
+  place), and read when the project opens.
+- **Free on the keystroke path**: while hidden the cards' layer measures and draws nothing, and the
+  tint is the stylesheet's (`.desk--comments-hidden`). Words being typed in a card when they are
+  hidden are kept first, and the keys go back to the paper.
+- Comments are drawn by the Editor (`comment-cards.ts`) from what the surface says
+  (`Surface.comments`); **`SURFACE_VERSION` stays 1** and the toolbox is untouched by this part.

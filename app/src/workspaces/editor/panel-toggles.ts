@@ -44,6 +44,13 @@ export function panelLabel(id: PanelId, jumpToTitle: string): string {
 /** The memory's key for the hidden panels, in the Editor's place. */
 export const HIDDEN_PANELS_KEY = "hidden-panels";
 
+/**
+ * The memory's key for View ▸ Comments off, in the same place: `yes` while
+ * the comments' cards, lines and tints are hidden (2026-12-05). Kept and read
+ * as the panels are; nothing is kept while they show.
+ */
+export const HIDDEN_COMMENTS_KEY = "hidden-comments";
+
 /** The hidden panels, as the memory keeps them: known ids only, in View's order. */
 export function hiddenPanelsOf(kept: unknown): ReadonlySet<PanelId> {
   if (typeof kept !== "string") return new Set();
