@@ -347,6 +347,68 @@
   }
 }
 
+/*
+ * A dialog's slider (`dialog-slider.ts`): the native range, drawn in the
+ * switch's colours — a thin track, a round knob — with its value beside it.
+ */
+.dialog-slider__box {
+  display: flex;
+  align-items: center;
+  gap: var(--space-panel);
+}
+
+.dialog-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: var(--size-slider-width);
+  height: var(--size-slider-knob);
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.dialog-slider::-webkit-slider-runnable-track {
+  height: var(--size-slider-track);
+  border-radius: var(--radius-round);
+  background: var(--colour-slider-track);
+}
+
+.dialog-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: var(--size-slider-knob);
+  height: var(--size-slider-knob);
+  margin-top: calc((var(--size-slider-track) - var(--size-slider-knob)) / 2);
+  border: none;
+  border-radius: var(--radius-round);
+  background: var(--colour-slider-knob);
+}
+
+.dialog-slider:focus-visible {
+  outline: var(--focus-width) solid var(--colour-accent);
+  outline-offset: var(--focus-offset);
+}
+
+/* Dimmed while what it sets is off, as the drop-downs beside it are. */
+.dialog-slider:disabled {
+  cursor: default;
+}
+
+.dialog-slider:disabled::-webkit-slider-thumb {
+  background: var(--colour-toggle-knob-off);
+}
+
+.dialog-slider:disabled + .dialog-slider__value {
+  color: var(--colour-faint);
+}
+
+.dialog-slider__value {
+  min-width: var(--size-toggle-width);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--colour-muted);
+}
+
 .dialog-select {
   /* The box's right end is the chevron's. */
   padding-right: calc(var(--space-panel) * 2 + var(--size-icon));

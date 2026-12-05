@@ -99,6 +99,24 @@ export interface Appearance {
    * have, reads as Field (`DEFAULT_BACKGROUND_PRESET`).
    */
   readonly backgroundPreset: BackgroundPreset;
+  /**
+   * How strongly the background is drawn, as a percentage of each look's own
+   * strength (`--opacity-background-…`): Settings ▸ Background contrast,
+   * 10 to 100 in steps of 5 (2026-12-05). A file from before the setting
+   * existed reads as the default, 50: half what every look was drawn at
+   * before, which sat too high for the eye (Noah).
+   */
+  readonly backgroundContrast: number;
+}
+
+/** Background contrast's range, in percent of each look's own strength, and where it starts. */
+export const BACKGROUND_CONTRAST = { least: 10, most: 100, step: 5, initial: 50 } as const;
+
+/** A kept contrast put right: a number on the range's steps, inside it; anything else the default. */
+export function backgroundContrastOf(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return BACKGROUND_CONTRAST.initial;
+  const stepped = Math.round(value / BACKGROUND_CONTRAST.step) * BACKGROUND_CONTRAST.step;
+  return Math.min(BACKGROUND_CONTRAST.most, Math.max(BACKGROUND_CONTRAST.least, stepped));
 }
 
 /**
@@ -220,6 +238,7 @@ export const DEFAULT_SETTINGS: Settings = {
     backgroundAnimation: true,
     backgroundMotion: "reactive",
     backgroundPreset: DEFAULT_BACKGROUND_PRESET,
+    backgroundContrast: BACKGROUND_CONTRAST.initial,
   },
   projectDefaults: Object.fromEntries(DEFAULTS_ALL.map((type) => [type, DEFAULT_PROJECT_DEFAULTS])),
   keyBindings: {},
@@ -415,6 +434,7 @@ export function settingsFrom(value: unknown): Settings {
       backgroundAnimation: flag(appearance["backgroundAnimation"], true),
       backgroundMotion: motion(appearance["backgroundMotion"]),
       backgroundPreset: presetOf(appearance["backgroundPreset"]),
+      backgroundContrast: backgroundContrastOf(appearance["backgroundContrast"]),
     },
     projectDefaults: Object.fromEntries(DEFAULTS_ALL.map((type) => [type, projectDefaultsOf(defaults[type])])),
     keyBindings: keyBindingsOf(kept["keyBindings"]),

@@ -68,63 +68,66 @@ html {
  * everything, and it takes no clicks, drags or typing. The engine hears the
  * pointer on the window, so it still answers the pointer moving. Its whole
  * quietness is here, as one opacity over the characters it draws, one for
- * each look (`data-look`), eased as the engine cross-fades between them.
+ * each look (`data-look`), eased as the engine cross-fades between them, and
+ * each multiplied by the writer's Background contrast (2026-12-05). A plain
+ * product: no `min()`, `max()` or `clamp()` inside it, which WebKitGTK has
+ * misdrawn under a scaled desktop.
  */
 .background-ground {
   position: fixed;
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  opacity: var(--opacity-background-drift);
+  opacity: calc(var(--opacity-background-drift) * var(--scale-background-contrast));
   transition: opacity var(--duration-background-swap);
 }
 
 .background-ground[data-look="contour"] {
-  opacity: var(--opacity-background-contour);
+  opacity: calc(var(--opacity-background-contour) * var(--scale-background-contrast));
 }
 
 .background-ground[data-look="mesh"] {
-  opacity: var(--opacity-background-mesh);
+  opacity: calc(var(--opacity-background-mesh) * var(--scale-background-contrast));
 }
 
 .background-ground[data-look="estuary"] {
-  opacity: var(--opacity-background-estuary);
+  opacity: calc(var(--opacity-background-estuary) * var(--scale-background-contrast));
 }
 
 .background-ground[data-look="capillary"] {
-  opacity: var(--opacity-background-capillary);
+  opacity: calc(var(--opacity-background-capillary) * var(--scale-background-contrast));
 }
 
 .background-ground[data-look="field"] {
-  opacity: var(--opacity-background-field);
+  opacity: calc(var(--opacity-background-field) * var(--scale-background-contrast));
 }
 
 .background-ground[data-look="fluid"] {
-  opacity: var(--opacity-background-fluid);
+  opacity: calc(var(--opacity-background-fluid) * var(--scale-background-contrast));
 }
 
 .background-ground[data-look="dune"] {
-  opacity: var(--opacity-background-dune);
+  opacity: calc(var(--opacity-background-dune) * var(--scale-background-contrast));
 }
 
 .background-ground[data-look="etch"] {
-  opacity: var(--opacity-background-etch);
+  opacity: calc(var(--opacity-background-etch) * var(--scale-background-contrast));
 }
 
 .background-ground[data-look="morph"] {
-  opacity: var(--opacity-background-morph);
+  opacity: calc(var(--opacity-background-morph) * var(--scale-background-contrast));
 }
 
 .background-ground[data-look="noise"] {
-  opacity: var(--opacity-background-noise);
+  opacity: calc(var(--opacity-background-noise) * var(--scale-background-contrast));
 }
 
 .background-ground[data-look="silk"] {
-  opacity: var(--opacity-background-silk);
+  opacity: calc(var(--opacity-background-silk) * var(--scale-background-contrast));
 }
 
 .background-ground[data-look="weave"] {
-  opacity: var(--opacity-background-weave);
+  opacity: calc(var(--opacity-background-weave) * var(--scale-background-contrast));
 }
 
 body {
