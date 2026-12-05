@@ -372,19 +372,36 @@
     0 2px 4px color-mix(in srgb, var(--colour-shadow) 45%, transparent),
     0 6px 20px color-mix(in srgb, var(--colour-shadow) 70%, transparent);
   /**
-   * Each sheet's own shadow (`paper-sheets.ts`; Noah's retest, 2026-12-05):
-   * short and soft, so the sheet above and the sheet below each shade only
-   * their own edge of the 12px gap and the middle of it is clear for the
-   * background to show through. It reaches 4px below a sheet (its offset and
-   * its blur) and 2px above one, which leaves 6px of the gap untouched. The
-   * column's own wider shadow (`--shadow-paper`) falls only outside the column,
-   * beside the sheets.
+   * Each sheet's own shadow (`paper-sheets.ts`; Noah's retest, 2026-12-05),
+   * all the way round it and ending at it: the paper's shadow, made for a
+   * sheet with another sheet 12px above and below it. Three layers from the
+   * same shadow colour as `--shadow-paper`:
    *
-   * Before: the gap was painted in the desk's flat colour with a shade from
-   * the sheet above (`--shade-paper-seam`, removed), a band the background
-   * never showed through.
+   * - a tight one all round, 1px down and 3px of blur: it reaches 4px below a
+   *   sheet and 2px above one, so the sheet above and the sheet below each
+   *   shade only their own edge of the gap, and its middle 6px are clear for
+   *   the background to show through;
+   * - two soft ones beside the sheet, one each side, for the lift
+   *   `--shadow-paper` gave the long column: pushed out sideways by as much
+   *   as they are shrunk (10px), so they reach 12px beside a sheet
+   *   (`--size-paper-shadow-reach`, as far as the fade at the window's edges
+   *   covers) but only 1px above and 3px below it, inside the tight layer.
+   *
+   * `--shadow-paper`'s own 6px offset and 20px blur would reach 26px below a
+   * sheet, across the whole gap and onto the next sheet, which is why a sheet
+   * has a token of its own. One `box-shadow` on one box per sheet, so it is
+   * painted with the sheet: no filter, and no layer of its own.
+   *
+   * Before: the column carried `--shadow-paper`, one strip down both sides of
+   * the whole script and straight past every gap (Noah's third look, the same
+   * day). Before that the gap was painted in the desk's flat colour with a
+   * shade from the sheet above (`--shade-paper-seam`, removed), a band the
+   * background never showed through.
    */
-  --shadow-sheet: 0 1px 3px color-mix(in srgb, var(--colour-shadow) 55%, transparent);
+  --shadow-sheet:
+    0 1px 3px color-mix(in srgb, var(--colour-shadow) 55%, transparent),
+    10px 1px 12px -10px color-mix(in srgb, var(--colour-shadow) 70%, transparent),
+    -10px 1px 12px -10px color-mix(in srgb, var(--colour-shadow) 70%, transparent);
   /** The sheets lie under the manuscript's text, over the background (`editor.css`). */
   --layer-sheets: -1;
   /**

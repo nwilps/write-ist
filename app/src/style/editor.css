@@ -575,8 +575,8 @@ button.pill--goal[data-kind="sprint"]:focus-visible {
    * A shadow, though, which takes no room: with a background moving behind the
    * desk, a flat sheet sank into it. A `box-shadow` on this one box and not a
    * `filter`, so it is painted with the sheet and costs nothing per keystroke
-   * or per scroll. It falls outside the column only; each sheet's own short
-   * shadow falls into the gaps (`.page__sheet`).
+   * or per scroll. Only until the sheets are measured: then each sheet casts
+   * its own and the column none (`.page--sheets`).
    */
   box-shadow: var(--shadow-paper);
   padding: var(--page-inset-top) var(--page-inset-right) var(--page-inset-bottom)
@@ -594,9 +594,12 @@ button.pill--goal[data-kind="sprint"]:focus-visible {
  * (`paper-sheets.ts`) the column paints nothing of its own, and each sheet is a
  * box of its own behind the manuscript, with a shadow of its own that reaches
  * only a little way into the gap. The gap between two is a hole, so the
- * background moving behind the desk shows through it. The column keeps its
- * shadow, which falls outside it only: beside the sheets, above the first and
- * under the last.
+ * background moving behind the desk shows through it.
+ *
+ * The column's shadow goes too (Noah's third look, the same day): it ran down
+ * both sides of the whole script as one strip, straight past every gap. Each
+ * sheet's shadow is all the way round it and ends at it (`--shadow-sheet`),
+ * so nothing on the paper is drawn across a gap.
  *
  * Under the manuscript by `z-index` without making the paper a stacking
  * context of its own: the autocomplete's list is in the paper and must still
@@ -605,6 +608,7 @@ button.pill--goal[data-kind="sprint"]:focus-visible {
  */
 .page--sheets {
   background: none;
+  box-shadow: none;
 }
 
 .page__sheets {

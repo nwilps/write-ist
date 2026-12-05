@@ -50,18 +50,21 @@ describe("the shadow on floating surfaces", () => {
   });
 
   /**
-   * And each sheet's own short shadow (Noah's retest, 2026-12-05): the gap
-   * between two sheets is a hole, and each sheet shades only its own edge of
-   * it (`drop-shadows.test.ts`).
+   * And each sheet's own shadow, all round it (Noah's retests, 2026-12-05):
+   * the gap between two sheets is a hole, each sheet shades only its own edge
+   * of it, and the column's shadow is dropped once the sheets are drawn
+   * (`drop-shadows.test.ts`).
    */
-  it("gives each sheet its own short shadow", () => {
+  it("gives each sheet its own shadow", () => {
     expect(rule("editor.css", ".page__sheet")).toContain("box-shadow: var(--shadow-sheet)");
   });
 
   it("are the only shadows in the styles", () => {
+    // `none` takes a shadow away, and is not one.
     const shadows = readdirSync(style)
       .filter((name) => name.endsWith(".css"))
-      .flatMap((name) => [...sheet(name).matchAll(/box-shadow:\s*([^;]+);/g)].map((match) => match[1]));
+      .flatMap((name) => [...sheet(name).matchAll(/box-shadow:\s*([^;]+);/g)].map((match) => match[1]))
+      .filter((shadow) => shadow !== "none");
     expect(new Set(shadows)).toEqual(new Set(["var(--shadow-float)", "var(--shadow-paper)", "var(--shadow-sheet)"]));
   });
 });

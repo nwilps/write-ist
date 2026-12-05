@@ -8,8 +8,10 @@
  * a band of flat colour exactly as wide as the paper, and the background moving
  * behind the desk never showed in it.
  *
- * Now the column paints nothing of its own. Behind the manuscript lies a layer
- * of sheets, one rounded box per sheet, each with its own short shadow
+ * Now the column paints nothing of its own, not even a shadow: its shadow ran
+ * down both sides of the whole script past every gap (Noah's third look, the
+ * same day). Behind the manuscript lies a layer of sheets, one rounded box per
+ * sheet, each with its own shadow all round it that ends at it
  * (`--shadow-sheet`), and the strips between them are left empty: the gap is
  * a hole in the paper, through to whatever is behind the desk.
  *
@@ -20,7 +22,7 @@
  * moved — a keystroke inside a sheet moves none, and costs a read.
  *
  * Until the first measure (and in a DOM with no layout) the column keeps its
- * old fill, so the paper is never drawn without its colour.
+ * old fill and shadow, so the paper is never drawn without its colour.
  */
 import { element } from "../../toolbox/index.ts";
 
