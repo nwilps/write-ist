@@ -189,10 +189,14 @@ export const nodeFilesystem: Filesystem = {
     if (basename(graveyard) !== "Graveyard" || basename(path).startsWith(".")) {
       throw new Error(`${path} is not a project in the Graveyard.`);
     }
-    if (!(await lstat(graveyard)).isDirectory() || (await realpath(graveyard)) !== resolve(graveyard)) {
+    // Each compared with its folder's real path and its own name, as `exile_within`
+    // canonicalises the projects folder first: on Windows `realpath` also spells
+    // out a short name (`RUNNER~1`), so a plain folder never equals its `resolve`.
+    const inItsFolder = async (folder: string): Promise<string> => join(await realpath(dirname(folder)), basename(folder));
+    if (!(await lstat(graveyard)).isDirectory() || (await realpath(graveyard)) !== (await inItsFolder(graveyard))) {
       throw new Error(`${graveyard} is not the Graveyard.`);
     }
-    if (!(await lstat(path)).isDirectory() || (await realpath(path)) !== resolve(path)) {
+    if (!(await lstat(path)).isDirectory() || (await realpath(path)) !== (await inItsFolder(path))) {
       throw new Error(`${path} is not a plain folder.`);
     }
     const marker = join(path, "project.md");
