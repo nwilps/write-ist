@@ -431,10 +431,10 @@
   --size-row-scene: 28px;
   --leading-label: 16px;
   /**
-   * A window too narrow for the paper and both columns (a TV with the display
-   * scale turned up): each column is folded to its edge of the window with
-   * this much of it showing, and slides out over the paper on the pointer or
-   * the keys (`panels.css`, `deskFits`). Prototype values, for Noah to judge.
+   * A folded side column (Settings ▸ Fold side panels, on a window too narrow
+   * for the paper and both columns): this much of it shows at its edge of the
+   * window, and it slides out over the paper on the pointer or the keys
+   * (`panels.css`, `deskRoom`). Prototype values, for Noah to judge.
    */
   --size-panel-peek: 14px;
   --duration-panel-fold: 160ms;

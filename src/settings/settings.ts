@@ -80,6 +80,19 @@ export const DEFAULT_BACKGROUND_PRESET: BackgroundPreset = "field";
  */
 export const INTERFACE_SIZES = [100, 125, 150, 175, 200] as const;
 export type InterfaceSize = (typeof INTERFACE_SIZES)[number];
+/**
+ * **Settings ▸ Appearance ▸ Fold side panels:** when the Editor folds its side
+ * columns to the window's edges, on a window too narrow for them and the paper
+ * (`deskRoom`). `auto`: only when a column's labels would be cut off, so a
+ * laptop at 1280px keeps the desk as it was. `always`: whenever any of a
+ * column would go past the edge — for a TV. `never`: the columns always hang
+ * past the edges, as before the setting.
+ */
+export const FOLD_PANELS = ["auto", "always", "never"] as const;
+export type FoldPanels = (typeof FOLD_PANELS)[number];
+/** A kept choice, or `auto` for anything this version does not offer. */
+export const foldPanelsOf = (value: unknown): FoldPanels =>
+  (FOLD_PANELS as readonly unknown[]).includes(value) ? (value as FoldPanels) : "auto";
 /** A kept size, or 100% for anything this version does not offer. */
 export const interfaceSizeOf = (value: unknown): InterfaceSize =>
   (INTERFACE_SIZES as readonly unknown[]).includes(value) ? (value as InterfaceSize) : 100;
@@ -120,6 +133,8 @@ export interface Appearance {
   readonly backgroundContrast: number;
   /** How large the whole window is drawn (`INTERFACE_SIZES`); a file from before the setting existed reads as 100. */
   readonly interfaceSize: InterfaceSize;
+  /** When the Editor's side columns fold to the window's edges (`FOLD_PANELS`); a file from before the setting existed reads as `auto`. */
+  readonly foldPanels: FoldPanels;
 }
 
 /** Background contrast's range, in percent of each look's own strength, and where it starts. */
@@ -253,6 +268,7 @@ export const DEFAULT_SETTINGS: Settings = {
     backgroundPreset: DEFAULT_BACKGROUND_PRESET,
     backgroundContrast: BACKGROUND_CONTRAST.initial,
     interfaceSize: 100,
+    foldPanels: "auto",
   },
   projectDefaults: Object.fromEntries(DEFAULTS_ALL.map((type) => [type, DEFAULT_PROJECT_DEFAULTS])),
   keyBindings: {},
@@ -450,6 +466,7 @@ export function settingsFrom(value: unknown): Settings {
       backgroundPreset: presetOf(appearance["backgroundPreset"]),
       backgroundContrast: backgroundContrastOf(appearance["backgroundContrast"]),
       interfaceSize: interfaceSizeOf(appearance["interfaceSize"]),
+      foldPanels: foldPanelsOf(appearance["foldPanels"]),
     },
     projectDefaults: Object.fromEntries(DEFAULTS_ALL.map((type) => [type, projectDefaultsOf(defaults[type])])),
     keyBindings: keyBindingsOf(kept["keyBindings"]),

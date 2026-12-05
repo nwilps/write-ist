@@ -421,6 +421,7 @@ describe("Appearance, inside General", () => {
       "Interface corners",
       "Paper corners",
       "Interface size",
+      "Fold side panels",
       "Background animation",
       "Background",
       "Background motion",
@@ -437,6 +438,19 @@ describe("Appearance, inside General", () => {
     expect(document.activeElement).toBe(byId("settings-theme"));
     press("ArrowDown");
     expect(document.activeElement).toBe(byId("settings-white-paper"));
+  });
+
+  it("folds the side panels when their labels would be cut off unless told otherwise, and says the choice on the root at once", () => {
+    const { current } = open();
+    const fold = byId<HTMLButtonElement>("settings-fold-panels");
+    expect(fold.textContent).toBe("When labels are cut off");
+    fold.click();
+    const options = [...document.querySelectorAll<HTMLElement>("#settings-fold-panels-list [role=option]")];
+    expect(options.map((option) => option.textContent)).toEqual(["When labels are cut off", "When they don't fit", "Never"]);
+    options[1]!.click();
+    expect(current().appearance.foldPanels).toBe("always");
+    applyAppearance(document.documentElement, current().appearance);
+    expect(document.documentElement.dataset["foldPanels"]).toBe("always");
   });
 
   it("offers five interface sizes, 100% to 200%, and keeps the one chosen at once", () => {
@@ -494,11 +508,13 @@ describe("Appearance, inside General", () => {
     expect(current().appearance.backgroundAnimation).toBe(true);
   });
 
-  it("is reached from the keyboard after the paper's corners and the interface size", () => {
+  it("is reached from the keyboard after the paper's corners, the interface size and the side panels' fold", () => {
     open();
     byId("settings-paper-corners").focus();
     press("ArrowDown");
     expect(document.activeElement).toBe(byId("settings-interface-size"));
+    press("ArrowDown");
+    expect(document.activeElement).toBe(byId("settings-fold-panels"));
     press("ArrowDown");
     expect(document.activeElement).toBe(byId("settings-background-animation"));
   });

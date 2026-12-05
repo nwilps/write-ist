@@ -46,6 +46,7 @@ import {
   BACKGROUND_CONTRAST,
   INTERFACE_SIZES,
   interfaceSizeOf,
+  foldPanelsOf,
   type Appearance,
   type KeyBinding,
   type ProjectDefaults,
@@ -162,6 +163,7 @@ export function applyAppearance(root: HTMLElement, appearance: Appearance): void
   root.dataset["interfaceCorners"] = appearance.interfaceCorners;
   root.dataset["paperCorners"] = appearance.paperCorners;
   root.dataset["whitePaper"] = String(appearance.whitePaper);
+  root.dataset["foldPanels"] = appearance.foldPanels;
   previewBackgroundContrast(root, appearance.backgroundContrast);
 }
 
@@ -303,6 +305,18 @@ export function openSettingsDialog(into: HTMLElement, options: SettingsDialogOpt
     onChange: (value) => changeLook({ interfaceSize: interfaceSizeOf(Number(value)) }),
   });
   interfaceSize.set(String(current.appearance.interfaceSize));
+  // When the Editor's side columns fold to the window's edges (`panels.css`).
+  const foldPanels = dialogSelect({
+    id: idOf("fold-panels"),
+    label: "Fold side panels",
+    choices: [
+      { value: "auto", label: "When labels are cut off" },
+      { value: "always", label: "When they don't fit" },
+      { value: "never", label: "Never" },
+    ],
+    onChange: (value) => changeLook({ foldPanels: foldPanelsOf(value) }),
+  });
+  foldPanels.set(current.appearance.foldPanels);
   // Reactive or Ambient: dimmed while the animation is off, and kept as it was.
   const backgroundMotion = dialogSelect({
     id: idOf("background-motion"),
@@ -381,6 +395,7 @@ export function openSettingsDialog(into: HTMLElement, options: SettingsDialogOpt
       selectField("Interface corners", interfaceCorners),
       selectField("Paper corners", paperCorners),
       selectField("Interface size", interfaceSize),
+      selectField("Fold side panels", foldPanels),
       switchRow("Background animation", backgroundAnimation),
       selectField("Background", backgroundPreset),
       selectField("Background motion", backgroundMotion),
@@ -402,6 +417,7 @@ export function openSettingsDialog(into: HTMLElement, options: SettingsDialogOpt
       [interfaceCorners.control],
       [paperCorners.control],
       [interfaceSize.control],
+      [foldPanels.control],
       [backgroundAnimation.control],
       [backgroundPreset.control],
       [backgroundMotion.control],

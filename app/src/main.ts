@@ -168,7 +168,7 @@ let drawnSize = 100;
 /**
  * Draw the whole window at Settings ▸ Appearance ▸ Interface size: the
  * webview's own zoom, so the chrome, the panels and the paper all grow, and
- * the Editor measures its desk in the larger pixels (`deskFits`).
+ * the Editor measures its desk in the larger pixels (`deskRoom`).
  */
 function drawInterfaceSize(size: number): void {
   if (size === drawnSize) return;

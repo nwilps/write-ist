@@ -90,6 +90,7 @@ describe("settings from anything at all", () => {
       // Half each look's own strength (2026-12-05).
       backgroundContrast: 50,
       interfaceSize: 100,
+      foldPanels: "auto",
     });
     // Every type New Project lists, the coming ones too (Noah: "Show all types right now").
     expect(Object.keys(DEFAULT_SETTINGS.projectDefaults)).toEqual(["Feature", "Episode", "Short Film", "Novel", "Short Story", "Novella", "Flash Fiction", "Poem"]);
@@ -121,6 +122,7 @@ describe("settings from anything at all", () => {
       // Half each look's own strength (2026-12-05).
       backgroundContrast: 50,
       interfaceSize: 100,
+      foldPanels: "auto",
     });
     expect(kept.projectDefaults["Feature"]).toEqual({
       shown: false,
@@ -182,6 +184,13 @@ describe("settings from anything at all", () => {
     // Kept as it was while the animation itself is off.
     const off = settingsFrom({ appearance: { backgroundAnimation: false, backgroundMotion: "ambient" } });
     expect(off.appearance).toMatchObject({ backgroundAnimation: false, backgroundMotion: "ambient" });
+  });
+
+  it("read when the side panels fold as auto, always or never, and anything else as auto", () => {
+    for (const fold of ["auto", "always", "never"]) expect(settingsFrom({ appearance: { foldPanels: fold } }).appearance.foldPanels).toBe(fold);
+    for (const wrong of [undefined, null, "Always", "sometimes", true, 1, {}]) {
+      expect(settingsFrom({ appearance: { foldPanels: wrong } }).appearance.foldPanels).toBe("auto");
+    }
   });
 
   it("read the interface size as one of the five it offers, and anything else as 100%", () => {

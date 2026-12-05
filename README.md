@@ -167,9 +167,15 @@ Write-ist works on a TV plugged into a Windows PC, for writing together from the
 - **F11 fills the screen**, with no title bar or frame. F11 again gives the window back.
   Write-ist reopens the way you left it: full screen or not, and at the same size and place.
 - **When the Editor gets too narrow** for the paper and both side columns (under 1344 of
-  Write-ist's pixels, which a TV at those scales always is), the columns fold to the
-  screen's edges. A strip of each stays visible. Point at one, or press Alt+F, to slide it
-  out over the paper.
+  Write-ist's pixels), the columns can fold to the screen's edges. A strip of each stays
+  visible. Point at one, or press Alt+F, to slide it out over the paper.
+  **Settings ▸ Appearance ▸ Fold side panels** chooses when:
+  - *When labels are cut off* (the default) folds them only once the panels' words would
+    go past the edge (under 1268 pixels). So a 13-inch 1080p laptop at 150% (1280) keeps
+    the usual desk.
+  - *When they don't fit* folds them as soon as any of a column goes past the edge. Use
+    this on the TV PC: settings are kept per computer, so the laptop is unaffected.
+  - *Never* leaves the columns hanging past the edges, as before.
 - **On the TV itself,** turn off overscan so the edges aren't cut off. The setting is called
   *Just Scan*, *Screen Fit*, *Fit to Screen* or *1:1* depending on the brand. If the TV has a
   *PC* or *Game* mode, use it for sharper text and less lag.
