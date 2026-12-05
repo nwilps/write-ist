@@ -72,6 +72,20 @@
   color: var(--colour-muted);
 }
 
+/*
+ * A panel the writer hid (View, `panel-toggles.ts`): invisible, and out of
+ * reach of the pointer, the keys and a screen reader, but keeping its room,
+ * so nothing beside or below it moves. A menu it holds still drops when asked
+ * for (Alt+F, Alt+E, Alt+V), drawn over the hidden panel where it always is.
+ */
+.panel--hidden {
+  visibility: hidden;
+}
+
+.panel--hidden .drop-menu:not([hidden]) {
+  visibility: visible;
+}
+
 /* Every row that can be hovered, focused or open is one 24px box. */
 .panel__row {
   display: flex;

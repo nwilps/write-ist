@@ -61,6 +61,9 @@ import {
   Lock,
   MapPin,
   MessageSquareText,
+  PanelLeft,
+  PanelRight,
+  PanelsLeftRight,
   Redo2,
   RotateCcw,
   SpellCheck,
@@ -96,6 +99,7 @@ import {
 } from "../../toolbox/index.ts";
 import { FIRST_SURFACE, hotkeysOf, SURFACES, type HostedSurface } from "../../surfaces/index.ts";
 import { ZOOM_LEVELS } from "./paper-zoom.ts";
+import { PANEL_IDS, panelLabel, type PanelId } from "./panel-toggles.ts";
 import { jumpToScene, type SceneHeading } from "./scene-jump.ts";
 
 /** The Editor's manifest id: whose keys these are (`editorWorkspace.id`). */
@@ -156,6 +160,14 @@ export interface EditorActions {
   readonly addComment: () => void;
   /** Whether the paper is a locked draft, read and never changed: what changes it is not offered. */
   readonly readOnly?: () => boolean;
+  /**
+   * Whether a side panel shows, and hiding or showing it; All Panels together
+   * (`panel-toggles.ts`, 2026-12-05). Without them, every panel shows.
+   */
+  readonly panelShown?: (id: PanelId) => boolean;
+  readonly togglePanel?: (id: PanelId) => void;
+  readonly allPanelsShown?: () => boolean;
+  readonly toggleAllPanels?: () => void;
 }
 
 /** A word the spelling pass has underlined, and what can be done about it. */
@@ -380,6 +392,31 @@ const ownCommands = (surface: HostedSurface): readonly Command[] => [
     menu: { name: "View", group: "spelling" },
     checked: (host) => host.spellcheckOn(),
     run: (host) => host.toggleSpellcheck(),
+  },
+  // The side panels, each on its own and then all together (`panel-toggles.ts`,
+  // 2026-12-05): ticked while they show. Heard wherever focus is, as zoom is.
+  // F6 to F9, the panels in order, left column then right; Ctrl+\ for all.
+  ...PANEL_IDS.map(
+    (panel, at): Command => ({
+      id: `panel-${panel}`,
+      label: panelLabel(panel, surface.jumpTo.title),
+      icon: at < 2 ? PanelLeft : PanelRight,
+      chord: { key: `F${6 + at}` },
+      keys: "window",
+      menu: { name: "View", group: "panels" },
+      checked: (host) => host.panelShown?.(panel) ?? true,
+      run: (host) => host.togglePanel?.(panel),
+    }),
+  ),
+  {
+    id: "all-panels",
+    label: "All Panels",
+    icon: PanelsLeftRight,
+    chord: { key: "\\", mod: true },
+    keys: "window",
+    menu: { name: "View", group: "panels" },
+    checked: (host) => host.allPanelsShown?.() ?? true,
+    run: (host) => host.toggleAllPanels?.(),
   },
   ...(surface.hooks.titlePage === undefined
     ? []

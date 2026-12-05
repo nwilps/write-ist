@@ -76,6 +76,7 @@ import { commandById, commandForKey, EDITOR_KEY_TABLE, keyTakenAway, runCommand,
 import { contextMenuItems } from "./context-menu-items.ts";
 import { editorMenus } from "./menus.ts";
 import { sidePanels } from "./panels.ts";
+import { HIDDEN_PANELS_KEY, hiddenPanelsOf, keptHiddenPanels, toggledAll, toggledOne, type PanelId } from "./panel-toggles.ts";
 import { sceneHeadings } from "./scene-jump.ts";
 import { commentCards, type CommentCards } from "./comment-cards.ts";
 import { drawOffer, placeOffer } from "./autocomplete-draw.ts";
@@ -685,6 +686,24 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     if (item !== undefined) toolbox.memory.moved(placeOnPaper, item);
   };
 
+  // Which side panels the writer hid (View; 2026-12-05), kept with the
+  // project's place beside the draft on the paper (`panel-toggles.ts`).
+  let hiddenPanels: ReadonlySet<PanelId> = new Set();
+  /** The Editor's own place in the toolbox's memory: the draft on the paper, and how the desk is laid. */
+  const deskPlace = (file: string): WorkspacePlace => {
+    const hiddenKept = keptHiddenPanels(hiddenPanels);
+    return { paper: file, ...(hiddenKept === undefined ? {} : { [HIDDEN_PANELS_KEY]: hiddenKept }) };
+  };
+  const keepDesk = (): void => {
+    const file = itemOnPaper();
+    if (file !== undefined) void toolbox.memory.keep(deskPlace(file));
+  };
+  const hidePanels = (hidden: ReadonlySet<PanelId>, keep = true): void => {
+    hiddenPanels = hidden;
+    panels.hide(hidden);
+    if (keep) keepDesk();
+  };
+
   // What the command table (`commands.ts`) runs against: the menus, the keys
   // and the panels all go through it.
   const host: CommandHost = {
@@ -741,6 +760,10 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
         },
       };
     },
+    panelShown: (id) => !hiddenPanels.has(id),
+    togglePanel: (id) => hidePanels(toggledOne(hiddenPanels, id)),
+    allPanelsShown: () => hiddenPanels.size === 0,
+    toggleAllPanels: () => hidePanels(toggledAll(hiddenPanels)),
     view: () => view,
     jumpTo: toolbox.jumpTo.list,
     surface,
@@ -944,8 +967,8 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     paperScroll = opensScrolled;
     // Which draft is on the paper, so the project opens on it again, open or
     // locked (2026-12-02): kept when the writer moves to it, never on opening.
-    if (firstPaper) toolbox.memory.openedAt({ paper: file });
-    else void toolbox.memory.keep({ paper: file });
+    if (firstPaper) toolbox.memory.openedAt(deskPlace(file));
+    else void toolbox.memory.keep(deskPlace(file));
     firstPaper = false;
 
     // #48 / #49 — page count from the model, never the DOM. Open and reload
@@ -1129,6 +1152,8 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
   // trunk's when there is no saying — a project made before drafts has only
   // that one (2026-12-02).
   void toolbox.memory.recall().then((kept) => {
+    // The panels as the writer left them in this project (2026-12-05).
+    hidePanels(hiddenPanelsOf(kept?.[HIDDEN_PANELS_KEY]), false);
     const left = kept?.["paper"];
     return desk.start(typeof left === "string" ? left : undefined);
   });

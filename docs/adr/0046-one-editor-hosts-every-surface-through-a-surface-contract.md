@@ -697,3 +697,29 @@ one of two kinds:
 Left as it opens, an export is byte for byte what it was (`test/project/export-options.test.ts`),
 and exporting changes no file in the project (`test/app/export-dialog.test.ts` compares every byte
 of an invented project, a locked draft exported from it).
+
+## Amended 2026-12-05: hiding the side panels (polish pass 2, YUG-22)
+
+**View offers a row for each of the Editor's side panels, and All Panels** — Formats and Menus
+(F6), the *Jump to* panel by the surface's name for it (Scenes, F7), Element Types (F8), Search
+(F9), and All Panels (Ctrl+\), each ticked while its panel shows, as Spellcheck is while the pass
+is on (`panel-toggles.ts`). All Panels hides every panel while they all show, and otherwise shows
+every one. The keys are rows of the command table, heard wherever focus is, and the writer's to
+rebind; none of them clashes with another key of the Editor's, its surface's or the application's
+(`test/app/panel-toggles.test.ts`).
+
+- **A hidden panel keeps its room** (`visibility: hidden`), so nothing else moves: not the panel
+  below it, not the comment cards under the column, and never the paper, which the desk centres
+  whatever the columns hold. Formats and Menus' File, Edit and View still drop on Alt+F, Alt+E and
+  Alt+V while it is hidden, drawn where they always are, so View — and the way back — is never out
+  of reach.
+- **Remembered per project**, in the Editor's own place in the toolbox's memory, beside the draft
+  on the paper (`hidden-panels`, the ids joined by commas), and read when the project opens. No
+  new store: the place is the one `paper` is already kept in. Nothing is said when a panel goes.
+- **The panels are the Editor's**, as the sorting table has them; the surface still only names the
+  *Jump to* panel. Nothing in the contract changes: **`SURFACE_VERSION` stays 1**, and the toolbox
+  is untouched by this part.
+- **View ▸ Hotkeys runs its last section on into the other column** (`columnsOf`) when that keeps
+  it inside the app's first window (1100 × 820): the five new rows would have made the Editor's
+  glance 850px high. Everywhere's last rows now sit at the foot of the screenplay's column, under
+  their heading again.

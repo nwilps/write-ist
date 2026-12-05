@@ -239,6 +239,12 @@ describe("the Editor's menus", () => {
         "---",
         "Spellcheck[Ctrl + ;]",
         "---",
+        "Formats and Menus Panel[F6]",
+        "Scenes Panel[F7]",
+        "Element Types Panel[F8]",
+        "Search Panel[F9]",
+        "All Panels[Ctrl + \\]",
+        "---",
         "View Title Page…",
         "---",
         "Show Hotkeys…[Ctrl + K]",
@@ -250,8 +256,8 @@ describe("the Editor's menus", () => {
     const ids = Object.values(editorMenus(host()))
       .flat()
       .filter((entry) => !("divider" in entry)).length;
-    // File 8, Edit 6, View 5 — as before.
-    expect(ids).toBe(19);
+    // File 8, Edit 6, View 5 — as before — and View's side panels, each and all (2026-12-05).
+    expect(ids).toBe(24);
   });
 
   it("run the command the table names", () => {

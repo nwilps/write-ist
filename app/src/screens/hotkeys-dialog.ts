@@ -40,15 +40,33 @@ export const hotkeysTitle = (workspace: HotkeysDialogOptions["workspace"]): stri
 /** How tall a section is, in rows: its label, its rows and anything drawn after them. */
 const rowsTall = (section: KeyGroup): number => 1 + section.rows.length + (section.glance?.rows ?? 0);
 
-/** The sections in two columns, in order, each going into whichever is shorter so far. */
+/**
+ * The sections in two columns, in order, each going into whichever is shorter
+ * so far. **The last section may run on into the other column** (2026-12-05),
+ * under its heading again, when it is rows only, stacks under another, and
+ * would otherwise leave its column more than a row the taller: the Editor's keys grew past what the
+ * app's first window holds, and Everywhere's last rows now sit at the foot of
+ * the other column instead. At least two rows go each way.
+ */
 export function columnsOf(sections: readonly KeyGroup[]): readonly (readonly KeyGroup[])[] {
   const columns: KeyGroup[][] = [[], []];
   const heights = [0, 0];
-  for (const section of sections) {
+  sections.forEach((section, index) => {
     const at = heights[1]! < heights[0]! ? 1 : 0;
+    const other = 1 - at;
+    const tall = rowsTall(section);
+    if (index === sections.length - 1 && heights[at]! > 0 && section.glance === undefined && heights[at]! + tall > heights[other]! + 1) {
+      // Each column as near half of everything as rows allow, the run-on's heading counted.
+      const first = Math.floor((heights[0]! + heights[1]! + tall + 1) / 2) - heights[at]! - 1;
+      if (first >= 2 && section.rows.length - first >= 2) {
+        columns[at]!.push({ ...section, rows: section.rows.slice(0, first) });
+        columns[other]!.push({ ...section, rows: section.rows.slice(first) });
+        return;
+      }
+    }
     columns[at]!.push(section);
-    heights[at]! += rowsTall(section);
-  }
+    heights[at]! += tall;
+  });
   return columns.filter((column) => column.length > 0);
 }
 
