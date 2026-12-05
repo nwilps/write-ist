@@ -581,7 +581,7 @@ and `test/app/drafts-from-editor.test.ts` the proof. Retention of locked drafts 
 ### Not started, and deliberately above this layer
 
 The registry (ADR-0015/0016), the prose surface in the
-application (novels; chapters as ranges), and the rest of the workspaces (the Log). Workspaces
+application (novels as one file per chapter, shown as one scroll: ADR-0047, `docs/PROSE.md`), and the rest of the workspaces (the Log). Workspaces
 loaded at runtime, a permission sandbox for them, and installing and signing them (ADR-0045, *Not
 yet*). Recorded for later: Write-ist drawing every context menu itself (#105).
 

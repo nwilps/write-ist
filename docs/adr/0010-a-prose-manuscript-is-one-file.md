@@ -1,5 +1,11 @@
 # A prose manuscript is one file, with chapters as headings
 
+> **Status: superseded in part, 2026-12-05, by [ADR-0047](0047-a-novel-is-one-file-per-chapter-shown-as-one-scroll.md).** A novel is now one file per
+> chapter, shown as one long scroll, because Noah set a target of about 1,200 pages and 100 or more
+> chapters, which one file cannot meet. Superseded: *one file per draft*, and the rejection of one
+> file per chapter below. Still standing: chapters are headings, prose has no scenes, and a scene
+> break is an element, not a boundary. The text below is left as it was decided.
+
 Each draft's prose manuscript is a single file. Parts and chapters are marked inside the
 text as headings, so reading order is simply the order of the text. This is the shape the
 screenplay surface already has: one Fountain file, with `#` sections for acts.
