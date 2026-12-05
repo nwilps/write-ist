@@ -511,6 +511,23 @@ describe("the bottom pills", () => {
     });
   });
 
+  /**
+   * Every pill along the foot wears the side panels' shadow (2026-12-05): the
+   * name and the Goal pill too, in their row of their own, which a rule for
+   * the strip's own children had left flat. A shadow takes no room.
+   */
+  it("each wear the side panels' shadow, the name and the Goal pill in their row included", () => {
+    const { into } = shell();
+    const pills = [...into.querySelectorAll<HTMLElement>(".pill")];
+    expect(pills.map((pill) => pill.classList[1])).toEqual(["pill--draft", "pill--project", "pill--goal", "pill--spellcheck", "pill--counts", "pill--save"]);
+    for (const pill of pills) expect(pill.matches(".pills .pill"), pill.className).toBe(true);
+    expect(rule(".pills .pill")).toContain("box-shadow: var(--shadow-float)");
+    const panels = readFileSync(join(style, "panels.css"), "utf8");
+    expect(panels).toMatch(/\.panel \{[^}]*box-shadow: var\(--shadow-float\)/);
+    // No room taken: neither margin nor border is given for it.
+    expect(rule(".pills .pill")).not.toMatch(/margin|border|padding/);
+  });
+
   it("are the design's: 32px raised pills, 12px from the edge, 12px apart, a green check and a pulse", () => {
     expect(rule(".pill")).toContain("height: var(--size-pill)");
     expect(rule(".pill")).toContain("background: var(--colour-raised)");

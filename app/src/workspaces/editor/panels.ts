@@ -23,6 +23,7 @@ import { chordHint, dropMenu, element, scrollWindow, type DropMenu, type MenuEnt
 import { FIRST_SURFACE, type HostedSurface } from "../../surfaces/index.ts";
 import { commandById, hintOf, tableFor, whenKeyBindingsChange, type Command } from "./commands.ts";
 import { jumpToHeading, sceneHeadings, type SceneHeading } from "./scene-jump.ts";
+import type { PanelId } from "./panel-toggles.ts";
 
 /** The three menu rows, and the letter each answers to with Alt held. */
 const MENUS: readonly (readonly [string, string])[] = [
@@ -40,6 +41,8 @@ export interface Panels {
   readonly update: (state: EditorState) => void;
   /** Stop listening for the menus' access keys, and close any menu open. */
   readonly dispose: () => void;
+  /** Hide these panels and show the rest; each keeps its room (`panel-toggles.ts`). */
+  readonly hide: (hidden: ReadonlySet<PanelId>) => void;
 }
 
 function tableEntry(id: string, table: readonly Command[]): Command {
@@ -232,6 +235,9 @@ export function sidePanels(
     }
   };
 
+  const byId: Readonly<Record<PanelId, HTMLElement>> = { formats, "jump-to": scenes, elements: types, search: searchPanel };
+  for (const [id, panel] of Object.entries(byId)) panel.dataset["panel"] = id;
+
   return {
     left: element("aside", { className: "desk__column desk__column--left" }, [formats, scenes]),
     right: element("aside", { className: "desk__column desk__column--right" }, [types, searchPanel]),
@@ -242,6 +248,9 @@ export function sidePanels(
     dispose: () => {
       stopHearingKeys();
       openMenus.forEach((opened) => opened.dispose());
+    },
+    hide: (hidden) => {
+      for (const [id, panel] of Object.entries(byId) as [PanelId, HTMLElement][]) panel.classList.toggle("panel--hidden", hidden.has(id));
     },
   };
 }

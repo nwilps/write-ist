@@ -73,12 +73,12 @@ describe("Add Comment's key, declared in the Editor's table", () => {
 
   it("is the writer's to rebind: their key adds a comment, and Ctrl+M then does nothing", async () => {
     const into = await opening();
-    useKeyBindings({ "add-comment": [{ key: "F9" }] });
+    useKeyBindings({ "add-comment": [{ key: "F3" }] });
     // Taken away: swallowed, so nothing underneath answers it either.
     expect(press("m", { ctrlKey: true }).defaultPrevented).toBe(true);
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(cards(into)).toBe(0);
-    expect(press("F9").defaultPrevented).toBe(true);
+    expect(press("F3").defaultPrevented).toBe(true);
     await vi.waitFor(() => expect(cards(into)).toBe(1));
   });
 

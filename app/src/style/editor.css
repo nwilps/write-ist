@@ -316,10 +316,14 @@
 }
 
 /*
- * Lifted off the desk like the workspace bar. Only the pills along the foot:
- * the Goals dialog borrows `.pill` for its days, which sit in the dialog.
+ * Lifted off the desk like the workspace bar and the side panels, with their
+ * shadow. Every pill along the foot, in a row or not: the name and the Goal
+ * pill sit in a row of their own (`.pills__row`), and a rule for the strip's
+ * own children alone left them flat (2026-12-05). Only the foot's: the Goals
+ * dialog borrows `.pill` for its days, which sit in the dialog. A shadow takes
+ * no room, so nothing moves.
  */
-.pills > .pill {
+.pills .pill {
   box-shadow: var(--shadow-float);
 }
 

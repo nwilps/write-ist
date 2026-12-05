@@ -125,6 +125,13 @@ export {
   type MisspeltWord,
 } from "../menus/shared-items.ts";
 export { SPELLCHECK_KEY, TEXT_EDITING_KEYS } from "../shell/hotkeys.ts";
+/**
+ * Up Five Lines and Down Five Lines (Ctrl+Up, Ctrl+Down): the keys, as a
+ * workspace declares them, and the move itself — the caret five lines, as
+ * five presses of Up or Down — for a writing area that is a ProseMirror view.
+ */
+export { FIVE_LINES_DOWN, FIVE_LINES_UP } from "../shell/hotkeys.ts";
+export { CARET_LINES, moveCaretLines, moveViewCaretLines, webviewCaret, type LinedCaret } from "../screens/caret-lines.ts";
 /** An error's own words, for the end of a sentence about the writer's file; and trouble said in a dialog, under its fields. */
 export { message, trouble } from "../screens/trouble.ts";
 

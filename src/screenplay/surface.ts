@@ -59,7 +59,7 @@ import { screenplayProject } from "./project-files.ts";
 import { pageRangeProblem, printedPageCount } from "./pdf-pages.ts";
 import { elementUnder } from "./place.ts";
 import { screenplaySchema } from "./schema.ts";
-import { findInManuscript } from "./search.ts";
+import { findInManuscript, SCREENPLAY_SEARCH_COMMANDS } from "./search.ts";
 import { paperDecorations } from "./sheets.ts";
 import { Spellcheck } from "./spellcheck.ts";
 import { hiddenTitlePage } from "./title-page-editing.ts";
@@ -233,6 +233,8 @@ export const screenplaySurface: Surface<ScreenplayTypes> = {
 
   spellcheck: (options) => new Spellcheck(options),
   find: findInManuscript,
+  // `ac:`, `di:`, `sc:` and `by:` (2026-12-05); `pg:` and `cm:` are the Editor's own.
+  search: { commands: SCREENPLAY_SEARCH_COMMANDS },
   caretPlace: {
     of: (doc, head) => {
       const place = caretPlaceOf(doc, head);

@@ -15,6 +15,9 @@
  * page a match is on never means a second walk per match.
  */
 import type { Node as EditorNode } from "prosemirror-model";
+import type { SurfaceSearchCommand } from "../surface.ts";
+import { characterName } from "./continuations.ts";
+import { normaliseName } from "./names.ts";
 import { manuscriptElements, type ManuscriptIndex } from "./numbering.ts";
 
 /** One place the query was found. */
@@ -48,12 +51,23 @@ export interface Found {
  * finds nothing. Occurrences within an element do not overlap.
  */
 export function findInManuscript(doc: EditorNode, query: string): Found {
+  return findWhere(doc, query, () => true);
+}
+
+/**
+ * The same, in the elements `searched` says yes to: given each element's node,
+ * and the cue of the speech it is in, if it is in one.
+ */
+function findWhere(doc: EditorNode, query: string, searched: (node: EditorNode, speaker: string | undefined) => boolean): Found {
   const needle = query.toLowerCase();
   const matches: Match[] = [];
   let total = 0;
   if (needle === "") return { total, matches };
 
+  let speaker: string | undefined;
   for (const { index, pos: start, node } of manuscriptElements(doc)) {
+    speaker = speakerAfter(node, speaker);
+    if (!searched(node, speaker)) continue;
     const text = node.textContent;
     const hay = text.toLowerCase();
     // Lower-casing can change a string's length (İ), and an offset into the
@@ -75,3 +89,63 @@ export function findInManuscript(doc: EditorNode, query: string): Found {
   }
   return { total, matches };
 }
+
+/* ------------------------------------------------ the screenplay's commands */
+
+/** The element types a speech is made of, after its cue: what keeps the speaker speaking. */
+const SPEECH: ReadonlySet<string> = new Set(["character", "parenthetical", "dialogue"]);
+
+/** Who is speaking at this element: a cue names them; the speech goes on; anything else ends it. */
+function speakerAfter(node: EditorNode, before: string | undefined): string | undefined {
+  const type = node.attrs["type"] as string | undefined;
+  if (type === "character") return normaliseName(characterName(node.textContent));
+  return type !== undefined && SPEECH.has(type) ? before : undefined;
+}
+
+/** Find in the elements of these types only: `ac:`, `di:`, `sc:`. */
+export function findInTypes(doc: EditorNode, query: string, types: readonly string[]): Found {
+  return findWhere(doc, query, (node) => types.includes(node.attrs["type"] as string));
+}
+
+/**
+ * `by: NAME text` — the dialogue `name` speaks, the cue's extension left out
+ * (`MARGO (V.O.)` is MARGO). With no text after the name, every line of
+ * theirs, each found whole.
+ */
+export function findSpokenBy(doc: EditorNode, query: string, name: string | undefined): Found {
+  if (name === undefined || name === "") return { total: 0, matches: [] };
+  const theirs = (node: EditorNode, speaker: string | undefined): boolean => node.attrs["type"] === "dialogue" && speaker === name;
+  if (query.trim() !== "") return findWhere(doc, query, theirs);
+  const matches: Match[] = [];
+  let total = 0;
+  let speaker: string | undefined;
+  for (const { index, pos, node } of manuscriptElements(doc)) {
+    speaker = speakerAfter(node, speaker);
+    if (!theirs(node, speaker) || node.textContent === "") continue;
+    total += 1;
+    if (matches.length < SHOWN) {
+      const text = node.textContent;
+      matches.push({ from: pos + 1, to: pos + 1 + text.length, text, offset: 0, length: text.length, manuscriptElement: index });
+    }
+  }
+  return { total, matches };
+}
+
+/** A filter on one element type, as a command: one entry each. */
+const byType = (prefix: string, label: string, type: string): SurfaceSearchCommand => ({
+  prefix,
+  label,
+  find: (doc, query) => findInTypes(doc, query, [type]),
+});
+
+/**
+ * **The screenplay's search commands** (ADR-0046, amended 2026-12-05): action
+ * lines, dialogue and scene headings, each on its own, and the dialogue one
+ * character speaks. `ch:` is not one: it is kept for prose's chapters.
+ */
+export const SCREENPLAY_SEARCH_COMMANDS: readonly SurfaceSearchCommand[] = [
+  byType("ac", "Action lines", "action"),
+  byType("di", "Dialogue", "dialogue"),
+  byType("sc", "Scene headings", "scene-heading"),
+  { prefix: "by", label: "Dialogue by", names: "character", find: (doc, query, named) => findSpokenBy(doc, query, named) },
+];

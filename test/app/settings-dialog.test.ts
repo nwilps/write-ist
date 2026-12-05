@@ -334,6 +334,76 @@ describe("General", () => {
   });
 });
 
+describe("Background contrast, inside Appearance (2026-12-05)", () => {
+  const slider = (into: HTMLElement): HTMLInputElement => into.querySelector<HTMLInputElement>("#settings-background-contrast")!;
+  afterEach(() => document.documentElement.style.removeProperty("--scale-background-contrast"));
+
+  it("is one native slider, labelled, 10 to 100 in fives, at the writer's value, saying it as a percentage", () => {
+    const { into } = open({}, settingsFrom({ appearance: { backgroundContrast: 40 } }));
+    const control = slider(into);
+    expect([control.type, control.min, control.max, control.step, control.value]).toEqual(["range", "10", "100", "5", "40"]);
+    expect(into.querySelector(`label[for="${control.id}"]`)!.textContent).toBe("Background contrast");
+    expect(control.getAttribute("aria-valuetext")).toBe("40%");
+    expect(control.parentElement!.querySelector(".dialog-slider__value")!.textContent).toBe("40%");
+  });
+
+  it("moves a step on Left and Right, to either end on Home and End, and leaves Up and Down to the dialog's rows", () => {
+    const { into, kept } = open();
+    const control = slider(into);
+    control.focus();
+    const right = new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true });
+    control.dispatchEvent(right);
+    expect(right.defaultPrevented).toBe(true);
+    expect(control.value).toBe("55");
+    // Drawn at once, and kept.
+    expect(document.documentElement.style.getPropertyValue("--scale-background-contrast")).toBe("0.55");
+    expect(kept.at(-1)!.appearance.backgroundContrast).toBe(55);
+    control.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true, cancelable: true }));
+    expect(kept.at(-1)!.appearance.backgroundContrast).toBe(10);
+    control.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }));
+    expect(control.value).toBe("10");
+    control.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true, cancelable: true }));
+    expect(kept.at(-1)!.appearance.backgroundContrast).toBe(100);
+    // Down is the dialog's: the slider leaves it alone, and the keys move on.
+    const down = new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true });
+    control.dispatchEvent(down);
+    expect(control.value).toBe("100");
+    expect(document.activeElement).not.toBe(control);
+  });
+
+  it("previews as it is dragged and is kept once it rests, with nothing said", () => {
+    const { into, kept } = open();
+    const control = slider(into);
+    const before = kept.length;
+    control.value = "30";
+    control.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(document.documentElement.style.getPropertyValue("--scale-background-contrast")).toBe("0.3");
+    expect(kept.length).toBe(before);
+    control.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(kept.at(-1)!.appearance.backgroundContrast).toBe(30);
+    expect(document.querySelector(".toast, [role='alert']")).toBeNull();
+  });
+
+  it("is dimmed with the look and the motion while the background animation is off", () => {
+    const { into } = open({}, settingsFrom({ appearance: { backgroundAnimation: false } }));
+    expect(slider(into).disabled).toBe(true);
+    into.querySelector<HTMLButtonElement>("#settings-background-animation")!.click();
+    expect(slider(into).disabled).toBe(false);
+  });
+
+  it("is drawn by `applyAppearance` on the root, in the token's place", () => {
+    const root = document.createElement("div");
+    applyAppearance(root, settingsFrom({ appearance: { backgroundContrast: 75 } }).appearance);
+    expect(root.style.getPropertyValue("--scale-background-contrast")).toBe("0.75");
+  });
+
+  it("is the switch's family, drawn in tokens: a thin track, a round knob", () => {
+    const sheet = readFileSync("app/src/style/home.css", "utf8");
+    expect(sheet).toMatch(/\.dialog-slider::-webkit-slider-runnable-track \{[^}]*background: var\(--colour-slider-track\)/);
+    expect(sheet).toMatch(/\.dialog-slider::-webkit-slider-thumb \{[^}]*background: var\(--colour-slider-knob\)/);
+  });
+});
+
 describe("Appearance, inside General", () => {
   it("is a part of General under its own subheading: the one theme, Light as coming, white paper, and the two kinds of corner", () => {
     const { modal } = open();
@@ -353,6 +423,7 @@ describe("Appearance, inside General", () => {
       "Background animation",
       "Background",
       "Background motion",
+      "Background contrast",
     ]);
     const themes = [...panel.querySelectorAll("#settings-theme-list [role=option]")].map((option) => option.textContent);
     expect(themes).toEqual(["Dark", "Lightsoon"]);

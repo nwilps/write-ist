@@ -36,7 +36,9 @@ A reading aid added for implementing agents; the text below it is the record and
 - **Status:** decided 2026-12-01 (Noah). PR 2 (the Editor on the toolbox), the retirement of the
   earlier calls (`TOOLBOX_VERSION` 2), PR 3 (the contract, `SURFACE_VERSION` 1) and the `LATER:`
   fix are **built**. The Editor's folder and the manuscript session import no `src/screenplay`.
-- **Planned, not built:** search commands (`pg: 23`, `ac: text`; "examples, not the list").
+- **Search commands: built 2026-12-05** for exactly `pg:`, `cm:` (the Editor's, every surface) and
+  `ac:`, `di:`, `sc:`, `by:` (the screenplay's, `Surface.search`, an optional addition:
+  `SURFACE_VERSION` stays 1). The set stays open: a command is one entry. `ch:` is kept for prose.
   **Prose is not in these PRs**; it is how the contract will be tested later.
 - **Rules to honour:**
   - The sorting rule: would a second surface plausibly use it? Then it is a general Editor or
@@ -54,7 +56,8 @@ A reading aid added for implementing agents; the text below it is the record and
   *The sorting table* (every Editor file and screenplay feature, sorted); *Planned, not built:
   search commands*; *How tests guard it*; and the dated amendments at the end — PR 3 built (keys),
   View ▸ Hotkeys, the project's files through the contract (`Surface.project`), the `LATER:` fix
-  (whole scene headings), the words in a selection, Export As's options.
+  (whole scene headings), the words in a selection, Export As's options, and 2026-12-05's three
+  (hiding the side panels; hiding the comments; search commands built).
 
 ## In one minute
 
@@ -86,7 +89,8 @@ A reading aid added for implementing agents; the text below it is the record and
   (`pg: 23` goes to page 23); some come from the surface, such as a filter for each element kind
   (`ac: text` searches action lines only). Those two are examples, not the list. A new command is
   an addition, so `SURFACE_VERSION` does not change. Search stays the Editor's; PR 2 and PR 3 only
-  leave room for it.
+  leave room for it. *Built 2026-12-05 for exactly `pg:`, `cm:`, `ac:`, `di:`, `sc:` and `by:`;
+  see the amendment of that date at the end.*
 - **Prose is not in these PRs.** It is how the contract will be tested later.
 
 ## The forcing reason
@@ -237,6 +241,9 @@ note only puts the list where they could reach it. If one is built, asking the l
 holds this place?" is an addition to the toolbox, free under ADR-0045's versioning rule.
 
 ### Planned, not built: search commands
+
+**Built, 2026-12-05 (polish pass 2, YUG-22), for exactly `pg:`, `cm:`, `ac:`, `di:`, `sc:` and
+`by:`** — the amendment of that date at the end says how. The text below is the plan as written.
 
 **Planned, after PR 3, and not part of PR 2 or PR 3 (Noah, 2026-12-01).** A writer types a short
 command into Search instead of words to find. **The commands are an open set that grows**, which
@@ -697,3 +704,89 @@ one of two kinds:
 Left as it opens, an export is byte for byte what it was (`test/project/export-options.test.ts`),
 and exporting changes no file in the project (`test/app/export-dialog.test.ts` compares every byte
 of an invented project, a locked draft exported from it).
+
+## Amended 2026-12-05: hiding the side panels (polish pass 2, YUG-22)
+
+**View offers a row for each of the Editor's side panels, and All Panels** — the Menus panel
+(the formats, and File, Edit and View; F6), the *Jump to* panel by the surface's name for it (Scenes, F7), Element Types (F8), Search
+(F9), and All Panels (Ctrl+\), each ticked while its panel shows, as Spellcheck is while the pass
+is on (`panel-toggles.ts`). All Panels hides every panel while they all show, and otherwise shows
+every one. The keys are rows of the command table, heard wherever focus is, and the writer's to
+rebind; none of them clashes with another key of the Editor's, its surface's or the application's
+(`test/app/panel-toggles.test.ts`).
+
+- **A hidden panel keeps its room** (`visibility: hidden`), so nothing else moves: not the panel
+  below it, not the comment cards under the column, and never the paper, which the desk centres
+  whatever the columns hold. The Menus panel's File, Edit and View still drop on Alt+F, Alt+E and
+  Alt+V while it is hidden, drawn where they always are, so View — and the way back — is never out
+  of reach.
+- **Remembered per project**, in the Editor's own place in the toolbox's memory, beside the draft
+  on the paper (`hidden-panels`, the ids joined by commas), and read when the project opens. No
+  new store: the place is the one `paper` is already kept in. Nothing is said when a panel goes.
+- **The panels are the Editor's**, as the sorting table has them; the surface still only names the
+  *Jump to* panel. Nothing in the contract changes: **`SURFACE_VERSION` stays 1**, and the toolbox
+  is untouched by this part.
+- **View ▸ Hotkeys runs its last section on into the other column** (`columnsOf`) when that keeps
+  it inside the app's first window (1100 × 820): the five new rows would have made the Editor's
+  glance 850px high. Everywhere's last rows now sit at the foot of the screenplay's column, under
+  their heading again.
+
+## Amended 2026-12-05: hiding the comments (polish pass 2, YUG-22)
+
+**View ▸ Comments (Ctrl+/) hides every comment's card, connector line and tint at once**, and shows
+them again; ticked while they show. All or nothing: there is no hiding one comment. It is drawing
+only. **The script, the file saved and the counts never change**: no transaction is made, the
+comments stay in the manuscript as written, and the word count — which never counted a remark —
+is the same hidden or shown (`test/app/comments-hidden.test.ts` saves the same bytes both ways).
+
+- **Add Comment is refused, quietly, while they are hidden** — its key does nothing, and its menu
+  rows are greyed — because its card could not be seen. The conservative of the two choices (the
+  other was to show them again); nothing is said either way.
+- **Remembered per project**, as the hidden panels are (`hidden-comments: yes` in the Editor's
+  place), and read when the project opens.
+- **Free on the keystroke path**: while hidden the cards' layer measures and draws nothing, and the
+  tint is the stylesheet's (`.desk--comments-hidden`). Words being typed in a card when they are
+  hidden are kept first, and the keys go back to the paper.
+- Comments are drawn by the Editor (`comment-cards.ts`) from what the surface says
+  (`Surface.comments`); **`SURFACE_VERSION` stays 1** and the toolbox is untouched by this part.
+
+## Amended 2026-12-05: search commands, built (polish pass 2, YUG-22)
+
+**Built, for exactly these six.** A command is a short prefix and a colon at the very start of
+Search's box (`src/search-commands.ts`); the rest of the box is searched the command's way:
+
+| Command | Whose | What it finds |
+| --- | --- | --- |
+| `pg: 23` | the Editor's | Page 23's first line, as one find; Enter goes there. A page past the last is the last, quietly; anything but a whole number finds nothing. |
+| `cm: text` | the Editor's | The text in comments' remarks only; a find selects the words the comment is about. |
+| `ac: text` | the screenplay's | Action lines only. |
+| `di: text` | the screenplay's | Dialogue only. |
+| `sc: text` | the screenplay's | Scene headings only. |
+| `by: NAME text` | the screenplay's | The dialogue NAME speaks (`MARGO (V.O.)` is MARGO). With no text, every line of theirs. |
+
+- **Whose is which, by the sorting rule.** Pages are the Editor's — the paper, its sheets and the
+  page each element starts on — so `pg:` works for any surface unchanged; so are the comments'
+  cards, drawn from `Surface.comments`, so `cm:` is the Editor's too. Element kinds are the
+  surface's, so the kind filters and `by:` are the screenplay's.
+- **The contract gains one optional part, `Surface.search`**: `commands`, each a `prefix`, a
+  `label`, an optional `names` (a named kind's id: `by:` names a `character`), and `find(doc,
+  query, named?)`. A kind filter is one line in the screenplay (`byType`). **An addition: no
+  contract shape changed, and `SURFACE_VERSION` stays 1.** The toolbox is untouched:
+  `TOOLBOX_VERSION` stays 3.
+- **The Editor reads one list** (`searchCommandsFor`): its own two first, then the surface's; a
+  surface's command can never shadow one of the Editor's. Adding a command is one entry in either
+  list (`test/app/search-commands.test.ts` adds one for a sketch surface).
+- **Names can have spaces.** `by:` reads the name off the front by the longest name on the
+  toolbox's character list — the list autocomplete offers from — so `by: MARGO LANE the lamp` is
+  MARGO LANE with MARGO on the list too. While a name is typed, the names it begins are offered
+  under the field, and Tab takes the first. A name not on the list is taken to be the first word,
+  and the hint says "(not on the list)", so a cue the writer took off the list is still found.
+- **Plain text stays plain.** Only a prefix in the list is a command, at the very start of the
+  box: `Note: this`, `zz: lamp` and `ch: one` are searched as the words they are. **`ch:` is not a
+  command**: it is kept for prose's chapters.
+- **Quiet.** While a command is typed, its label shows under the field with a Lucide icon
+  (`ListFilter`), in tokens; nothing else is said, and an unknown prefix is just text. Results
+  list, move (Up, Down) and jump (Enter) as Find's do, the found words marked. On a locked draft
+  Search reads and jumps, and writes nothing.
+- **Off the typing path.** A command runs on the search box's input, never on the paper's keys:
+  the keystroke budget and the held-key pacer are untouched.

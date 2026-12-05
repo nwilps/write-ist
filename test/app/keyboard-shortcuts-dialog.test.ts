@@ -23,6 +23,7 @@ import { editorMenus } from "../../app/src/workspaces/editor/menus.ts";
 import { hintNow, type MenuItem } from "../../app/src/menus/drop-menu.ts";
 import { TAB_CYCLE } from "../../src/screenplay/element-keys.ts";
 import { fakeEngine } from "../support/spell-engine.ts";
+import type { KeyGroup } from "../../app/src/shell/hotkeys.ts";
 
 // The Rust dictionary is not here; the fake stands in for it.
 vi.mock("../../app/src/spell-tauri.ts", () => ({ tauriSpellEngine: fakeEngine() }));
@@ -80,16 +81,19 @@ const buttons = (modal: HTMLElement): HTMLButtonElement[] => [...modal.querySele
 const closeButton = (modal: HTMLElement): HTMLButtonElement => buttons(modal).find((button) => button.textContent!.includes("Close"))!;
 const settingsButton = (modal: HTMLElement): HTMLButtonElement => buttons(modal).find((button) => button.textContent!.includes("Settings"))!;
 /** The rows drawn, section by section: `[label, keys]`. */
-const drawnSections = (modal: HTMLElement): Record<string, [string, string][]> =>
-  Object.fromEntries(
-    [...modal.querySelectorAll(".shortcuts__group")].map((group) => [
-      group.querySelector(".shortcuts__label")!.textContent,
-      [...group.querySelectorAll(":scope > .shortcuts__rows > .shortcuts__row")].map((row) => [
-        row.firstElementChild!.textContent!,
-        row.querySelector(".shortcuts__keys")!.textContent!,
-      ]),
-    ]),
-  );
+const drawnSections = (modal: HTMLElement): Record<string, [string, string][]> => {
+  const drawn: Record<string, [string, string][]> = {};
+  // A section run on into the other column is drawn twice under one heading: read as one, in order.
+  for (const group of modal.querySelectorAll(".shortcuts__group")) {
+    const heading = group.querySelector(".shortcuts__label")!.textContent!;
+    const rows = [...group.querySelectorAll(":scope > .shortcuts__rows > .shortcuts__row")].map((row): [string, string] => [
+      row.firstElementChild!.textContent!,
+      row.querySelector(".shortcuts__keys")!.textContent!,
+    ]);
+    drawn[heading] = [...(drawn[heading] ?? []), ...rows];
+  }
+  return drawn;
+};
 /** What the registry says, in the same shape. */
 const glanced = (scope: string | undefined): Record<string, [string, string][]> =>
   Object.fromEntries(glanceAt(scope).map((section) => [section.heading, section.rows.map((row) => [row.label, row.chords.map(chordHint).join("")])]));
@@ -124,6 +128,8 @@ describe("the list, read from the one registry, for the workspace on screen", ()
   it("lists Notes' and Plan's keys when either is on screen — and never another workspace's", () => {
     expect(glanced("notes")["Notes"]).toEqual([
       ["Spellcheck", "[Ctrl + ;]"],
+      ["Up Five Lines", "[Ctrl + Up]"],
+      ["Down Five Lines", "[Ctrl + Down]"],
       ["Right-Click Menu", "[Ctrl + Alt + Enter]"],
     ]);
     expect(glanced("plan")["Plan"]!.map(([label]) => label)).toEqual(["Right-Click Menu", "Open Card", "Rename Card", "Delete Card"]);
@@ -206,11 +212,13 @@ describe("Tab Order", () => {
     expect(section.querySelector(".shortcuts__label, h1, h2, h3, h4, h5, h6")).toBeNull();
     expect(section.firstElementChild!.classList.contains("shortcuts-tab-order__keys")).toBe(true);
     expect(modal.textContent).not.toContain("Tab Order");
-    // The only labels in the dialog are the headings', column by column: the Editor's and Everywhere, then the screenplay's.
+    // The only labels in the dialog are the headings', column by column: the Editor's and Everywhere, then the
+    // screenplay's and Everywhere's again, run on (2026-12-05).
     expect([...modal.querySelectorAll(".shortcuts__group > .shortcuts__label")].map((label) => label.textContent)).toEqual([
       "Editor",
       "Everywhere",
       "Screenplay",
+      "Everywhere",
     ]);
     expect(css("shortcuts.css")).not.toContain("shortcuts-tab-order__head");
   });
@@ -390,8 +398,8 @@ describe("the layout: two columns and a divider stood on end", () => {
   const names = (column: Element): string[] =>
     [...column.querySelectorAll(".shortcuts__group > .shortcuts__label")].map((label) => label.textContent!);
 
-  it("lays each section into the shorter column: the Editor and Everywhere on one side, the screenplay and its Tab order on the other", () => {
-    expect(opened().modal && columns(document.querySelector("dialog.shortcuts")!).map(names)).toEqual([["Editor", "Everywhere"], ["Screenplay"]]);
+  it("lays each section into the shorter column: the Editor and Everywhere on one side, the screenplay and its Tab order on the other, Everywhere run on under it", () => {
+    expect(opened().modal && columns(document.querySelector("dialog.shortcuts")!).map(names)).toEqual([["Editor", "Everywhere"], ["Screenplay", "Everywhere"]]);
   });
 
   it("puts Notes' and Plan's own keys on one side, and Everywhere on the other", () => {
@@ -429,6 +437,20 @@ describe("the layout: two columns and a divider stood on end", () => {
     const section = (heading: string, rows: number) => ({ heading, rows: Array.from({ length: rows }, () => ({ label: "x", chords: [] })) });
     const placed = columnsOf([section("A", 3), section("B", 10), section("C", 2), section("D", 4)]).map((column) => column.map((each) => each.heading));
     expect(placed).toEqual([["A", "C", "D"], ["B"]]);
+  });
+
+  it("runs the last section on into the other column, under its heading again, when it would leave its own the taller by more than a row", () => {
+    const section = (heading: string, rows: number) => ({ heading, rows: Array.from({ length: rows }, (_, at) => ({ label: `${heading}${at}`, chords: [] })) });
+    const placed = columnsOf([section("A", 16), section("B", 18), section("C", 10)]);
+    // A (17 tall) left, B (19) right; C (11) would make the left 28: 6 of its rows stay, 4 run on.
+    expect(placed.map((column) => column.map((each) => [each.heading, each.rows.length]))).toEqual([
+      [["A", 16], ["C", 6]],
+      [["B", 18], ["C", 4]],
+    ]);
+    expect(placed[1]![1]!.rows[0]!.label).toBe("C6");
+    // Not a section with a drawing of its own, and never a short one: at least two rows go each way.
+    expect(columnsOf([section("A", 16), section("B", 18), { ...section("C", 10), glance: { rows: 2, draw: () => document.createElement("div") } }]).map((column) => column.length)).toEqual([2, 1]);
+    expect(columnsOf([section("A", 16), section("B", 18), section("C", 3)]).map((column) => column.length)).toEqual([2, 1]);
   });
 
   it("has one divider, vertical, between the two columns, and no horizontal one", () => {
@@ -637,11 +659,13 @@ describe("one page, nothing scrolled, in the app's window", () => {
     const label = px("--size-caption") * leadingTight();
     const section = (rows: number): number => label + px("--space-tight") + rows * px("--size-row");
     const sections = glanceAt("editor");
-    const rowsOf = (heading: string): number => sections.find((one) => one.heading === heading)!.rows.length;
-    const left = section(rowsOf("Editor")) + px("--space-loose") + section(rowsOf("Everywhere"));
-    // The screenplay's keys; one blank row; Next and Previous; one blank row; a row for each type.
+    // The screenplay's keys are followed by its Tab order: one blank row; Next and Previous; one blank row; a row for each type.
     const tabOrder = px("--space-loose") + px("--size-row") * 2 + px("--space-loose") + TAB_CYCLE.length * px("--size-row");
-    const right = section(rowsOf("Screenplay")) + tabOrder;
+    const tall = (one: KeyGroup): number => section(one.rows.length) + (one.glance === undefined ? 0 : tabOrder);
+    const column = (groups: readonly KeyGroup[]): number => groups.reduce((sum, one, at) => sum + (at === 0 ? 0 : px("--space-loose")) + tall(one), 0);
+    const [leftColumn, rightColumn] = columnsOf(sections);
+    const left = column(leftColumn!);
+    const right = column(rightColumn!);
     const title = px("--size-label") * leadingTight() + px("--space-roomy");
     const actions = px("--space-dialog-actions") + px("--size-row");
     const height = frame + title + Math.max(left, right) + actions;
@@ -653,23 +677,25 @@ describe("one page, nothing scrolled, in the app's window", () => {
   });
 
   it("packs inside 1100 by 820 with room to spare, as wide as it was", () => {
-    // Editor: 11 keys of its own and Everywhere's 10 on the left; the screenplay's 7 and the Tab order on the right.
+    // Editor: 17 keys of its own; the screenplay's 7 and the Tab order; Everywhere's 10, run on across both columns.
     expect(glanceAt("editor").map((one) => [one.heading, one.rows.length])).toEqual([
-      ["Editor", 11],
+      ["Editor", 17],
       ["Screenplay", 7],
       // Home, Save, Previous and Next Workspace, Undo, Redo and Hotkeys, and a tab's key for each workspace.
       ["Everywhere", 7 + WORKSPACES.length],
     ]);
     expect(packed().width).toBe(891);
-    // Was 675.6 when the list was the Editor's own, in File, Edit, View and Writing. Now the left column is
+    // Was 675.6 when the list was the Editor's own, in File, Edit, View and Writing. Then the left column was
     // the Editor's 9 and Everywhere's 10 (523.2), the right the screenplay's 7 and the Tab order (429.6), and
     // the title adds a label's line and the form's gap (32.9): 82 + 32.9 + 523.2 + 44 = 682.1.
-    // Scroll Up and Scroll Down (Ctrl+Up, Ctrl+Down) are two more of the Editor's, a 24px row each:
-    // 523.2 + 48 = 571.2 on the left, and 682.1 + 48 = 730.1 high, still inside 820.
-    expect(packed().left).toBeCloseTo(571.2, 5);
-    expect(packed().right).toBeCloseTo(429.6, 5);
-    expect(packed().height).toBeCloseTo(730.1, 5);
-    expect(packed().left).toBeGreaterThan(packed().right);
+    // Up Five Lines and Down Five Lines (were Scroll Up and Down) made it 571.2 on the left, 730.1 high.
+    // The side panels' five rows and Comments (2026-12-05) would have made the left 715.2 and the glance 874.1
+    // high, past the window; so Everywhere now runs on into the right column. Left: the Editor's 17 and 5 of
+    // Everywhere's (21.6 + 408 + 24 + 21.6 + 120 = 595.2); right: the screenplay's 7, the Tab order, and
+    // Everywhere's other 5 (429.6 + 24 + 21.6 + 120 = 595.2); 82 + 32.9 + 595.2 + 44 = 754.1 high.
+    expect(packed().left).toBeCloseTo(595.2, 5);
+    expect(packed().right).toBeCloseTo(595.2, 5);
+    expect(packed().height).toBeCloseTo(754.1, 5);
     expect(packed().width + px("--space-loose") * 2).toBeLessThanOrEqual(appWindow.width);
     expect(packed().height + px("--space-loose") * 2).toBeLessThanOrEqual(appWindow.height);
   });

@@ -526,6 +526,15 @@ otherwise be left under a fade. Only the caret moves; the words do not. They are
 they are listed in Settings ▸ Hotkeys and View ▸ Hotkeys and can be given other keys.
 Ctrl+Shift+Up and Ctrl+Shift+Down stay the webview's selection keys (`Command.notWithShift`).
 
+**Replaced, 2026-12-05 (polish pass 2, YUG-22):** Scroll Down and Scroll Up are gone. In their
+place, **Down Five Lines** (Ctrl+Down) and **Up Five Lines** (Ctrl+Up) move the caret five lines,
+exactly where five presses of Down or Up would put it — a wrapped line counts as a line, and the
+paper follows the caret as it does for Down (`app/src/screens/caret-lines.ts`). Notes has them
+too, for a note's text. Both are declared keys, rebindable, under new ids (`five-lines-down`,
+`five-lines-up`), and with Shift they are still the webview's selection keys. The toolbox gains
+`FIVE_LINES_DOWN`, `FIVE_LINES_UP` and the move itself (`moveViewCaretLines`, `moveCaretLines`,
+`webviewCaret`, `CARET_LINES`): additions only, so **`TOOLBOX_VERSION` stays 3.**
+
 ## Amended 2026-12-03: the draft pill (pre-MVP polish)
 
 Additions only, so `TOOLBOX_VERSION` stays 3:

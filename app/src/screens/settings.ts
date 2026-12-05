@@ -43,6 +43,7 @@ import {
   timeSaid,
   wholeNumber,
   presetOf,
+  BACKGROUND_CONTRAST,
   type Appearance,
   type KeyBinding,
   type ProjectDefaults,
@@ -55,6 +56,7 @@ import { LOOKS } from "../background/presets.ts";
 import { dialogAction } from "./dialog-action.ts";
 import { dialogKeys } from "./dialog-keys.ts";
 import { dialogSelect, type DialogSelect } from "./dialog-select.ts";
+import { dialogSlider, type DialogSlider } from "./dialog-slider.ts";
 import { dialogToggle, type DialogToggle } from "./dialog-toggle.ts";
 import { element } from "./element.ts";
 import { beingEdited, cell, emptyLine, onEnterWhileEditing, rowAction } from "./settings-cells.ts";
@@ -158,6 +160,16 @@ export function applyAppearance(root: HTMLElement, appearance: Appearance): void
   root.dataset["interfaceCorners"] = appearance.interfaceCorners;
   root.dataset["paperCorners"] = appearance.paperCorners;
   root.dataset["whitePaper"] = String(appearance.whitePaper);
+  previewBackgroundContrast(root, appearance.backgroundContrast);
+}
+
+/**
+ * Background contrast, drawn: the share of each look's own strength, put on
+ * the root in the token's place (`--scale-background-contrast`, `app.css`).
+ * Also what the slider draws as it moves, before the value is kept.
+ */
+export function previewBackgroundContrast(root: HTMLElement, percent: number): void {
+  root.style.setProperty("--scale-background-contrast", String(percent / 100));
 }
 
 const idOf = (name: string): string => `settings-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
@@ -167,6 +179,14 @@ function switchRow(label: string, toggle: DialogToggle): HTMLElement {
   return element("div", { className: "settings__switch" }, [
     element("label", { htmlFor: toggle.control.id, className: "new-project-dialog__label", textContent: label }),
     toggle.control,
+  ]);
+}
+
+/** A slider with its label on the left, its value beside it, on one row. */
+function sliderRow(label: string, slider: DialogSlider): HTMLElement {
+  return element("div", { className: "settings__switch" }, [
+    element("label", { htmlFor: slider.control.id, className: "new-project-dialog__label", textContent: label }),
+    slider.element,
   ]);
 }
 
@@ -293,17 +313,30 @@ export function openSettingsDialog(into: HTMLElement, options: SettingsDialogOpt
     onChange: (value) => changeLook({ backgroundPreset: presetOf(value) }),
   });
   backgroundPreset.set(current.appearance.backgroundPreset);
+  // How strongly it is drawn (2026-12-05): seen as it moves, kept when it rests.
+  // Dimmed with the look and the motion while the animation is off.
+  const backgroundContrast = dialogSlider({
+    id: idOf("background-contrast"),
+    least: BACKGROUND_CONTRAST.least,
+    most: BACKGROUND_CONTRAST.most,
+    step: BACKGROUND_CONTRAST.step,
+    onInput: (value) => previewBackgroundContrast(document.documentElement, value),
+    onChange: (value) => changeLook({ backgroundContrast: value }),
+  });
+  backgroundContrast.set(current.appearance.backgroundContrast);
   const backgroundAnimation = dialogToggle({
     id: idOf("background-animation"),
     onChange: (on) => {
       backgroundPreset.control.disabled = !on;
       backgroundMotion.control.disabled = !on;
+      backgroundContrast.control.disabled = !on;
       changeLook({ backgroundAnimation: on });
     },
   });
   backgroundAnimation.set(current.appearance.backgroundAnimation);
   backgroundPreset.control.disabled = !current.appearance.backgroundAnimation;
   backgroundMotion.control.disabled = !current.appearance.backgroundAnimation;
+  backgroundContrast.control.disabled = !current.appearance.backgroundAnimation;
 
   // A switch for each setting a workspace keeps for the whole application
   // (ADR-0045), under the workspace's name, after Appearance. None of the
@@ -340,6 +373,7 @@ export function openSettingsDialog(into: HTMLElement, options: SettingsDialogOpt
       switchRow("Background animation", backgroundAnimation),
       selectField("Background", backgroundPreset),
       selectField("Background motion", backgroundMotion),
+      sliderRow("Background contrast", backgroundContrast),
       ...appSettings.flatMap(({ workspace, toggles }) => [
         subheading(workspace.name),
         ...toggles.map(({ setting, toggle }) => switchRow(setting.label, toggle)),
@@ -359,6 +393,7 @@ export function openSettingsDialog(into: HTMLElement, options: SettingsDialogOpt
       [backgroundAnimation.control],
       [backgroundPreset.control],
       [backgroundMotion.control],
+      [backgroundContrast.control],
       ...appSettings.flatMap(({ toggles }) => toggles.map(({ toggle }) => [toggle.control])),
     ],
   };

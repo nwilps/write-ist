@@ -170,6 +170,16 @@
   --opacity-background-noise: 0.22;
   --opacity-background-silk: 0.42;
   --opacity-background-weave: 0.18;
+  /**
+   * How much of its look's own strength above the background is drawn at:
+   * a share each look's opacity is multiplied by (`app.css`). Settings ▸
+   * Background contrast puts the writer's own on the root in this one's place
+   * (`applyAppearance`, 10% to 100%); this is where it starts, and what a
+   * settings file from before it reads as: half of what every look was drawn at
+   * until 2026-12-05, when Noah found the background sat too high in what the
+   * eye goes to first. Drift's 0.3 is drawn at 0.15, Field's 0.28 at 0.14.
+   */
+  --scale-background-contrast: 0.5;
   /** The engine's own cross-fade from one look to the next, which the layer's quietness follows. */
   --duration-background-swap: 320ms;
 
@@ -359,13 +369,18 @@
   /**
    * The paper is one column, so a sheet's foot casts no shadow of its own into
    * the desk between two sheets (`sheets.css`); this draws it there. It starts
-   * at the strength of the paper's shadow at its edge and is gone three
-   * quarters of the way down the gap, so the gap still reads as clean desk.
+   * no darker than the paper's shadow beside the sheets, and is gone half way
+   * down the gap, so the gap reads as clean desk.
+   *
+   * Quieter since 2026-12-05 (polish pass 2): it started at 55% and ran three
+   * quarters of the way down, and at the top of a 12px gap that made a band
+   * darker than both the desk and the shadow beside it (19 against 29 and 25,
+   * measured in the real app), meeting the side shadow in a dark cross.
    */
   --shade-paper-seam: linear-gradient(
     to bottom,
-    color-mix(in srgb, var(--colour-shadow) 55%, transparent),
-    transparent 75%
+    color-mix(in srgb, var(--colour-shadow) 25%, transparent),
+    transparent 50%
   );
   /**
    * How far beside the paper its shadow is worth fading out with it at the
@@ -543,6 +558,16 @@
   --colour-toggle-off: var(--colour-border-strong);
   --colour-toggle-knob-on: var(--colour-on-accent);
   --colour-toggle-knob-off: var(--colour-faint);
+  /*
+   * A slider (Settings ▸ Background contrast; 2026-12-05): a thin track in the
+   * switch's off colour and a round knob in its on colour, the knob the
+   * switch's own size, so the two read as one family.
+   */
+  --size-slider-width: 140px;
+  --size-slider-track: 4px;
+  --size-slider-knob: var(--size-toggle-height);
+  --colour-slider-track: var(--colour-toggle-off);
+  --colour-slider-knob: var(--colour-toggle-on);
   --duration-toggle: var(--duration-quick);
 }
 

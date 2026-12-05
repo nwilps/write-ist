@@ -7,6 +7,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  BACKGROUND_CONTRAST,
+  backgroundContrastOf,
   DEFAULT_SETTINGS,
   MOST_BINDINGS,
   MOST_PAGES,
@@ -85,6 +87,8 @@ describe("settings from anything at all", () => {
       backgroundAnimation: true,
       backgroundMotion: "reactive",
       backgroundPreset: "field",
+      // Half each look's own strength (2026-12-05).
+      backgroundContrast: 50,
     });
     // Every type New Project lists, the coming ones too (Noah: "Show all types right now").
     expect(Object.keys(DEFAULT_SETTINGS.projectDefaults)).toEqual(["Feature", "Episode", "Short Film", "Novel", "Short Story", "Novella", "Flash Fiction", "Poem"]);
@@ -113,6 +117,8 @@ describe("settings from anything at all", () => {
       backgroundAnimation: true,
       backgroundMotion: "reactive",
       backgroundPreset: "field",
+      // Half each look's own strength (2026-12-05).
+      backgroundContrast: 50,
     });
     expect(kept.projectDefaults["Feature"]).toEqual({
       shown: false,
@@ -180,6 +186,32 @@ describe("settings from anything at all", () => {
     const settings = settingsFrom({ author: { name: "Ada Quill" }, dayEndsAt: { hour: 0, minute: 1 } });
     expect(settingsText(settings)).toBe(settingsText(settingsFrom(JSON.parse(settingsText(settings)))));
     expect(settingsFrom(JSON.parse(settingsText(settings)))).toEqual(settings);
+  });
+});
+
+describe("Background contrast (2026-12-05)", () => {
+  it("starts at half each look's own strength, the token's own default", () => {
+    expect(BACKGROUND_CONTRAST).toEqual({ least: 10, most: 100, step: 5, initial: 50 });
+    expect(DEFAULT_SETTINGS.appearance.backgroundContrast).toBe(50);
+    const tokens = readFileSync("app/src/style/tokens.css", "utf8");
+    expect(/--scale-background-contrast:\s*([0-9.]+);/.exec(tokens)?.[1]).toBe(String(BACKGROUND_CONTRAST.initial / 100));
+  });
+
+  it("is put right quietly: on the steps, inside the range, and anything that is not a number is the default", () => {
+    expect(backgroundContrastOf(35)).toBe(35);
+    expect(backgroundContrastOf(37)).toBe(35);
+    expect(backgroundContrastOf(38)).toBe(40);
+    expect(backgroundContrastOf(0)).toBe(10);
+    expect(backgroundContrastOf(-20)).toBe(10);
+    expect(backgroundContrastOf(250)).toBe(100);
+    for (const odd of [undefined, null, "60", Number.NaN, Number.POSITIVE_INFINITY, true, {}]) expect(backgroundContrastOf(odd)).toBe(50);
+  });
+
+  it("reads a settings file from before it existed as the default, and keeps the writer's own in the file", () => {
+    expect(settingsFrom({ appearance: { backgroundPreset: "mesh" } }).appearance.backgroundContrast).toBe(50);
+    const kept = settingsFrom({ appearance: { backgroundContrast: 25 } });
+    expect(kept.appearance.backgroundContrast).toBe(25);
+    expect(JSON.parse(settingsText(kept)).appearance.backgroundContrast).toBe(25);
   });
 });
 
