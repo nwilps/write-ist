@@ -51,7 +51,7 @@ describe("a folded side column on the pointer", () => {
     expect(out()).toBe(true);
   });
 
-  it("opens a little inward of the strip, but not further, nor above or below the column", () => {
+  it("opens a little inward of the strip, at any height, but not further in", () => {
     fold("left");
     point(OPEN_REACH);
     vi.advanceTimersByTime(OPEN_DELAY);
@@ -60,9 +60,12 @@ describe("a folded side column on the pointer", () => {
     point(OPEN_REACH + 1);
     vi.advanceTimersByTime(OPEN_DELAY * 4);
     expect(out()).toBe(false);
-    point(0, REACH.top - 1);
-    vi.advanceTimersByTime(OPEN_DELAY * 4);
-    expect(out()).toBe(false);
+    point(0, REACH.bottom + 300);
+    vi.advanceTimersByTime(OPEN_DELAY);
+    expect(out()).toBe(true);
+    // At the edge below the column and past the margin it stays out: no open, close, open.
+    vi.advanceTimersByTime(CLOSE_DELAY * 4);
+    expect(out()).toBe(true);
   });
 
   it("does not open for a pointer that only passes the edge", () => {

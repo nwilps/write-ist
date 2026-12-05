@@ -9,12 +9,13 @@
  * against where the column is drawn, which cannot flicker:
  *
  * - **Folded**, it opens once the pointer has been within `OPEN_REACH` of its
- *   edge of the window, the edge itself included, for `OPEN_DELAY`. That is the
+ *   edge of the window, the edge itself included, at any height, for
+ *   `OPEN_DELAY`. That is the
  *   strip and a little inward, not so wide that the writer opens it by
  *   accident while writing near the paper's edge.
  * - **Out**, it stays while the pointer is over it or within `STAY_MARGIN`
- *   around it, and folds `CLOSE_DELAY` after the pointer leaves that. The
- *   stay-out area is larger than the open area, so there is no in and out at
+ *   around it, or at the edge, and folds `CLOSE_DELAY` after the pointer leaves
+ *   those. The stay-out area holds the whole open area and more, so there is no in and out at
  *   a boundary.
  *
  * The keys still hold a column out through `:focus-within` (Alt+F opens File
@@ -77,14 +78,16 @@ export function foldOnHover(
 
   const moved = (event: PointerEvent): void => {
     const fromEdge = side === "left" ? event.clientX : window.innerWidth - event.clientX;
-    const { reach, top, bottom } = measure(column);
+    const atEdge = fromEdge <= OPEN_REACH;
     if (column.classList.contains(OUT)) {
+      // Everywhere that opens it also keeps it out, so it cannot open and close in turn.
+      const { reach, top, bottom } = measure(column);
       const near =
+        atEdge ||
         (event.target instanceof Node && column.contains(event.target)) ||
         (fromEdge <= reach + STAY_MARGIN && event.clientY >= top - STAY_MARGIN && event.clientY <= bottom + STAY_MARGIN);
       toward(near, CLOSE_DELAY);
     } else {
-      const atEdge = fromEdge <= OPEN_REACH && event.clientY >= top && event.clientY <= bottom;
       toward(atEdge, OPEN_DELAY);
     }
   };
