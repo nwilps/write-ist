@@ -143,7 +143,7 @@ describe("the toolbox is the only door (ADR-0045)", () => {
 
   it("holds a surface's window code to it too: the screenplay's title page dialogs (ADR-0046, PR 3)", () => {
     const window = filesIn(join(APP, "surfaces", "screenplay"));
-    expect(window.map((file) => relative(root, file))).toEqual(
+    expect(window.map((file) => relative(root, file).split(sep).join("/"))).toEqual(
       expect.arrayContaining(["app/src/surfaces/screenplay/title-page-dialog.ts", "app/src/surfaces/screenplay/title-page-preview.ts"]),
     );
     for (const file of window) expect(reachesPast(file), relative(root, file)).toEqual([]);

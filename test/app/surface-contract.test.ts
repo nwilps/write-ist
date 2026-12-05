@@ -8,7 +8,7 @@
  * changes.
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { SURFACE_VERSION } from "../../src/surface.ts";
@@ -197,8 +197,8 @@ describe("the Editor and the manuscript session reach no surface's code", () => 
   const reachesScreenplay = (path: string, code?: string): string[] =>
     [...codeOf(path, code).matchAll(/(?:from|import)\s*\(?\s*"(\.[^"]+)"/g)]
       .map((match) => resolve(dirname(path), match[1]!))
-      .filter((target) => target === SCREENPLAY || target.startsWith(`${SCREENPLAY}/`))
-      .map((target) => relative(root, target));
+      .filter((target) => target === SCREENPLAY || target.startsWith(`${SCREENPLAY}${sep}`))
+      .map((target) => relative(root, target).split(sep).join("/"));
   const filesIn = (directory: string): string[] =>
     readdirSync(directory).flatMap((name) => {
       const path = join(directory, name);
