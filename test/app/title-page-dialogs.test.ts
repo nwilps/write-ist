@@ -876,7 +876,7 @@ describe("the Edit and View menus", () => {
     ]);
     expect(labels("View")).toEqual([
       "Zoom", "Reset Zoom", "—", "Spellcheck", "—",
-      "Formats and Menus Panel", "Scenes Panel", "Element Types Panel", "Search Panel", "All Panels", "—",
+      "Menus Panel", "Scenes Panel", "Element Types Panel", "Search Panel", "All Panels", "—",
       "Comments", "—", "View Title Page…", "—", "Show Hotkeys…",
     ]);
     // No shortcut is shown that does not exist: only Undo, Redo, Spellcheck, Reset Zoom, the panels, Comments and Hotkeys

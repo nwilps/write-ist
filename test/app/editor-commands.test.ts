@@ -239,7 +239,7 @@ describe("the Editor's menus", () => {
         "---",
         "Spellcheck[Ctrl + ;]",
         "---",
-        "Formats and Menus Panel[F6]",
+        "Menus Panel[F6]",
         "Scenes Panel[F7]",
         "Element Types Panel[F8]",
         "Search Panel[F9]",

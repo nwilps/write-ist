@@ -124,7 +124,7 @@ describe("View's rows and their keys", () => {
   it("are a row for each panel, then All Panels, in View, each heard wherever focus is", () => {
     const rows = COMMANDS.filter((command) => command.menu?.group === "panels");
     expect(rows.map((command) => [command.id, command.label, command.menu?.name, command.keys])).toEqual([
-      ["panel-formats", "Formats and Menus Panel", "View", "window"],
+      ["panel-formats", "Menus Panel", "View", "window"],
       ["panel-jump-to", "Scenes Panel", "View", "window"],
       ["panel-elements", "Element Types Panel", "View", "window"],
       ["panel-search", "Search Panel", "View", "window"],
@@ -191,7 +191,7 @@ describe("in the Editor", () => {
     press("v", { altKey: true });
     const view = into.querySelector<HTMLElement>('.drop-menu[aria-label="View"]')!;
     expect(view.hidden).toBe(false);
-    const row = [...view.querySelectorAll<HTMLElement>('[role="menuitemcheckbox"], [role="menuitem"]')].find((item) => item.textContent?.startsWith("Formats and Menus Panel"))!;
+    const row = [...view.querySelectorAll<HTMLElement>('[role="menuitemcheckbox"], [role="menuitem"]')].find((item) => item.textContent?.startsWith("Menus Panel"))!;
     expect(row.getAttribute("aria-checked")).toBe("false");
     row.click();
     expect(hiddenOnScreen(into)).toEqual([]);

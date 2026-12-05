@@ -249,9 +249,11 @@ describe("in the Editor's Search", () => {
   });
 
   it("reads by:'s name off the toolbox's character list, longest first, offers names as they are typed, and Tab takes one", async () => {
-    const { type, press, field, hint, count, rows } = await opening();
+    const { type, press, field, hint, count, rows, into } = await opening();
     type("by: MAR");
-    expect(hint()).toBe("Dialogue byTab: MARGO, MARGO LANE");
+    expect(hint()).toBe("Dialogue by· Tab: MARGO, MARGO LANE");
+    // Not a search that found nothing: no count while a name is being typed.
+    expect(into.querySelector<HTMLElement>(".search__count")!.hidden).toBe(true);
     expect(press("Tab").defaultPrevented).toBe(true);
     expect(field.value).toBe("by: MARGO ");
     type("by: MARGO LANE lamp");

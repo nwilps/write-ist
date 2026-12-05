@@ -2,15 +2,16 @@
  * **Hiding the side panels** (View ▸ the panels' rows, and All Panels;
  * polish pass 2, 2026-12-05).
  *
- * Each of the Editor's four side panels can be hidden on its own — Formats
- * and Menus, *Jump to* (Scenes, by the surface's name for it), Element Types
- * and Search — and All Panels hides or shows them together. A row is ticked
+ * Each of the Editor's four side panels can be hidden on its own — Menus
+ * (the formats, and File, Edit and View), *Jump to* (Scenes, by the
+ * surface's name for it), Element Types and Search — and All Panels hides
+ * or shows them together. A row is ticked
  * while its panel shows, as Spellcheck's is while the pass is on.
  *
  * **A hidden panel keeps its room.** It is made invisible, not taken out of
  * the column, so nothing else moves when it goes: not the panel below it, not
  * the comment cards under the column, and never the paper, which is centred
- * by the desk whatever the columns hold. And Formats and Menus' File, Edit
+ * by the desk whatever the columns hold. And the Menus panel's File, Edit
  * and View still drop from where they always do on Alt+F, Alt+E and Alt+V, a
  * menu being shown over its hidden panel (`panels.css`) — so View, and the way
  * back, is never out of reach.
@@ -31,7 +32,7 @@ export const PANEL_IDS: readonly PanelId[] = ["formats", "jump-to", "elements", 
 export function panelLabel(id: PanelId, jumpToTitle: string): string {
   switch (id) {
     case "formats":
-      return "Formats and Menus Panel";
+      return "Menus Panel";
     case "jump-to":
       return `${jumpToTitle} Panel`;
     case "elements":

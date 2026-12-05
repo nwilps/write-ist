@@ -125,25 +125,28 @@ export function openSearch(into: HTMLElement, options: SearchDialogOptions): Sea
   };
 
   /** What the box finds: a command's way when it starts with one, else as plain text. */
-  const findNow = (text: string): { readonly found: Findings; readonly goes: boolean } => {
+  const findNow = (text: string): { readonly found: Findings; readonly quiet: boolean } => {
     const typed = commandTyped(text, options.commands ?? []);
     completion = undefined;
     if (typed === undefined) {
       commandLine.hidden = true;
-      return { found: (options.find ?? FIRST_SURFACE.find)(options.doc(), text), goes: false };
+      return { found: (options.find ?? FIRST_SURFACE.find)(options.doc(), text), quiet: false };
     }
     const { command, rest } = typed;
     commandLine.hidden = false;
     let label = command.label;
     let offer = "";
     let found: Findings;
+    // A name half typed, and nothing after it yet, is not a search that found nothing.
+    let naming = false;
     if (command.names !== undefined) {
       const names = command.names();
       const read = nameRead(rest, names);
       const offered = namesOffered(rest, names);
       if (offered.length > 0) {
         completion = `${text.slice(0, text.length - rest.length)}${offered[0]} `;
-        offer = `Tab: ${offered.slice(0, 3).join(", ")}`;
+        offer = `· Tab: ${offered.slice(0, 3).join(", ")}`;
+        naming = read.query === "";
       }
       // A name being typed is offered, not said; one typed whole is said, and one not on the list says so.
       if (offered.length === 0 && read.name !== "") label = `${command.label} ${read.name}${read.known ? "" : " (not on the list)"}`;
@@ -153,19 +156,19 @@ export function openSearch(into: HTMLElement, options: SearchDialogOptions): Sea
     }
     sayInPlace(commandSaid, label);
     sayInPlace(commandOffer, offer);
-    return { found, goes: command.goes === true };
+    return { found, quiet: command.goes === true || naming };
   };
 
   const show = (): void => {
     const text = query.value;
-    const { found, goes } = findNow(text);
+    const { found, quiet } = findNow(text);
     matches = found.matches;
     chosen = 0;
 
     const searching = text !== "";
     count.hidden = list.hidden = footer.hidden = !searching;
-    // A command that goes somewhere lists where, and says no count.
-    if (goes) count.hidden = true;
+    // A command that goes somewhere lists where, and says no count; nor does a name being typed.
+    if (quiet) count.hidden = true;
     query.setAttribute("aria-expanded", String(found.total > 0));
     query.removeAttribute("aria-activedescendant");
     if (!searching) {
