@@ -2,7 +2,8 @@
 
 The prose surface's manuscript is plain text in **a subset of Pandoc Markdown that Write-ist
 specifies**. It is the prose counterpart of ADR-0004: Fountain for screenplay, Pandoc Markdown
-for prose, one file per draft on both surfaces (ADR-0010).
+for prose, one file per draft on both surfaces (ADR-0010). *(Superseded in part, 2026-12-05: on the
+prose surface a novel is one file per chapter, each in this subset, [ADR-0047](0047-a-novel-is-one-file-per-chapter-shown-as-one-scroll.md).)*
 
 The manuscript must be able to express what publishers and ebook platforms need — italics,
 bold, underline, scene breaks, part and chapter headings, epigraphs, block quotes and letters,
