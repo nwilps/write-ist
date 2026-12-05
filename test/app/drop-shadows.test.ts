@@ -98,6 +98,18 @@ describe("between two sheets", () => {
   it("fades out before the next sheet, so the gap stays desk", () => {
     expect(token("--shade-paper-seam")).toMatch(/^linear-gradient\( to bottom, .+, transparent \d+% \)$/);
   });
+
+  /**
+   * Two sheets' shadows no longer meet in the gap (2026-12-05): the shade under
+   * the sheet above starts no stronger than the paper's own shadow beside the
+   * sheets, and is gone half way down, so the gap is not a band darker than the
+   * desk and the side shadow both (19 against 29 and 25 in the real app, before).
+   */
+  it("starts no darker than the shadow beside the paper, and is gone half way down the gap", () => {
+    const [, strength, end] = token("--shade-paper-seam").match(/var\(--colour-shadow\) (\d+)%, transparent\), transparent (\d+)%/)!;
+    expect(Number(strength)).toBeLessThanOrEqual(25);
+    expect(Number(end)).toBeLessThanOrEqual(50);
+  });
 });
 
 describe("at the window's top and bottom edges", () => {

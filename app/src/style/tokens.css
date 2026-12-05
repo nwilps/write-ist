@@ -359,13 +359,18 @@
   /**
    * The paper is one column, so a sheet's foot casts no shadow of its own into
    * the desk between two sheets (`sheets.css`); this draws it there. It starts
-   * at the strength of the paper's shadow at its edge and is gone three
-   * quarters of the way down the gap, so the gap still reads as clean desk.
+   * no darker than the paper's shadow beside the sheets, and is gone half way
+   * down the gap, so the gap reads as clean desk.
+   *
+   * Quieter since 2026-12-05 (polish pass 2): it started at 55% and ran three
+   * quarters of the way down, and at the top of a 12px gap that made a band
+   * darker than both the desk and the shadow beside it (19 against 29 and 25,
+   * measured in the real app), meeting the side shadow in a dark cross.
    */
   --shade-paper-seam: linear-gradient(
     to bottom,
-    color-mix(in srgb, var(--colour-shadow) 55%, transparent),
-    transparent 75%
+    color-mix(in srgb, var(--colour-shadow) 25%, transparent),
+    transparent 50%
   );
   /**
    * How far beside the paper its shadow is worth fading out with it at the
