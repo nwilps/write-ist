@@ -699,7 +699,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
   // Which side panels the writer hid (View; 2026-12-05), kept with the
   // project's place beside the draft on the paper (`panel-toggles.ts`).
   let hiddenPanels: ReadonlySet<PanelId> = new Set();
-  // And whether the comments are hidden: their cards, lines and tints, never the comments (2026-12-05).
+  // And whether the comments are hidden: their cards and lines, never their tints or the comments (2026-12-05).
   let commentsHidden = false;
   /** The Editor's own place in the toolbox's memory: the draft on the paper, and how the desk is laid. */
   const deskPlace = (file: string): WorkspacePlace => {
@@ -722,8 +722,9 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     if (keep) keepDesk();
   };
   /**
-   * View ▸ Comments: every card, line and tint hidden or shown at once. Only
-   * what is drawn: the script, what is saved and what is counted never change.
+   * View ▸ Comments: every card and line hidden or shown at once. Only what is
+   * drawn: the tints stay on the paper to say where the comments are, and the
+   * script, what is saved and what is counted never change.
    */
   const hideComments = (hidden: boolean, keep = true): void => {
     commentsHidden = hidden;

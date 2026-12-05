@@ -750,6 +750,13 @@ is the same hidden or shown (`test/app/comments-hidden.test.ts` saves the same b
 - Comments are drawn by the Editor (`comment-cards.ts`) from what the surface says
   (`Surface.comments`); **`SURFACE_VERSION` stays 1** and the toolbox is untouched by this part.
 
+**Note, 2026-12-05 (Noah's retest, the same day): the tints stay.** Hiding the comments now takes
+only their cards and connector lines off the screen. The tint and underline on each comment's words
+stay on the paper, so the writer can still see where the comments are. Add Comment is still refused
+quietly while they are hidden: a new comment's card could not be seen any more than before, and
+showing them again unasked is the choice this amendment turned down. Nothing else above changes;
+the bytes saved are still the same hidden or shown.
+
 ## Amended 2026-12-05: search commands, built (polish pass 2, YUG-22)
 
 **Built, for exactly these six.** A command is a short prefix and a colon at the very start of

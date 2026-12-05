@@ -30,12 +30,10 @@
 }
 
 /*
- * View ▸ Comments off (2026-12-05): the tint and its line are not drawn. The
- * comment is still there, and its words are drawn as any others.
+ * View ▸ Comments off hides the cards and their lines, never this: the tint
+ * and its underline stay on the paper, to show where the comments are (Noah's
+ * retest, 2026-12-05). No rule here may name `.desk--comments-hidden`.
  */
-.desk--comments-hidden .manuscript .comment-highlight {
-  background: none;
-}
 
 /* --- On the desk ------------------------------------------------------------ */
 

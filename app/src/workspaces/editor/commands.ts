@@ -170,7 +170,7 @@ export interface EditorActions {
   readonly allPanelsShown?: () => boolean;
   readonly toggleAllPanels?: () => void;
   /**
-   * Whether the comments' cards, lines and tints show, and hiding or showing
+   * Whether the comments' cards and lines show (their tints always do), and hiding or showing
    * them all at once (2026-12-05). Without them, they show.
    */
   readonly commentsShown?: () => boolean;
@@ -425,7 +425,7 @@ const ownCommands = (surface: HostedSurface): readonly Command[] => [
     checked: (host) => host.allPanelsShown?.() ?? true,
     run: (host) => host.toggleAllPanels?.(),
   },
-  // Every comment's card, line and tint, hidden or shown at once (2026-12-05).
+  // Every comment's card and line, hidden or shown at once; the tints stay (2026-12-05).
   // Only what is drawn: the script and what is saved never change. Ctrl+/,
   // the key other editors comment with.
   {

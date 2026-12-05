@@ -1,6 +1,7 @@
 /**
- * View ▸ Comments (Ctrl+/; 2026-12-05): every comment's card, line and tint
- * hidden or shown at once. **Only what is drawn**: the script, the file saved
+ * View ▸ Comments (Ctrl+/; 2026-12-05): every comment's card and line
+ * hidden or shown at once, the tints left on the paper to say where the
+ * comments are (Noah's retest, the same day). **Only what is drawn**: the script, the file saved
  * and the words counted are the same with them hidden as shown, and Add
  * Comment is refused, quietly, while they are hidden, where its card could not
  * be seen (the conservative choice). Kept with the project's place, as the
@@ -124,12 +125,16 @@ describe("View ▸ Comments", () => {
     expect(command.checked!({} as never)).toBe(true);
   });
 
-  it("hides every card, line and tint at once, and shows them again, without a transaction", async () => {
+  it("hides every card and line at once, and shows them again, without a transaction", async () => {
     const { into, view } = await opening();
     const before = view().state;
     expect(press("/", { ctrlKey: true }).defaultPrevented).toBe(true);
     expect(layer(into).hidden).toBe(true);
     expect(desk(into).classList.contains("desk--comments-hidden")).toBe(true);
+    // The tints stay on the paper, where the comments are: both comments' words, still marked.
+    const tinted = [...into.querySelectorAll(".manuscript .comment-highlight")];
+    expect(tinted.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(tinted.map((span) => span.textContent)).size).toBeGreaterThan(1);
     // The script was not touched: the very same state, the comments in it.
     expect(view().state).toBe(before);
     expect(view().state.doc.attrs["comments"]).toHaveLength(2);
@@ -213,9 +218,14 @@ describe("View ▸ Comments", () => {
     await vi.waitFor(() => expect(into.querySelectorAll(".comment-card")).toHaveLength(2));
   });
 
-  it("is the stylesheet's: the tint and its line are not drawn, nor the layer", () => {
-    const sheet = readFileSync(join(style, "comments.css"), "utf8");
-    expect(sheet).toMatch(/\.desk--comments-hidden \.manuscript \.comment-highlight \{\s*background: none;\s*\}/);
+  it("is the stylesheet's: the cards' layer and its lines are not drawn, and the tints are", () => {
+    const sheet = readFileSync(join(style, "comments.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
     expect(sheet).toMatch(/\.comments\[hidden\] \{\s*display: none;\s*\}/);
+    // Nothing in any stylesheet takes the tint or its underline away while they are hidden.
+    for (const file of ["comments.css", "editor.css", "panels.css"]) {
+      const rules = readFileSync(join(style, file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+      expect(rules, file).not.toMatch(/\.desk--comments-hidden[^{]*\{/);
+    }
+    expect(sheet).toMatch(/\.manuscript \.comment-highlight \{[^}]*background-color:/);
   });
 });
