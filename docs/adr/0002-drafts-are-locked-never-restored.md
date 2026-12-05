@@ -16,6 +16,42 @@ the only thing that mints a number, and numbers are never reused or rewritten.
 A locked draft is **read, never restored**. Work always continues forward into a new draft;
 nothing ever overwrites live work with older content.
 
+## Summary for agents
+
+A reading aid added for implementing agents; the text below it is the record and wins.
+
+- **Decides:** version history is a sequence of **drafts**. The writer **locks** a draft when it is
+  done, which freezes its manuscript and the sidecar content anchored into it (narrowed by
+  ADR-0014). A locked draft is **read, never restored**, and is immutable on disk; locking is the
+  only thing that mints a name, and names are never reused or rewritten. Undo, autosave and drafts
+  are three separate mechanisms.
+- **Status:** built, with the dated amendments at the end, which win over the text above them.
+- **Open drafts (2026-11-26):** the tip of the trunk and of every branch is an *open draft*, so
+  several may be open; one is on the paper at a time. Locking copies the open draft backward and
+  never closes it. *Branch from here*, on a locked draft read on the paper, makes a branch's open
+  draft. The choice of Revision or Draft is made at the lock, never at the start of a draft.
+- **Naming (the last 2026-11-29 amendment replaces every earlier rule):** a draft number on the
+  trunk (1, 2), an optional revision `.1` to `.99` (1.1), then on a branch letters without end
+  (a … z, aa …) on the **base**, and an optional revision (2a.1). New Draft on a branch is the next
+  free letters on its base (2a → 2b), never 2a-2. Lineage is kept in `drafts.md` (`Branched from:`,
+  `Follows:`, ADR-0025). Names sort as a person counts them. Older names (2aa, 2a-2) still read,
+  and nothing is renamed.
+- **Other rules to honour:** a locked draft has a caret but takes no keystrokes; each draft keeps
+  its own place (the one place store, ADR-0045); a move that fails leaves the writer where they
+  were; no export writes over any draft file (`draftFileAt`); reopening puts the writer on the
+  draft left on the paper, locked or open, and writes nothing in the project.
+- **The pills:** a locked draft read on the paper has a floating pill beside the workspace bar
+  (the name, *Return to live*, *Branch from here*). Every draft has the **draft pill**, directly
+  above the project's name (2026-12-04): a Lock and the bare name for a locked draft, a question
+  mark and the name its lock will take (`lockNameByDefault`) for an open one. Pressing it opens
+  the Draft Tree; it writes nothing.
+- **Not built:** a retention policy ("deferred, not denied"); the pill row wrapping on a narrow
+  window ("for later").
+- **Where to look:** *Branching*; the amendments in order: 2026-11-26 (open drafts, the lock),
+  2026-11-29 (the Draft Tree as a map; the next letter on the base; *names are simple*; the quieter
+  lock dialog and the locked pill; the caret on the paper), 2026-11-30 (failed moves, exports),
+  2026-12-02 (reopening), 2026-12-03 (the draft pill), 2026-12-04 (the pill above the name).
+
 ## Considered options
 
 **Automatic snapshots with restore** was the obvious design and is rejected. Restoring pulls
