@@ -45,7 +45,7 @@ ADR-0020's tenth entry).
 ### What to read
 
 **Read the ticket, its parent spec, and the decisions they cite — not the whole record.** There are
-forty-five ADRs (through ADR-0045), some 4,000 lines of them, and a ticket about keyboard shortcuts has no use for the one
+dozens of ADRs in `docs/adr`, numbered in order and some thousands of lines in all, and a ticket about keyboard shortcuts has no use for the one
 about the ledger. The tickets cite what applies; follow the citations and stop there.
 
 So, before starting:
@@ -57,6 +57,11 @@ So, before starting:
    implemented in the wrong vocabulary.
 5. **`docs/STANDARDS.md`** — the rules, each naming the bug that produced it. Also short; read it
    whole.
+6. **`docs/CODE-MAP.md`** — what lives where in `app/src`, `src`, `test` and `src-tauri`.
+
+The biggest docs open with a **Summary for agents**: ADR-0002, ADR-0045, ADR-0046, `docs/WORKSPACES.md`,
+`docs/specs/slice-2.md`, `docs/TOOLBOX-SURVEY.md`, and the two largest in `docs/research/`. Read
+the summary first; open the full sections it points to only as the work needs them.
 
 Everything else — the rest of `docs/adr/`, `docs/PLANNING.md`, `docs/research/`,
 `SETUP-CHECKLIST.md` — is reference. Open it when a question sends you there, not before.

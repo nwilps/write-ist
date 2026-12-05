@@ -22,6 +22,36 @@ Confidence markers, as in the first pass:
   source I could reach only second-hand.
 - **[I] Inferred.** My reasoning.
 
+## Summary for agents
+
+A reading aid added for implementing agents; the evidence below it is the record and wins.
+
+- **What it is:** research, "evidence, not a recommendation" (2026-09-11), on what a prose
+  manuscript is on disk. It is the second pass after
+  [`prose-manuscript-storage.md`](prose-manuscript-storage.md).
+- **Status:** the decisions it fed are made elsewhere. **ADR-0011** (prose manuscripts are a
+  subset of Pandoc Markdown that Write-ist specifies) cites it as its evidence; ADR-0010 (prose,
+  one file per draft) is its companion. Read those ADRs for what is decided; this file is the
+  why. The prose surface is not in the app yet: only its file model, in `src/prose/`.
+- **Findings an implementer usually needs:**
+  - The novel-side standards "constrain export, not layout in storage". Storage needs an
+    element vocabulary: italics, bold, scene breaks, chapter and part headings, epigraphs, block
+    quotes and letters, verse with line breaks and indentation, notes, front and back matter,
+    small caps.
+  - "Standard Manuscript Format" is not a standard: 12pt, double-spaced, one-inch margins, a
+    running header, each chapter on a new page are layout conventions for an output file.
+  - **Novels have no page-count semantic**: length is word count. Word count rules for headings,
+    epigraphs and notes are undefined; "Write-ist would be defining it" (*Open questions* 7).
+  - Every parser normalises on re-serialising: no markup language has a byte-exact round-trip
+    parser (§4.0), so the round trip is Write-ist's own job.
+  - Pandoc Markdown has the shortest documented route to `.docx` and EPUB.
+- **Confidence markers:** [V] verified, [S] secondary, [I] inferred; *Verified vs inferred* lists
+  which claim is which.
+- **Where to look:** *Summary* (four numbered findings); §2 *The manuscript-to-print pipeline*
+  (2.3 SMF, 2.4 page and word count, 2.5 ebooks); §3 *What adherence would constrain* (3.2 what
+  storage must represent, 3.3 what only export needs); §4 *Plain-text markup languages* (4.3
+  Pandoc Markdown, 4.12 Fountain for prose); *Open questions*.
+
 ---
 
 ## Summary

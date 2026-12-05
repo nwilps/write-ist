@@ -7,9 +7,40 @@
 > kept as history; it is not a current status report.
 
 **Status: draft for Noah's review; first decisions recorded 2026-10-31** (Q1, Q-K, the title page and the
-Penpot sequencing — marked *Resolved* where they appear). No issues or tickets exist yet. `/to-tickets` charts them after
-this spec is approved, and the questions in each step and in the list at the end are for Noah to
+Penpot sequencing — marked *Resolved* where they appear). Its tickets have since been charted under [#86](https://github.com/nwilps/write-ist/issues/86)
+(see the note above); the tracker, not this spec, holds the list. The questions in each step and in the list at the end are for Noah to
 answer first. Slice 1 was [#37](https://github.com/nwilps/write-ist/issues/37).
+
+## Summary for agents
+
+A reading aid added for implementing agents; the spec below it is the record and wins.
+
+- **What it describes:** the plan for Slice 2 (parent issue #86): a writer writes a whole
+  screenplay, checks the spelling, and sends out a shareable PDF, **fully offline** (ADR-0003 as an
+  acceptance test).
+- **Status:** per the note above (2026-11-17), **most of it is built and on `main`**; left are #92
+  (the caret at sheet seams, on Linux/WebKitGTK) and #103 (the full start-to-finish pass, and the
+  numbers this spec names). The spec's own text is "the original plan, kept as history; it is not
+  a current status report". For what is built now, see `SETUP-CHECKLIST.md` Phase 5.
+- **The eleven steps:** 1 the page rule (the engine returns a layout, not only counts); 2 the
+  paper; 3 page numbers on the paper; 4 title page fields (the title page leaves the paper); 5 PDF
+  export; 6 title page preview; 7 Fountain export; 8 character and location lists, derived;
+  9 autocomplete; 10 on-demand spellcheck; 11 a full pass from start to finish.
+- **Rules and numbers to honour:**
+  - The offline rule: "no step needs the network, ever"; dictionaries, Courier Prime and any PDF
+    library ship in the bundle; the webview's own spellcheck is off (`spellcheck="false"`).
+  - The geometry (from #40): US Letter 8.5 × 11in, 1.5in left margin, 1in top, 55 lines of 12pt
+    Courier Prime per page.
+  - `(MORE)` and the page-break `CONT'D` are drawn and printed, never written to the manuscript or
+    the exported `.fountain` (ADR-0024, ADR-0026).
+  - Words: **the paper** is the visual sheet; **a page** is the counted unit the engine computes.
+  - Out of scope: `.fdx` export, managing the name lists, adding to them from right-click, and
+    everything around the core (see *Out of scope*).
+- **Where to look:** *Testing decisions* (they govern the tickets: a census beside the round trip,
+  never edit an expected value, the keystroke budget re-measured after steps that touch typing,
+  CSS rules read back with the browser's parser); *Decisions that contradict the record* (ADR-0032
+  supersedes ADR-0029; confirmed names stored in a plain text file); each *Step N* section; *Order
+  and tickets* (the dependency graph); *Questions for Noah — all in one place*.
 
 ## Goal
 

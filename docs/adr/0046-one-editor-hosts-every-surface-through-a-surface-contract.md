@@ -24,6 +24,38 @@ screenplay fills it, and the Editor's folder and the manuscript session import n
 The amendment at the end says what was built, and records Noah's decision that a surface's keys are
 a level of their own in the key registry.
 
+## Summary for agents
+
+A reading aid added for implementing agents; the text below it is the record and wins.
+
+- **Decides:** one Editor workspace hosts every surface. The **Editor** owns the shared jobs (the
+  paper and its sheets, typing, caret, undo, find, zoom, saving, drafts and locking, comments'
+  cards, goals, *Jump to*'s panel, every dialog's frame). The **toolbox** owns what another
+  workspace would use too, including the name lists and the *Jump to* list. The **surface**
+  supplies its format's details through the **surface contract** (`src/surface.ts`).
+- **Status:** decided 2026-12-01 (Noah). PR 2 (the Editor on the toolbox), the retirement of the
+  earlier calls (`TOOLBOX_VERSION` 2), PR 3 (the contract, `SURFACE_VERSION` 1) and the `LATER:`
+  fix are **built**. The Editor's folder and the manuscript session import no `src/screenplay`.
+- **Planned, not built:** search commands (`pg: 23`, `ac: text`; "examples, not the list").
+  **Prose is not in these PRs**; it is how the contract will be tested later.
+- **Rules to honour:**
+  - The sorting rule: would a second surface plausibly use it? Then it is a general Editor or
+    toolbox job that the surface configures. Only what is truly one surface's (title page, dual
+    dialogue) lives wholly in the surface.
+  - `SURFACE_VERSION` follows ADR-0045's versioning rule: adding is free; removing, renaming or
+    changing a promise raises the number and is a dated amendment here. Every amendment so far
+    keeps it at 1.
+  - Extra hooks: "a hook adds to a general job; it never replaces one."
+  - The shell still must not contain `"screenplay"`; the Editor picks the surface from the
+    project's format through a short list beside the workspace registry.
+  - A surface's keys are a level of their own in the key registry (`declareSurfaceHotkeys`,
+    `surfaceHotkeys`), listed under **Screenplay** in Settings ▸ Hotkeys and View ▸ Hotkeys.
+- **Where to look:** *The surface contract (PR 3)* (the table of what a surface tells the Editor);
+  *The sorting table* (every Editor file and screenplay feature, sorted); *Planned, not built:
+  search commands*; *How tests guard it*; and the dated amendments at the end — PR 3 built (keys),
+  View ▸ Hotkeys, the project's files through the contract (`Surface.project`), the `LATER:` fix
+  (whole scene headings), the words in a selection, Export As's options.
+
 ## In one minute
 
 - **Today** the Editor is the only workspace that still goes around the toolbox (ADR-0045), and it

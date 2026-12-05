@@ -16,6 +16,32 @@ Read with: [ADR-0045](adr/0045-every-workspace-is-given-one-versioned-toolbox.md
 its amendments), [ADR-0046](adr/0046-one-editor-hosts-every-surface-through-a-surface-contract.md)
 (the surface contract, and its amendment), and [`WORKSPACES.md`](WORKSPACES.md).
 
+## Summary for agents
+
+A reading aid added for implementing agents; the report below it is the record and wins.
+
+- **What it is:** a report (2 December 2026) sorting what was still outside the toolbox
+  (ADR-0045) and the surface contract (ADR-0046) into three groups, with an order of ten pull
+  requests.
+- **Status:** **all ten are done.** Steps 1–8 (1a–1h) in one pull request, steps 9–10 (1i) in a
+  second. `TOOLBOX_VERSION` is now **3** (ADR-0045, amended 2026-12-02); `SURFACE_VERSION` stays
+  **1** (the contract gained `project`; ADR-0046, amended 2026-12-02). The five known gaps are all
+  closed (*Already known*).
+- **The groups, and the rule to honour:**
+  1. **Move into the toolbox** (or behind the surface contract): only when a second workspace or
+     surface already uses it, or plausibly would. Each entry names that second user.
+  2. **Fine where it is:** one user only; most of the Editor's own work stays in
+     `app/src/workspaces/editor/`.
+  3. **App-only core:** no workspace or surface replaces it — saving and crash safety, the
+     application's own keys, Settings, the screens before a project opens. This is about
+     organization, **not security**: a real sandbox is under *Not yet* in ADR-0045, and nothing
+     here builds it.
+- **Caution carried from ADR-0046:** until prose exists, add nothing to the contract "for prose"
+  beyond what opening, saving and counting need today.
+- **Where to look:** *1. Move into the toolbox* (1a zoom keys … 1i Fountain outside the contract,
+  each with what was done); *2. Fine where it is*; *3. App-only core*; *Already known*; *Proposed
+  order of pull requests* (the table, with each step's version effect).
+
 ## In one minute
 
 - **The two doors are in place.** The Editor, Notes, Plan and the template use only the toolbox,

@@ -12,6 +12,39 @@ time; a call is removed or renamed, or its promise changed, only by a dated amen
 framework for workspaces made by someone other than the people who made Write-ist — a doorway, not
 a plugin system. See *Not yet* below.
 
+## Summary for agents
+
+A reading aid added for implementing agents; the text below it is the record and wins.
+
+- **Decides:** a workspace reaches the application through one object, the **toolbox**, handed to
+  it in `mount(into, toolbox)`, and imports nothing else of the application's but the public module
+  `app/src/toolbox/index.ts`. The toolbox is a public contract with a version.
+- **Status:** built 2026-11-25. `TOOLBOX_VERSION` is **3** (2 since 2026-12-01, 3 since
+  2026-12-02); *What it decides* still reads "1", as written then. Notes, Plan, the Editor and the
+  template all use only the toolbox, and `test/app/toolbox.test.ts` holds them to it.
+- **The groups of calls:** `files` (only the declared files; the safe save), `memory` (the
+  writer's place, one store, `workspace-places.txt` in app data), `spelling`, `pills`, `hotkeys`,
+  `menus`, `dialogs`, `settings` (declared switches, drawn by the application), `details`,
+  `window`, and, added later, `names`, `jumpTo`, `keys`, `writeChosen`, `files.disk`.
+- **The versioning rule:** adding is free; removing or renaming a call, or changing its promise,
+  raises `TOOLBOX_VERSION` and is a dated amendment here. `docs/WORKSPACES.md` and
+  `app/src/workspaces/_template/` move with it.
+- **The rule for keys (version 2 and 3):** every key a workspace has is declared
+  (`declareHotkeys`) and is the writer's to rebind; no "locked" flag. Fixed, never rebindable: the
+  application's own keys (Escape, Ctrl+S, the tabs' Alt keys, Alt+Left/Right) and the typing and
+  text-editing keys. Ctrl+K, Ctrl+Z and Ctrl+Y are **global** (Hotkeys, one Undo, one Redo),
+  rebindable once for every workspace. The registry answers the window's keys once
+  (`answerWindowKey`). `hotkeys.add` and the earlier calls are **retired**.
+- **App-only:** the safe save and its moments, the application's keys, and Settings itself.
+- **Not built (*Not yet*):** runtime loading, a permission sandbox, install and signing. Short of
+  the rule: Ctrl+K on Home lists only Everywhere's keys; the safe save, the ledger and opening a
+  project still read Fountain directly (survey 1i).
+- **Where to look:** *What it decides* (each call); *The versioning rule*; *Not yet*; then the dated
+  amendments at the end, in order: 2026-11-30 (one place store), 2026-12-01 (the Editor on the
+  toolbox), 2026-12-01 (version 2, *One rule for keys*), 2026-12-02 (version 3), 2026-12-02 (leaving
+  while on screen; one focus rule), 2026-12-03 (the draft pill; Ctrl+A), 2026-12-04 (the draft pill
+  above the name).
+
 ## The forcing reason
 
 Noah wants future workspaces — eventually other people's — to use what the application already
