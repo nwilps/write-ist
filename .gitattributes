@@ -1,6 +1,25 @@
+# Every text file is checked out with LF, on every platform.
+#
+# Without this, Git for Windows (core.autocrlf=true, its installer's default)
+# rewrites LF to CRLF on checkout. Several tests read source files and compare
+# them byte-for-byte or line by line (the generated geometry stylesheet, the
+# styling-literal and sheet-look checks), and those fail on a Windows checkout
+# for no reason but the line endings. Editors on Windows handle LF fine.
+* text=auto eol=lf
+
 # Fixtures are compared byte-for-byte. Git must never touch their line endings:
 # on a Windows checkout the default would rewrite LF to CRLF and every byte
 # comparison in the round-trip test would be meaningless.
 *.fountain -text
 test/fixtures/** -text
 src-tauri/dictionaries/** -text
+
+# Binary, never diffed or converted.
+*.png binary
+*.ico binary
+*.icns binary
+*.ttf binary
+*.otf binary
+*.woff binary
+*.woff2 binary
+*.pdf binary

@@ -50,7 +50,7 @@
 import { decodeFile } from "../decode.ts";
 import { message } from "../message.ts";
 import { MANUSCRIPT_FILE, type Project } from "./bundle.ts";
-import { join, type Filesystem } from "./filesystem.ts";
+import { ignoresCase, join, relativeIn, type Filesystem } from "./filesystem.ts";
 
 /** The folder locked drafts are kept in, each under its own name. */
 export const DRAFTS_FOLDER = "drafts";
@@ -185,9 +185,12 @@ export type DraftFile = { readonly kind: "open"; readonly line: string } | { rea
  * are made (`join`).
  */
 export function draftFileAt(project: Project, path: string): DraftFile | undefined {
-  const inside = `${project.path.replace(/\/+$/, "")}/`;
-  if (!path.startsWith(inside)) return undefined;
-  const file = path.slice(inside.length);
+  // Compared as paths, not strings: on Windows a dialog may hand back either
+  // separator, and any case, for the same file. Every draft's file name is
+  // lower case, so there a name in another case is read as the draft it is.
+  const relative = relativeIn(project.path, path);
+  if (relative === undefined || relative === "") return undefined;
+  const file = ignoresCase(project.path) ? relative.toLowerCase() : relative;
   const line = lineOfOpenDraft(file);
   if (line !== undefined) return { kind: "open", line };
   const folder = `${DRAFTS_FOLDER}/`;
@@ -203,7 +206,8 @@ export function draftFileAt(project: Project, path: string): DraftFile | undefin
  * refuses a draft (Noah, on #168). Compared as `draftFileAt` compares.
  */
 export function isDraftsIndexAt(project: Project, path: string): boolean {
-  return path === `${project.path.replace(/\/+$/, "")}/${DRAFTS_INDEX}`;
+  const relative = relativeIn(project.path, path);
+  return relative !== undefined && (ignoresCase(project.path) ? relative.toLowerCase() : relative) === DRAFTS_INDEX;
 }
 
 /** What an export says when it is pointed at the project's `drafts.md`, before "Choose another place". */

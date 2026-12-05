@@ -20,7 +20,7 @@
  * the surface's code — or it knows one surface and the registry is decoration.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { ELEMENT_TYPES } from "../../src/screenplay/schema.ts";
@@ -91,7 +91,7 @@ describe("the shell knows nothing about what it hosts (ADR-0005)", () => {
     // A check that silently found nothing to check would pass forever.
     const files = shellFiles();
     expect(files.length).toBeGreaterThan(1);
-    expect(files.map((path) => relative(root, path))).toContain("app/src/shell/shell.ts");
+    expect(files.map((path) => relative(root, path).split(sep).join("/"))).toContain("app/src/shell/shell.ts");
   });
 
   // The shell imports the project vocabulary — a project has a path and a

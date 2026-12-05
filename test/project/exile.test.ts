@@ -19,6 +19,13 @@ import { listGraveyard } from "../../src/project/recover.ts";
 import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
 import { screenplaySurface } from "../../src/screenplay/surface.ts";
 
+/**
+ * A link to a folder. On Windows a junction: a symbolic link there needs
+ * Developer Mode or an administrator, and a junction is the link to a folder
+ * anyone can make, which a careless erase would follow just the same.
+ */
+const FOLDER_LINK = process.platform === "win32" ? "junction" : "dir";
+
 let temporary: { path: string; remove: () => void };
 let projects: string;
 let appData: string;
@@ -125,7 +132,7 @@ describe("exileProject", () => {
     const boats = await bury("Paper Boats");
     // A live project, linked into the Graveyard under a name of its own.
     const link = join(graveyardIn(projects), "Linked");
-    symlinkSync(live.path, link);
+    symlinkSync(live.path, link, FOLDER_LINK);
     await expect(exileProject(nodeFilesystem, projects, { ...live, path: link })).rejects.toThrow();
     expect(await nodeFilesystem.exists(join(live.path, MARKER_FILE))).toBe(true);
 
@@ -137,7 +144,7 @@ describe("exileProject", () => {
     const kept = join(temporary.path, "Kept");
     mkdirSync(kept);
     writeFileSync(join(kept, "notes.txt"), "kept\n");
-    symlinkSync(kept, join(boats.path, "out"));
+    symlinkSync(kept, join(boats.path, "out"), FOLDER_LINK);
     await exileProject(nodeFilesystem, projects, boats);
     expect(await nodeFilesystem.exists(boats.path)).toBe(false);
     expect(readFileSync(join(kept, "notes.txt"), "utf8")).toBe("kept\n");

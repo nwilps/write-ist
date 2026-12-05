@@ -16,7 +16,7 @@
  * brought in whole, a project whose marker will not read — is left exactly
  * where it is, for the writer's file manager.
  */
-import { basename, join, type Filesystem } from "./filesystem.ts";
+import { basename, join, samePath, type Filesystem } from "./filesystem.ts";
 import { folderNameFor, MARKER_FILE, type Project } from "./bundle.ts";
 import { graveyardIn } from "./delete.ts";
 import { readMarker } from "./projects.ts";
@@ -59,7 +59,7 @@ export async function confirmBuried(
   Refusal: new (message: string) => Error = CannotRecover,
 ): Promise<void> {
   const name = basename(project.path);
-  if (name === "" || name.startsWith(".") || project.path !== join(graveyardIn(projectsDirectory), name)) {
+  if (name === "" || name.startsWith(".") || !samePath(project.path, join(graveyardIn(projectsDirectory), name))) {
     throw new Refusal(`“${project.marker.name}” is not in the Graveyard, so it has been left alone.`);
   }
   const marker = await readMarker(filesystem, project.path);

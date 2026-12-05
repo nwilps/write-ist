@@ -143,24 +143,84 @@ export interface Filesystem {
 }
 
 /**
- * Join path segments with `/`.
+ * Whether a path is spelled the Windows way: a drive (`C:\`, `C:/`) or a share
+ * (`\\server\share`). Decided by the path, not the machine, so the Windows
+ * rules are tested on Linux too, and a Linux path is never read as one.
+ */
+function isWindowsPath(path: string): boolean {
+  return /^[A-Za-z]:[\\/]/.test(path) || path.startsWith("\\\\");
+}
+
+/** The separators of a path: `/` and `\` on Windows, where both are, and `/` only elsewhere. */
+function separatorsOf(path: string): RegExp {
+  return isWindowsPath(path) ? /[\\/]+/ : /\/+/;
+}
+
+/**
+ * Join path segments with the separator the first one uses.
  *
- * Linux first (ADR-0001), and `/` is accepted by the Windows and macOS APIs
- * underneath Tauri too, so one separator serves all three. Empty segments are
- * dropped so that joining onto a root, or onto a path that already ends in a
- * separator, does not produce a doubled slash.
+ * `/` on Linux and macOS (ADR-0001). On Windows the projects folder comes from
+ * Tauri and the file dialogs spelled with `\`, so a path built from it uses `\`
+ * throughout, the `/` inside a segment (`notes/scene.md`) included — otherwise a
+ * path built here and one handed back by a dialog would be the same file with
+ * two spellings. Empty segments are dropped so that joining onto a root, or
+ * onto a path that already ends in a separator, does not produce a doubled
+ * separator.
  */
 export function join(...segments: readonly string[]): string {
-  const parts: string[] = [];
-  for (const [index, segment] of segments.entries()) {
-    const trimmed = index === 0 ? segment.replace(/\/+$/, "") : segment.replace(/^\/+|\/+$/g, "");
-    if (trimmed !== "") parts.push(trimmed);
-  }
-  return parts.join("/");
+  const windows = isWindowsPath(segments[0] ?? "");
+  const separator = windows ? "\\" : "/";
+  const separators = windows ? /[\\/]+/ : /\/+/;
+  // The path keeps what it starts with: `/` on Linux and macOS, `\\` for a share.
+  const first = segments[0] ?? "";
+  const lead = first.match(windows ? /^\\\\/ : /^\//)?.[0] ?? "";
+  const parts = segments
+    .flatMap((segment, index) => (index === 0 ? segment.slice(lead.length) : segment).split(separators))
+    .filter((part) => part !== "");
+  return lead + parts.join(separator);
 }
 
 /** The last segment of a path — the file or folder's own name. */
 export function basename(path: string): string {
-  const segments = path.replace(/\/+$/, "").split("/");
+  const segments = path.split(separatorsOf(path)).filter((segment) => segment !== "");
   return segments[segments.length - 1] ?? "";
+}
+
+/**
+ * A path in one spelling, for comparing: `\` throughout and no case on
+ * Windows, where `C:/A/b` and `c:\a\B` are one file; on Linux and macOS
+ * exactly as written, less doubled and trailing slashes. (macOS ignores case
+ * by default too, but not always, so case counts there.)
+ */
+function canonical(path: string): string {
+  if (!isWindowsPath(path)) return path.replace(/\/+/g, "/").replace(/(.)\/$/, "$1");
+  return path.replace(/[\\/]+/g, "\\").replace(/^\\/, "\\\\").replace(/\\$/, "").toLowerCase();
+}
+
+/** Whether names under this path are compared without case: on Windows. */
+export function ignoresCase(path: string): boolean {
+  return isWindowsPath(path);
+}
+
+/** Whether two paths name the same file, however each is spelled (see `canonical`). */
+export function samePath(a: string, b: string): boolean {
+  return canonical(a) === canonical(b);
+}
+
+/**
+ * Where `path` is inside the folder `root`, as `/`-separated segments
+ * (`notes/scene.md`); `""` when it is the folder itself, and `undefined` when it
+ * is not inside it. Compared as `samePath` compares.
+ */
+export function relativeIn(root: string, path: string): string | undefined {
+  const folder = canonical(root);
+  const full = canonical(path);
+  if (full === folder) return "";
+  const separator = isWindowsPath(root) ? "\\" : "/";
+  const prefix = folder.endsWith(separator) ? folder : folder + separator;
+  if (!full.startsWith(prefix)) return undefined;
+  // The original spelling's segments, so a name keeps its case.
+  const segments = path.split(separatorsOf(path)).filter((segment) => segment !== "");
+  const depth = folder.split(separator).filter((segment) => segment !== "").length;
+  return segments.slice(depth).join("/");
 }

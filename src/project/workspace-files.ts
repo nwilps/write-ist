@@ -32,7 +32,7 @@
  */
 import type { Clock } from "./autosave.ts";
 import type { Project } from "./bundle.ts";
-import { join, type Filesystem } from "./filesystem.ts";
+import { basename, join, relativeIn, samePath, type Filesystem } from "./filesystem.ts";
 import {
   readWorkspaceFile,
   workspaceFileSession,
@@ -249,10 +249,9 @@ export function workspaceFiles(ports: WorkspaceFilesPorts): WorkspaceFiles {
 
 /** The project's folder as the shell has it, and as the caller has it if that differs and is the same project. */
 function roots(shell: Project, here: Project | undefined): readonly string[] {
-  const trim = (path: string): string => path.replace(/\/+$/, "");
-  return here === undefined || here.marker.projectId !== shell.marker.projectId || trim(here.path) === trim(shell.path)
-    ? [trim(shell.path)]
-    : [trim(here.path), trim(shell.path)];
+  return here === undefined || here.marker.projectId !== shell.marker.projectId || samePath(here.path, shell.path)
+    ? [shell.path]
+    : [here.path, shell.path];
 }
 
 /** What a path is, against the declaration: a declared file or folder, the project's folder itself, or neither. */
@@ -267,8 +266,9 @@ function scopedDisk(filesystem: Filesystem, rootsNow: () => readonly string[], s
   /** The path inside the project, or `undefined` when it is not in it; `""` is the folder itself. */
   const inside = (path: string): string | undefined => {
     for (const root of rootsNow()) {
-      if (path === root) return "";
-      if (path.startsWith(`${root}/`)) return path.slice(root.length + 1);
+      // As a path, so the `\` of a Windows path counts as a separator.
+      const relative = relativeIn(root, path);
+      if (relative !== undefined) return relative;
     }
     return undefined;
   };
@@ -303,7 +303,7 @@ function scopedDisk(filesystem: Filesystem, rootsNow: () => readonly string[], s
     moveFile: async (from, to) => filesystem.moveFile(file(from), file(to)),
     removeWorkspaceFile: async (path, name) => {
       file(path);
-      if (!scope.isFolder(name) || inside(path) !== `${name}/${path.slice(path.lastIndexOf("/") + 1)}`) refuse(path);
+      if (!scope.isFolder(name) || inside(path) !== `${name}/${basename(path)}`) refuse(path);
       return filesystem.removeWorkspaceFile(path, name);
     },
     moveFolder: never,

@@ -8,14 +8,23 @@
 //! shell that moves a writer's work can be compiled and tested on its own:
 //! `rustc --edition 2021 --test src/folders.rs`.
 
-use std::fs::{self, File};
+use std::fs;
 use std::io;
 use std::path::{Component, Path};
 
 /// Whether a move failed because it would cross from one disk to another
-/// (`EXDEV`: 18 on Linux and macOS).
+/// (`EXDEV`: 18 on Linux and macOS; `ERROR_NOT_SAME_DEVICE`: 17 on Windows).
 pub fn crosses_disks(error: &io::Error) -> bool {
-    cfg!(unix) && error.raw_os_error() == Some(18)
+    let code = if cfg!(windows) { 17 } else { 18 };
+    error.raw_os_error() == Some(code)
+}
+
+/// Whether `to`, spelled differently from `from`, is `from` itself: a rename
+/// that changes only the case, on a disk that ignores case (Windows, and macOS
+/// by default). There is then nothing at `to` that could be replaced, and
+/// nothing to claim, so the move is the one rename.
+fn only_the_case_differs(from: &Path, to: &Path) -> bool {
+    to != from && to.canonicalize().is_ok_and(|existing| existing == from)
 }
 
 fn refused(why: String) -> io::Error {
@@ -57,6 +66,9 @@ pub fn move_within(root: &Path, from: &Path, to: &Path) -> io::Result<()> {
     if !to.starts_with(&root) || to == root {
         return Err(refused(format!("{} is not inside the projects folder", to.display())));
     }
+    if only_the_case_differs(&from, &to) {
+        return fs::rename(&from, &to);
+    }
     if to.starts_with(&from) {
         return Err(refused(format!("{} is inside {}", to.display(), from.display())));
     }
@@ -71,7 +83,7 @@ pub fn move_within(root: &Path, from: &Path, to: &Path) -> io::Result<()> {
     // can; the move has happened either way, so a refused flush is not a failure.
     #[cfg(unix)]
     for folder in [from.parent(), to.parent()].into_iter().flatten() {
-        if let Err(error) = File::open(folder).and_then(|handle| handle.sync_all()) {
+        if let Err(error) = fs::File::open(folder).and_then(|handle| handle.sync_all()) {
             eprintln!("Write-ist moved a folder but could not flush {}: {error}", folder.display());
         }
     }
@@ -121,11 +133,14 @@ pub fn move_file_within(root: &Path, from: &Path, to: &Path) -> io::Result<()> {
         return Err(refused(format!("{} is not inside the projects folder", to.display())));
     }
 
+    if only_the_case_differs(&from, &to) {
+        return fs::rename(&from, &to);
+    }
     fs::hard_link(&from, &to)?;
     fs::remove_file(&from)?;
     #[cfg(unix)]
     for folder in [from.parent(), to.parent()].into_iter().flatten() {
-        if let Err(error) = File::open(folder).and_then(|handle| handle.sync_all()) {
+        if let Err(error) = fs::File::open(folder).and_then(|handle| handle.sync_all()) {
             eprintln!("Write-ist moved a file but could not flush {}: {error}", folder.display());
         }
     }
@@ -180,7 +195,7 @@ pub fn remove_file_within(root: &Path, path: &Path, folder_name: &str) -> io::Re
     let path = folder.join(name.as_ref());
     fs::remove_file(&path)?;
     #[cfg(unix)]
-    if let Err(error) = File::open(&folder).and_then(|handle| handle.sync_all()) {
+    if let Err(error) = fs::File::open(&folder).and_then(|handle| handle.sync_all()) {
         eprintln!("Write-ist deleted a file but could not flush {}: {error}", folder.display());
     }
     Ok(())
@@ -252,7 +267,7 @@ pub fn exile_within(root: &Path, path: &Path, project_id: &str) -> io::Result<()
 
     fs::remove_dir_all(&path)?;
     #[cfg(unix)]
-    if let Err(error) = File::open(&graveyard).and_then(|handle| handle.sync_all()) {
+    if let Err(error) = fs::File::open(&graveyard).and_then(|handle| handle.sync_all()) {
         eprintln!("Write-ist exiled a project but could not flush {}: {error}", graveyard.display());
     }
     Ok(())
@@ -651,6 +666,40 @@ mod tests {
         fs::write(project.join("notes.md"), "Old notes.").unwrap();
         move_within_ok(&root, &project.join("notes.md"), &notes.join("Notes.md"));
         assert_eq!(fs::read_to_string(notes.join("Notes.md")).unwrap(), "Old notes.");
+    }
+
+    /// The names in a folder, sorted.
+    fn names_in(folder: &Path) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    // On a disk that ignores case (Windows, and macOS by default) the new name
+    // already "exists": it is the folder or file itself. Linux runs these as
+    // ordinary moves; Windows CI runs them as what they are there.
+    #[test]
+    fn changes_only_the_case_of_a_project_name() {
+        let folder = Folder::new("case-folder");
+        let (root, project) = projects_with(&folder, "paper boats");
+        move_within(&root, &project, &root.join("Paper Boats")).unwrap();
+        assert_eq!(names_in(&root), ["Paper Boats"]);
+        assert_eq!(
+            fs::read_to_string(root.join("Paper Boats").join("manuscript.fountain")).unwrap(),
+            "Title: Paper Boats\n"
+        );
+    }
+
+    #[test]
+    fn changes_only_the_case_of_a_note_name() {
+        let folder = Folder::new("case-file");
+        let (root, _project, notes) = project_with_a_note(&folder);
+        move_within_ok(&root, &notes.join("Ideas.md"), &notes.join("IDEAS.md"));
+        assert_eq!(names_in(&notes), ["IDEAS.md"]);
+        assert_eq!(fs::read_to_string(notes.join("IDEAS.md")).unwrap(), "The ferry crosses at night.");
     }
 
     fn move_within_ok(root: &Path, from: &Path, to: &Path) {

@@ -10,7 +10,7 @@
  * Relocated projects, and the registry that would point at them, are out of
  * scope for slice 1.
  */
-import { basename, join, type Filesystem } from "./filesystem.ts";
+import { basename, join, samePath, type Filesystem } from "./filesystem.ts";
 import { MARKER_FILE, type Project } from "./bundle.ts";
 import { lineOfOpenDraft, TRUNK } from "./drafts.ts";
 import { parseMarker, type ProjectMarker } from "./marker.ts";
@@ -177,7 +177,7 @@ export async function confirmProject(
   Refusal: new (message: string) => Error,
 ): Promise<void> {
   const name = basename(project.path);
-  if (project.path !== join(projectsDirectory, name)) {
+  if (!samePath(project.path, join(projectsDirectory, name))) {
     throw new Refusal(`“${project.marker.name}” is not in your projects folder, so it has been left alone.`);
   }
   const marker = await readMarker(filesystem, project.path);
