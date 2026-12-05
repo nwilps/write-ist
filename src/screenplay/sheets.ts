@@ -91,6 +91,9 @@ function sheetWidgets(
     widgets.push(
       Decoration.widget(position, () => draw(seam), {
         side: -1,
+        // So the paper can tell a seam from the other things drawn on it
+        // (`app/src/workspaces/editor/seam-caret.ts`).
+        seam: true,
         key: `${seam.page}|${seam.rowsLeft}|${seam.more}|${seam.contd ?? ""}|${seam.offset === 0}`,
         ignoreSelection: true,
         stopEvent: () => true,
