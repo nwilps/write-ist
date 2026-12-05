@@ -45,7 +45,7 @@ ADR-0020's tenth entry).
 ### What to read
 
 **Read the ticket, its parent spec, and the decisions they cite — not the whole record.** There are
-forty-five ADRs (through ADR-0045), some 4,000 lines of them, and a ticket about keyboard shortcuts has no use for the one
+dozens of ADRs in `docs/adr`, numbered in order and some thousands of lines in all, and a ticket about keyboard shortcuts has no use for the one
 about the ledger. The tickets cite what applies; follow the citations and stop there.
 
 So, before starting:
