@@ -210,4 +210,43 @@ describe("in the Editor", () => {
     expect(sheet).toMatch(/\.panel--hidden \.drop-menu:not\(\[hidden\]\) \{\s*visibility: visible;\s*\}/);
     expect(sheet).not.toMatch(/\.panel--hidden \{[^}]*display/);
   });
+
+  /**
+   * Noah's retest (2026-12-05): shown again after View hid it, the Scenes panel
+   * came back as a square patch of its contents, cut short of its padding,
+   * rounded edge and shadow — 38 and 40 times in 40 on Xvfb with F7 and
+   * Ctrl+\\. It was the one panel that clipped (`overflow: hidden`), and
+   * WebKitGTK repaints only a clipping box's contents when its visibility comes
+   * back. No panel may clip: the scenes list scrolls in its own box.
+   */
+  it("lets no panel clip its overflow, or WebKitGTK draws it cut short when it is shown again", () => {
+    const sheet = readFileSync(join(style, "panels.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const panelRules = [...sheet.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter(([, selector]) =>
+      selector!.split(",").some((one) => /^\s*\.(?:panel(?:--[\w-]+)?|desk__column(?:--[\w-]+)?)\s*$/.test(one)),
+    );
+    expect(panelRules.map(([, selector]) => selector!.trim())).toEqual(
+      expect.arrayContaining([".desk__column", ".panel", ".panel--scenes", ".panel--hidden"]),
+    );
+    for (const [, selector, body] of panelRules) {
+      expect(body, selector!.trim()).not.toMatch(/(?:^|;|\s)(?:overflow(?:-[xy])?|clip-path|contain)\s*:/);
+    }
+    // The list is what scrolls, in a box of its own.
+    expect(sheet).toMatch(/\.panel__scenes \{[^}]*overflow-y: auto;/);
+  });
+
+  it("hides and shows a panel by its class alone: the same box, never drawn afresh", async () => {
+    const { into } = await opening();
+    const before = [...into.querySelectorAll<HTMLElement>("[data-panel]")];
+    press("\\", { ctrlKey: true });
+    press("\\", { ctrlKey: true });
+    press("F7");
+    press("F7");
+    const after = [...into.querySelectorAll<HTMLElement>("[data-panel]")];
+    expect(after).toHaveLength(4);
+    after.forEach((panel, index) => {
+      expect(panel).toBe(before[index]);
+      expect(panel.getAttribute("style")).toBeNull();
+    });
+    expect(hiddenOnScreen(into)).toEqual([]);
+  });
 });
