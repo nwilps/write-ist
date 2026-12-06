@@ -212,63 +212,142 @@ fn drop_title_bar(app: &mut tauri::App) {
 #[cfg(not(target_os = "linux"))]
 fn drop_title_bar(_app: &mut tauri::App) {}
 
-/// The id of macOS's Quit Write-ist (⌘Q), which `quit_through_the_window` makes.
+/// What the webview is told when one of the menu bar's items that are the
+/// application's own is chosen (`mac_menu_bar`): `main.ts` listens for it.
 #[cfg(target_os = "macos")]
-const QUIT_ON_MACOS: &str = "quit-write-ist";
+const MAC_MENU_EVENT: &str = "mac-menu";
 
-/// On macOS, ⌘Q closes the window, as its close button does, so the project
-/// closes and saves first (ADR-0028).
-///
-/// The menu bar macOS shows is Tauri's default, and its Quit Write-ist sends
-/// the system's `terminate:`, which ends the application at once: no
-/// close request reaches the window, so `main.ts` never closes the project,
-/// and whatever was typed in autosave's last pause was lost, with the
-/// ledger's session left open. Every other item stays as Tauri made it; only
-/// Quit is replaced, by one that asks the window to close. `main.ts` answers
-/// that as it answers Quit, and the window goes when the project has closed.
-/// The Dock's Quit and logging out still send `terminate:` (tao answers no
-/// `applicationShouldTerminate`), and cost at most that pause.
+/// The ids of the menu bar's own items, which are also what `MAC_MENU_EVENT` says.
 #[cfg(target_os = "macos")]
-fn quit_through_the_window(app: &mut tauri::App) {
-    use tauri::menu::{Menu, MenuItem, MenuItemKind};
-    use tauri::Manager;
-    let made = (|| -> tauri::Result<()> {
-        let menu = Menu::default(app.handle())?;
-        if let Some(MenuItemKind::Submenu(application)) = menu.items()?.into_iter().next() {
-            for item in application.items()? {
-                if let MenuItemKind::Predefined(predefined) = &item {
-                    if predefined.text()?.starts_with("Quit") {
-                        application.remove(&item)?;
-                    }
-                }
-            }
-            let name = app.package_info().name.clone();
-            application.append(&MenuItem::with_id(app, QUIT_ON_MACOS, format!("Quit {name}"), true, Some("CmdOrCtrl+Q"))?)?;
-        }
-        app.set_menu(menu)?;
-        Ok(())
+const SETTINGS_ON_MACOS: &str = "settings";
+#[cfg(target_os = "macos")]
+const CLOSE_ON_MACOS: &str = "close";
+#[cfg(target_os = "macos")]
+const QUIT_ON_MACOS: &str = "quit";
+
+/// **The macOS menu bar** (2026-12-06): Tauri's default, with three items of
+/// the application's own in place of the system's.
+///
+/// - **Quit Write-ist (⌘Q)** closes the window, as its close button does, so
+///   the project closes and saves first (ADR-0028). The system's Quit sends
+///   `terminate:`, which ends the application at once: no close request
+///   reaches the window, so `main.ts` never closed the project, whatever was
+///   typed in autosave's last pause was lost, and the ledger's session was
+///   left open. The Dock's Quit and logging out still send `terminate:` (tao
+///   answers no `applicationShouldTerminate`), and cost at most that pause.
+/// - **Settings… (⌘,)**, where every Mac app keeps it: the webview opens
+///   Settings over the screen it is on.
+/// - **File ▸ Close (⌘W)** asks the webview, which closes the project back to
+///   Home, as Escape does, or on Home closes the window (and so quits). The
+///   system's Close Window closed the window from anywhere, which quit.
+///
+/// Built whole rather than taken from `Menu::default` and changed, so no item
+/// is found by its English name. The Window and Help menus keep Tauri's ids,
+/// which tell macOS they are the Window and Help menus.
+#[cfg(target_os = "macos")]
+fn mac_menu_bar(app: &mut tauri::App) {
+    use tauri::menu::{
+        AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu, HELP_SUBMENU_ID, WINDOW_SUBMENU_ID,
+    };
+    use tauri::{Emitter, Manager};
+    let made = (|| -> tauri::Result<Menu<tauri::Wry>> {
+        let handle = app.handle();
+        let name = app.package_info().name.clone();
+        let config = app.config();
+        let about = AboutMetadata {
+            name: Some(name.clone()),
+            version: Some(app.package_info().version.to_string()),
+            copyright: config.bundle.copyright.clone(),
+            authors: config.bundle.publisher.clone().map(|publisher| vec![publisher]),
+            ..Default::default()
+        };
+        let application = Submenu::with_items(
+            handle,
+            name.clone(),
+            true,
+            &[
+                &PredefinedMenuItem::about(handle, None, Some(about))?,
+                &PredefinedMenuItem::separator(handle)?,
+                &MenuItem::with_id(handle, SETTINGS_ON_MACOS, "Settings…", true, Some("CmdOrCtrl+,"))?,
+                &PredefinedMenuItem::separator(handle)?,
+                &PredefinedMenuItem::services(handle, None)?,
+                &PredefinedMenuItem::separator(handle)?,
+                &PredefinedMenuItem::hide(handle, None)?,
+                &PredefinedMenuItem::hide_others(handle, None)?,
+                &PredefinedMenuItem::show_all(handle, None)?,
+                &PredefinedMenuItem::separator(handle)?,
+                &MenuItem::with_id(handle, QUIT_ON_MACOS, format!("Quit {name}"), true, Some("CmdOrCtrl+Q"))?,
+            ],
+        )?;
+        let file = Submenu::with_items(
+            handle,
+            "File",
+            true,
+            &[&MenuItem::with_id(handle, CLOSE_ON_MACOS, "Close", true, Some("CmdOrCtrl+W"))?],
+        )?;
+        let edit = Submenu::with_items(
+            handle,
+            "Edit",
+            true,
+            &[
+                &PredefinedMenuItem::undo(handle, None)?,
+                &PredefinedMenuItem::redo(handle, None)?,
+                &PredefinedMenuItem::separator(handle)?,
+                &PredefinedMenuItem::cut(handle, None)?,
+                &PredefinedMenuItem::copy(handle, None)?,
+                &PredefinedMenuItem::paste(handle, None)?,
+                &PredefinedMenuItem::select_all(handle, None)?,
+            ],
+        )?;
+        let view = Submenu::with_items(handle, "View", true, &[&PredefinedMenuItem::fullscreen(handle, None)?])?;
+        let window = Submenu::with_id_and_items(
+            handle,
+            WINDOW_SUBMENU_ID,
+            "Window",
+            true,
+            &[
+                &PredefinedMenuItem::minimize(handle, None)?,
+                &PredefinedMenuItem::maximize(handle, None)?,
+                &PredefinedMenuItem::separator(handle)?,
+                &PredefinedMenuItem::bring_all_to_front(handle, None)?,
+            ],
+        )?;
+        let help = Submenu::with_id_and_items(handle, HELP_SUBMENU_ID, "Help", true, &[])?;
+        Menu::with_items(handle, &[&application, &file, &edit, &view, &window, &help])
     })();
-    if let Err(error) = made {
-        eprintln!("Write-ist could not make ⌘Q save before quitting: {error}");
+    let menu = match made {
+        Ok(menu) => menu,
+        Err(error) => {
+            // Tauri's own menu is left, so the window still has one; ⌘Q then quits without saving.
+            eprintln!("Write-ist could not make its menu bar: {error}");
+            return;
+        }
+    };
+    if let Err(error) = app.set_menu(menu) {
+        eprintln!("Write-ist could not use its menu bar: {error}");
         return;
     }
     app.on_menu_event(|app, event| {
-        if event.id() != QUIT_ON_MACOS {
-            return;
-        }
-        match app.get_webview_window("main") {
-            Some(window) => {
-                if let Err(error) = window.close() {
-                    eprintln!("Write-ist could not ask its window to close: {error}");
+        let id = event.id().as_ref();
+        if id == QUIT_ON_MACOS {
+            match app.get_webview_window("main") {
+                Some(window) => {
+                    if let Err(error) = window.close() {
+                        eprintln!("Write-ist could not ask its window to close: {error}");
+                    }
                 }
+                None => app.exit(0),
             }
-            None => app.exit(0),
+        } else if id == SETTINGS_ON_MACOS || id == CLOSE_ON_MACOS {
+            if let Err(error) = app.emit(MAC_MENU_EVENT, id) {
+                eprintln!("Write-ist could not pass on {id} from the menu bar: {error}");
+            }
         }
     });
 }
 
 #[cfg(not(target_os = "macos"))]
-fn quit_through_the_window(_app: &mut tauri::App) {}
+fn mac_menu_bar(_app: &mut tauri::App) {}
 
 /// The writer's own words live in the application's data folder, outside every
 /// bundle. The dictionary is read on a thread of its own at start-up so the
@@ -302,7 +381,7 @@ pub fn run() {
         .manage(key_log::KeyLog::from_env())
         .setup(|app| {
             drop_title_bar(app);
-            quit_through_the_window(app);
+            mac_menu_bar(app);
             start_spelling(app);
             Ok(())
         })

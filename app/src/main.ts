@@ -35,6 +35,7 @@ import "./style/settings.css";
 // Named for what it is here. `open` on its own is what a writer does to a
 // project, and this is the file where both words are in play.
 import { open as chooseFile, save as chooseSavePath } from "@tauri-apps/plugin-dialog";
+import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { CannotCreate, createProject } from "../../src/project/create.ts";
@@ -69,7 +70,7 @@ import { FULL_SCREEN_KEY, GLOBAL_KEYS, HOTKEYS_KEY, listedHotkeys, offerWorkspac
 import { toggleHotkeysDialog } from "./screens/hotkeys-dialog.ts";
 import { askToImportProject, importPicker } from "./screens/import-project.ts";
 import { FIRST_SURFACE, surfaceFor } from "./surfaces/index.ts";
-import { answerKey, chordMatches, isCapturedKey, keyboardOf, useKeyboard, type Gesture, type KeyPress } from "./screens/shortcuts.ts";
+import { answerKey, chordMatches, isCapturedKey, keyboardOf, LEAVE, useKeyboard, type Gesture, type KeyPress } from "./screens/shortcuts.ts";
 import { message } from "./screens/trouble.ts";
 import { mountShell, type MountedShell } from "./shell/shell.ts";
 import { startKeyLog } from "./key-log.ts";
@@ -446,6 +447,30 @@ async function toggleFullScreen(): Promise<void> {
 // Ctrl+A off a field: the screen's own words, or nothing, never the whole
 // window (`select-all.ts`). Heard first, on the way down.
 hearSelectAll();
+
+/**
+ * **The Mac's menu bar** (`mac_menu_bar` in `src-tauri/src/lib.rs`, 2026-12-06),
+ * which tells the window when an item of the application's own is chosen.
+ * Settings… (⌘,) opens Settings over the screen on show: over the workspace
+ * in a project, as its File ▸ Settings… does. Close (⌘W) leaves a project or
+ * Open Project for Home, as Escape does; on Home it closes the window, which
+ * quits, as the close button does. Neither while a dialog has the writer's
+ * attention. Listened for everywhere; only a Mac's menu bar says anything.
+ */
+void listen<string>("mac-menu", ({ payload }) => {
+  if (document.querySelector("dialog[open]") !== null) return;
+  if (payload === "settings") {
+    if (shell === undefined) openSettings();
+    else shell.openSettings();
+  } else if (payload === "close") {
+    const leave = gestures.find((gesture) => gesture.key === LEAVE);
+    if (leave === undefined) quit();
+    else leave.act();
+  }
+}).catch((error: unknown) => {
+  // Without it ⌘, and ⌘W do nothing at all, so say so where it can be found.
+  console.error(`Write-ist cannot hear its menu bar, so Settings… and Close in it will do nothing. ${message(error)}`);
+});
 
 window.addEventListener("keydown", (event) => {
   // F11, Full Screen: the application's own, on every screen (`FULL_SCREEN_KEY`).
