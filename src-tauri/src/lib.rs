@@ -94,6 +94,81 @@ fn commit(landed: &Landed, temporary: &Path, path: &Path, sequence: u64) -> std:
     Ok(())
 }
 
+/// Let a file the writer chose in a save dialog be written the way every file
+/// is: **through a temporary file of its own beside it** (`commit_write`).
+///
+/// The dialog lets the webview write the one file the writer chose, and only
+/// that one. Inside the home folder the temporary file is allowed anyway; on
+/// another disk (`/Volumes/…` on a Mac, `/media/…` on Linux) it is not, and an
+/// export there failed before a byte was written. This allows the temporary
+/// file, and only when it is that file's own (`is_temporary_for`) and the
+/// file itself is already allowed — so it lets nothing new be written.
+#[tauri::command]
+fn allow_write_beside(app: tauri::AppHandle, temporary: String, path: String) -> Result<(), String> {
+    use tauri_plugin_fs::FsExt;
+    let (temporary, path) = (Path::new(&temporary), Path::new(&path));
+    if !is_temporary_for(temporary, path) {
+        return Err("That is not the file's own temporary file.".to_string());
+    }
+    let scope = app.fs_scope();
+    if !scope.is_allowed(path) {
+        return Err("Write-ist was not given that file.".to_string());
+    }
+    scope.allow_file(temporary).map_err(|error| error.to_string())
+}
+
+/// Whether `temporary` is `path`'s own temporary file: in the same folder,
+/// named `<its name>.writing-<number>`, as `app/src/tauri-filesystem.ts` names it.
+fn is_temporary_for(temporary: &Path, path: &Path) -> bool {
+    let (Some(name), Some(own)) = (path.file_name(), temporary.file_name()) else {
+        return false;
+    };
+    let (Some(name), Some(own)) = (name.to_str(), own.to_str()) else {
+        return false;
+    };
+    temporary.parent() == path.parent()
+        && own
+            .strip_prefix(name)
+            .and_then(|rest| rest.strip_prefix(".writing-"))
+            .is_some_and(|number| !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// Whether nothing is there at all — as opposed to something Write-ist may not
+/// look at.
+///
+/// The plugin's `exists` answers "no" for both. On a Mac that matters: a writer
+/// who answers *Don't Allow* when macOS asks whether Write-ist may use the
+/// Documents folder got an empty Home, as on a first run, and no reason. This
+/// answers `true` only when the path is truly absent, and fails, saying why,
+/// when the system refused to say. Only inside the home folder, which is all
+/// the webview may read (`capabilities/default.json`).
+#[tauri::command(async)]
+fn is_absent(app: tauri::AppHandle, path: String) -> Result<bool, String> {
+    use tauri::Manager;
+    let home = app.path().home_dir().map_err(|error| error.to_string())?;
+    let path = Path::new(&path);
+    if !path.starts_with(&home) {
+        return Err("Write-ist only looks inside your home folder.".to_string());
+    }
+    absent(path).map_err(|error| refused(&error))
+}
+
+fn absent(path: &Path) -> std::io::Result<bool> {
+    path.try_exists().map(|there| !there)
+}
+
+/// What to tell the writer when the system would not let Write-ist in.
+fn refused(error: &std::io::Error) -> String {
+    if error.kind() != std::io::ErrorKind::PermissionDenied {
+        return error.to_string();
+    }
+    if cfg!(target_os = "macos") {
+        "macOS has not allowed Write-ist to use this folder. You can allow it in System Settings ▸ Privacy & Security ▸ Files & Folders, then reopen Write-ist.".to_string()
+    } else {
+        format!("The system did not allow Write-ist to use this folder. {error}")
+    }
+}
+
 /// The folder inside `Documents` that holds every project (ADR-0016), as
 /// `PROJECTS_FOLDER` in `app/src/tauri-filesystem.ts` names it.
 const PROJECTS_FOLDER: &str = "write-ist";
@@ -387,6 +462,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commit_write,
+            allow_write_beside,
+            is_absent,
             move_folder,
             remove_empty_folder,
             exile_project,
@@ -432,6 +509,38 @@ mod tests {
         let path = folder.0.join(name);
         fs::write(&path, text).unwrap();
         path
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_the_system_will_not_open_is_not_called_absent() {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = Folder::new("refused");
+        let locked = folder.0.join("locked");
+        fs::create_dir(&locked).unwrap();
+        let inside = locked.join("write-ist");
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+        let answer = absent(&inside);
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+        // (Run as root, nothing is ever refused, and this would fail.)
+        let error = answer.expect_err("a refusal is not an absence");
+        assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
+        assert!(refused(&error).contains("allow"));
+        assert!(absent(&inside).unwrap(), "with the folder open again, it is simply not there");
+        assert!(!absent(&locked).unwrap());
+    }
+
+    #[test]
+    fn a_files_own_temporary_file_is_its_name_and_a_write_number_beside_it() {
+        let path = Path::new("/Volumes/Stick/Night Ferry.pdf");
+        assert!(is_temporary_for(Path::new("/Volumes/Stick/Night Ferry.pdf.writing-1765040000123"), path));
+        // Not another file, not another folder, and not a number with more after it.
+        assert!(!is_temporary_for(Path::new("/Volumes/Stick/Other.pdf.writing-1"), path));
+        assert!(!is_temporary_for(Path::new("/Volumes/Elsewhere/Night Ferry.pdf.writing-1"), path));
+        assert!(!is_temporary_for(Path::new("/Volumes/Stick/Night Ferry.pdf.writing-"), path));
+        assert!(!is_temporary_for(Path::new("/Volumes/Stick/Night Ferry.pdf.writing-1/x"), path));
+        assert!(!is_temporary_for(Path::new("/Volumes/Stick/Night Ferry.pdf.writing-1.app"), path));
+        assert!(!is_temporary_for(Path::new("/Volumes/Stick/Night Ferry.pdf"), path));
     }
 
     #[test]
