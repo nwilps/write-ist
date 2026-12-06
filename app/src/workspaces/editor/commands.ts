@@ -90,6 +90,7 @@ import {
   isApplicationKey,
   menuChord,
   NEXT_WORKSPACE,
+  onMac,
   PREVIOUS_WORKSPACE,
   SPELLCHECK_KEY,
   TEXT_EDITING_KEYS,
@@ -715,6 +716,16 @@ export const TYPING_KEYS: readonly { readonly id: string; readonly label: string
   { id: "typing-view-menu", label: "View menu", chords: [menuChord("v")] },
 ];
 
+/**
+ * A typing key as this keyboard has it. On a Mac the right-click menu's row is
+ * Shift+F10 alone (Fn too, on a Mac keyboard), which the app answers itself
+ * (`asksForRightClickMenu`): a Mac keyboard has no Menu key (2026-12-06).
+ */
+function forThisKeyboard(key: (typeof TYPING_KEYS)[number]): (typeof TYPING_KEYS)[number] {
+  if (!onMac() || key.id !== "typing-menu-key") return key;
+  return { id: key.id, label: "Right-Click Menu (⇧F10)", chords: [{ key: "F10", shift: true }] };
+}
+
 /** The typing keys, one entry a key: what no command of the Editor may be given (`EDITOR_KEY_TABLE.reserved`). */
 export const RESERVED_KEYS: readonly { readonly label: string; readonly chord: Chord }[] = TYPING_KEYS.flatMap((key) =>
   key.chords.map((chord) => ({ label: key.label, chord })),
@@ -747,7 +758,14 @@ function listedCommands(): readonly ListedHotkey[] {
     scope: EDITOR,
     heading: EDITOR_NAME,
   }));
-  const typing = TYPING_KEYS.map((key) => ({ id: key.id, label: key.label, defaults: key.chords, fixed: true, scope: EDITOR, heading: EDITOR_NAME }));
+  const typing = TYPING_KEYS.map(forThisKeyboard).map((key) => ({
+    id: key.id,
+    label: key.label,
+    defaults: key.chords,
+    fixed: true,
+    scope: EDITOR,
+    heading: EDITOR_NAME,
+  }));
   return [...commands, ...typing];
 }
 

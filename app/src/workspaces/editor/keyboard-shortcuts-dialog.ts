@@ -11,7 +11,7 @@
  * can be taken out whole.
  */
 import { FIRST_SURFACE, type HostedSurface } from "../../surfaces/index.ts";
-import { chordHint, element, type KeyGlance } from "../../toolbox/index.ts";
+import { chordHint, element, onMac, type KeyGlance } from "../../toolbox/index.ts";
 
 /** The element types Tab steps through, by the names the surface gives them. */
 export function tabCircuit(surface: HostedSurface = FIRST_SURFACE): readonly string[] {
@@ -69,7 +69,7 @@ export function drawTabOrder(surface: HostedSurface): HTMLElement {
     ]),
     element("div", { className: "shortcuts-loop" }, [
       arrow("shortcuts-loop__return", "shortcuts-loop__head shortcuts-loop__head--back"),
-      element("ol", { className: "shortcuts-loop__steps", ariaLabel: "Tab steps forward, Shift+Tab back, and both go round" }, steps),
+      element("ol", { className: "shortcuts-loop__steps", ariaLabel: onMac() ? "⇥ steps forward, ⇧⇥ back, and both go round" : "Tab steps forward, Shift+Tab back, and both go round" }, steps),
     ]),
   ]);
 }

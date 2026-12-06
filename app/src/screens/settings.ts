@@ -733,7 +733,7 @@ export function openSettingsDialog(into: HTMLElement, options: SettingsDialogOpt
       add.addEventListener("click", () => capture(add, keys.length));
       controls.push(add);
       drawn.push(add);
-      if (!sameKeys(keys, command.defaults)) {
+      if (!sameKeys(keys, ownKeys(command))) {
         const reset = element("button", { type: "button", className: "settings__icon-button settings__icon-button--quiet", ariaLabel: `Reset ${spoken} to its own keys` }, [
           icon(RotateCcw, "settings__icon"),
         ]);
