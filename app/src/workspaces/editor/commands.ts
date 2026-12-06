@@ -474,7 +474,15 @@ const ownCommands = (surface: HostedSurface): readonly Command[] => [
 
   // Alt+Enter is heard wherever focus is (the desk design, §2.5), and Ctrl+F
   // too: the key a writer from anywhere else will reach for first (Noah).
-  { id: "search", label: "Search", chord: { key: "Enter", alt: true }, alsoChords: [{ key: "f", mod: true }], keys: "window", run: (host) => host.search() },
+  // On a Mac ⌘F first, so the hint says what Find is in every Mac app; ⌥↩ still works (2026-12-06).
+  {
+    id: "search",
+    label: "Search",
+    chord: { key: "Enter", alt: true, mac: { key: "f", mod: true } },
+    alsoChords: [{ key: "f", mod: true, mac: { key: "Enter", alt: true } }],
+    keys: "window",
+    run: (host) => host.search(),
+  },
 
   // The caret to the previous or next scene heading (`scene-jump.ts`). `<` and
   // `>` are Shift+, and Shift+. on a US keyboard, so either is heard. On a Mac

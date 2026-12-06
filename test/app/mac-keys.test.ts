@@ -90,6 +90,12 @@ describe("on a Mac", () => {
       expect(hintOf(commandById("add-comment")!)).toBe("[⇧⌘M]");
     });
 
+    it("Search is Find, ⌘F, first and in its hint, as in every Mac app; ⌥↩ still searches", () => {
+      expect(hintOf(commandById("search")!)).toBe("[⌘F]");
+      expect(commandForKey(press("f", { meta: true }), "window")?.id).toBe("search");
+      expect(commandForKey(press("Enter", { alt: true }), "window")?.id).toBe("search");
+    });
+
     it("⌘, opens Settings: Previous and Next Scene are ⇧⌘, and ⇧⌘., however the webview names the shifted key", () => {
       expect(commandForKey(press(",", { meta: true }), "editor")).toBeUndefined();
       expect(commandForKey(press(".", { meta: true }), "editor")).toBeUndefined();
