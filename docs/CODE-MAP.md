@@ -13,6 +13,8 @@ Words are [`GLOSSARY.md`](../GLOSSARY.md)'s. The rules are [`STANDARDS.md`](STAN
 - **`app/src/`** — the Tauri app's window: the screens, the shell, the toolbox, the workspaces and
   the surfaces. It reaches the disk through `src/project/`.
 - **`src-tauri/`** — the Rust side: the safe write, folder moves, the spellcheck engine.
+- **`design/icon/`** — the source of the app icon in `src-tauri/icons/`, and how to rebuild or
+  recolour it ([`README.md`](../design/icon/README.md)). Not app code.
 
 ## Entry points
 
