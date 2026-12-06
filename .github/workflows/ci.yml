@@ -13,12 +13,14 @@ on:
 jobs:
   # On Windows too, because paths, line endings, and what a folder may be
   # synced or renamed onto all differ there, and each of those once broke the
-  # suite on a Windows checkout without anyone on Linux seeing it.
+  # suite on a Windows checkout without anyone on Linux seeing it. On macOS
+  # because its disk ignores case by default and its temporary folder sits
+  # under a link (/var is /private/var), and each of those broke it there.
   check:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -114,6 +116,41 @@ jobs:
   # the MSVC tools are already on GitHub's Windows runners.
   builds-windows:
     runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+
+      - name: The webview bundle
+        run: npm run build
+
+      - name: The shell
+        working-directory: src-tauri
+        run: cargo build --locked
+
+      - name: The shell's tests
+        working-directory: src-tauri
+        run: cargo test --locked
+
+  # The shell on macOS: the system's WKWebView rather than WebKitGTK, an APFS
+  # disk that ignores case (folders.rs renames a name that changes only case
+  # in place, and its two tests of that pass for real only on such a disk),
+  # and `cfg(unix)` paths shared with Linux. Xcode's command line tools are
+  # already on GitHub's macOS runners, so nothing needs installing.
+  builds-macos:
+    runs-on: macos-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
