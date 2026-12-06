@@ -97,7 +97,7 @@ export { NEXT_WORKSPACE, PREVIOUS_WORKSPACE } from "../shell/workspace-keys.ts";
 /** A list with no scrollbar, its chevrons saying there is more above or below, as Open Project's and the Scenes panel's. */
 export { scrollWindow } from "../screens/scroll-window.ts";
 /** Keys: whether a press is a chord, how a chord is written beside a menu item, whether a field has the keys. */
-export { chordHint, chordMatches, chordsOverlap, isCapturedKey, type Chord, type KeyPress } from "../screens/shortcuts.ts";
+export { chordHint, chordMatches, chordsOverlap, composing, isCapturedKey, type Chord, type KeyPress } from "../screens/shortcuts.ts";
 /**
  * Whether a press asks for the right-click menu at the caret: the Menu key,
  * Shift+F10, or the workspace's own Right-Click Menu key, the writer's included.

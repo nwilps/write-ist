@@ -25,6 +25,17 @@ export interface Gesture {
   readonly unavailable?: boolean;
 }
 
+/**
+ * **Whether a key press belongs to a word an input method is still writing**
+ * (Chinese, Japanese and Korean; accents on some keyboards), and so is no
+ * command: Enter there picks the word, Escape drops it. Safari, and WebKit on
+ * a Mac, end the composition *before* the Enter that confirms it, and mark
+ * that Enter only by `keyCode` 229, so `isComposing` alone took it for the
+ * writer's Enter: a title confirmed into a description, a dialog submitted on
+ * the word (2026-12-06). Every text field's own Enter and Escape ask this.
+ */
+export const composing = (event: Pick<KeyboardEvent, "isComposing" | "keyCode">): boolean => event.isComposing || event.keyCode === 229;
+
 /** A key press, as much of one as any decision here needs. */
 export interface KeyPress {
   readonly key: string;

@@ -78,6 +78,7 @@ import {
   element,
   FIVE_LINES_DOWN,
   FIVE_LINES_UP,
+  composing,
   icon,
   message,
   moveViewCaretLines,
@@ -687,6 +688,7 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     input.addEventListener("blur", () => finish(true));
     input.addEventListener("keydown", (event) => {
       event.stopPropagation();
+      if (composing(event)) return;
       if (event.key === "Enter") {
         event.preventDefault();
         finish(true);

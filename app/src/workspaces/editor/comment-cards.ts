@@ -41,7 +41,7 @@ import { cappedRemark, REMARK_MAX } from "../../../../src/comments.ts";
 import { PAUSE_MS } from "../../../../src/editing/undo-grouping.ts";
 import type { CardComment } from "../../../../src/surface.ts";
 import { FIRST_SURFACE, type HostedSurface } from "../../surfaces/index.ts";
-import { element } from "../../toolbox/index.ts";
+import { composing, element } from "../../toolbox/index.ts";
 import {
   connectorRoute,
   preferredSide,
@@ -248,7 +248,7 @@ export function commentCards(parts: {
       schedule();
     });
     text.addEventListener("keydown", (event) => {
-      if (event.isComposing) return;
+      if (composing(event)) return;
       if (event.key === "Escape" || (event.key === "Enter" && !event.ctrlKey && !event.metaKey && !event.altKey)) {
         // Back to the paper; never Home from here, and never a new line in a remark.
         event.preventDefault();

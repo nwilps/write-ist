@@ -18,7 +18,7 @@
  * (an IME), and a held Ctrl+A selects once. Heard once, here, for the whole
  * window, on the way down, before anything else hears it.
  */
-import { chordMatches, isCapturedKey } from "../screens/shortcuts.ts";
+import { chordMatches, composing, isCapturedKey } from "../screens/shortcuts.ts";
 import { TEXT_EDITING_KEYS } from "./hotkeys.ts";
 
 const SELECT_ALL = TEXT_EDITING_KEYS.find((key) => key.id === "select-all")!.chord;
@@ -61,7 +61,7 @@ export function takesText(target: EventTarget | null): boolean {
 export function answerSelectAll(event: KeyboardEvent): boolean {
   if (event.defaultPrevented || !chordMatches(SELECT_ALL, event)) return false;
   // A word being composed, and a key Settings is recording, are not commands.
-  if (event.isComposing || event.keyCode === 229 || isCapturedKey(event)) return false;
+  if (composing(event) || isCapturedKey(event)) return false;
   if (takesText(event.target)) return false;
   event.preventDefault();
   // Under a dialog nothing is selected: the dialog has the writer's attention.

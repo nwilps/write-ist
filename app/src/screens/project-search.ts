@@ -17,6 +17,7 @@
  * screen by going Home (`main.ts`), so an Escape that reached it would leave
  * the screen for dismissing a search.
  */
+import { composing } from "./shortcuts.ts";
 import { createElement, ArrowUpDown, Search } from "lucide";
 import type { Project } from "../../../src/project/bundle.ts";
 import { element } from "./element.ts";
@@ -164,6 +165,7 @@ export function openProjectSearch(into: HTMLElement, options: ProjectSearchOptio
   query.addEventListener("input", show);
   backdrop.addEventListener("keydown", (event) => {
     event.stopPropagation();
+    if (composing(event)) return;
     if (event.key === "Escape") {
       event.preventDefault();
       close();

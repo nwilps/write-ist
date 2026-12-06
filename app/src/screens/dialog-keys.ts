@@ -21,6 +21,7 @@
  * a press outside must never close.
  */
 import { dialogFocus, type OutsidePress } from "./dialog-focus.ts";
+import { composing } from "./shortcuts.ts";
 
 export interface DialogKeys {
   /** Put focus in a text field, ready to type. */
@@ -89,6 +90,8 @@ export function dialogKeys(
   modal.classList.add("dialog-keys");
 
   modal.addEventListener("keydown", (event) => {
+    // A word an input method is writing: its Enter and Escape are the word's (`composing`).
+    if (composing(event)) return;
     if (event.key === "Escape") {
       if (!event.defaultPrevented && editing !== undefined) {
         setEditing(undefined);
@@ -160,7 +163,7 @@ export function dialogKeys(
  */
 export function enterSubmits(modal: HTMLDialogElement, form: HTMLFormElement): void {
   modal.addEventListener("keydown", (event) => {
-    if (event.key !== "Enter" || event.defaultPrevented) return;
+    if (event.key !== "Enter" || event.defaultPrevented || composing(event)) return;
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     event.preventDefault();
     form.requestSubmit();

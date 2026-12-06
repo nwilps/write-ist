@@ -29,7 +29,7 @@ import type { Node as EditorNode } from "prosemirror-model";
 import { commandTyped, nameRead, namesOffered, type SearchCommand } from "../../../../src/search-commands.ts";
 import type { Findings, FoundText as Match } from "../../../../src/surface.ts";
 import { FIRST_SURFACE, type HostedSurface } from "../../surfaces/index.ts";
-import { element, overlayFocus } from "../../toolbox/index.ts";
+import { composing, element, overlayFocus } from "../../toolbox/index.ts";
 import { MOST_OFFERED } from "../../../../src/names/named-things.ts";
 import { drawChoices, relabelChoices } from "./autocomplete-draw.ts";
 
@@ -242,7 +242,7 @@ export function openSearch(into: HTMLElement, options: SearchDialogOptions): Sea
   query.addEventListener("input", show);
   // While names are on offer, the arrows, Tab, Enter and Escape are the offer's, as on the paper.
   query.addEventListener("keydown", (event) => {
-    if (offered.length === 0 || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (offered.length === 0 || composing(event) || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       offerAt = (offerAt + (event.key === "ArrowDown" ? 1 : offered.length - 1)) % offered.length;
       relabelChoices(offers, offered, offerAt);
@@ -258,6 +258,7 @@ export function openSearch(into: HTMLElement, options: SearchDialogOptions): Sea
   });
   backdrop.addEventListener("keydown", (event) => {
     event.stopPropagation();
+    if (composing(event)) return;
     if (event.key === "Escape") {
       event.preventDefault();
       close();

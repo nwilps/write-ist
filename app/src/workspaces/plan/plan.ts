@@ -62,6 +62,7 @@ import { PLAN_FILE, planSession, readPlan, type PlanSession } from "../../../../
 import { STRUCTURE_SHEETS, layoutBeats } from "../../../../src/plan/structure.ts";
 import {
   asksForRightClickMenu,
+  composing,
   chordMatches,
   declareHotkeys,
   element,
@@ -632,6 +633,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     };
     input.addEventListener("blur", () => finish(true));
     input.addEventListener("keydown", (event) => {
+      if (composing(event)) return;
       if (event.key === "Enter") {
         event.preventDefault();
         finish(true);
@@ -1054,7 +1056,7 @@ function cardPanel(toolbox: Toolbox, id: string, actions: PanelActions) {
   };
   // From the title, Enter or Tab goes on to the description. In the description they are its own: a new line, and on.
   title.addEventListener("keydown", (event) => {
-    if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    if (composing(event) || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
     if (event.key !== "Enter" && event.key !== "Tab") return;
     event.preventDefault();
     writeDescription();
@@ -1062,7 +1064,7 @@ function cardPanel(toolbox: Toolbox, id: string, actions: PanelActions) {
   // Escape in a field leaves the field, back to the grid with the outline on this card; it is not Home.
   for (const field of [title, description] as HTMLElement[]) {
     field.addEventListener("keydown", (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || composing(event)) return;
       event.preventDefault();
       event.stopPropagation();
       field.blur();

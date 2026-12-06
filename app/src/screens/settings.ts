@@ -66,7 +66,7 @@ import { beingEdited, cell, emptyLine, onEnterWhileEditing, rowAction } from "./
 import { cursor } from "./menu.ts";
 import { chevron, field } from "./new-project.ts";
 import { showExileProject, type WorkspaceChoice } from "./project-dialogs.ts";
-import { CAPTURES_KEYS, chordName, chordOf, chordsOverlap, type Chord } from "./shortcuts.ts";
+import { CAPTURES_KEYS, chordName, chordOf, chordsOverlap, composing, type Chord } from "./shortcuts.ts";
 import { message, trouble as troublePanel } from "./trouble.ts";
 
 /** The sections, in the order the list draws them. */
@@ -938,6 +938,7 @@ export function openSettingsDialog(into: HTMLElement, options: SettingsDialogOpt
       (wordRows[Math.max(0, Math.min(at, wordRows.length - 1))]?.[0] ?? wordBox).focus();
     };
     box.addEventListener("keydown", (event) => {
+      if (composing(event)) return;
       if (event.key === "Enter" && !event.altKey && !event.ctrlKey && !event.metaKey) {
         event.preventDefault();
         void finish(true);

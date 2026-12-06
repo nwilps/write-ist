@@ -39,7 +39,7 @@ import {
   type TitlePageKey,
 } from "../../../../src/screenplay/title-page.ts";
 import { titlePagePreview } from "./title-page-preview.ts";
-import { type Chord, chordMatches, dialogAction, dialogKeys, element, field, trouble } from "../../toolbox/index.ts";
+import { type Chord, chordMatches, composing, dialogAction, dialogKeys, element, field, trouble } from "../../toolbox/index.ts";
 
 export interface TitlePageDialogOptions {
   readonly titlePage: readonly TitlePageField[];
@@ -212,7 +212,7 @@ export function openTitlePageDialog(into: HTMLElement, options: TitlePageDialogO
   // After `dialogKeys`, so this is only the Enter it left. Not `enterSubmits`:
   // in a text area being edited, plain Enter is a new line and Ctrl+Enter saves.
   modal.addEventListener("keydown", (event) => {
-    if (viewing || event.key !== "Enter" || event.defaultPrevented || event.altKey) return;
+    if (viewing || event.key !== "Enter" || event.defaultPrevented || composing(event) || event.altKey) return;
     if (event.target instanceof HTMLTextAreaElement && !event.ctrlKey && !event.metaKey) return;
     event.preventDefault();
     // Not a held key: Enter still down from starting an edit must not save.
