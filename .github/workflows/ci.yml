@@ -198,7 +198,7 @@ jobs:
       - name: The application launches
         timeout-minutes: 15
         run: |
-          npx tauri build --debug --bundles app --config '{"bundle":{"category":"Productivity"}}'
+          npx tauri build --debug --bundles app
           app="$(ls -d src-tauri/target/debug/bundle/macos/*.app)"
           file "$app/Contents/MacOS/"*
           ledger="$HOME/Library/Application Support/app.write-ist/ledger.txt"
