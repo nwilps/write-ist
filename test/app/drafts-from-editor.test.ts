@@ -1034,7 +1034,9 @@ describe("the caret when a draft goes on the paper (amended 2026-11-29)", () => 
     expect(document.activeElement).not.toBe(fileRow(into));
     // Only looked at, the caret never moved: no place is made up for it.
     await returnToLive(into);
-    expect(placesFile()).not.toContain("drafts/1.fountain");
+    // Waited for: the write that takes the draft off the paper is the store's, on
+    // its own time, and a slow disk (the Windows runner) lands it after the paper.
+    await vi.waitFor(() => expect(placesFile()).not.toContain("drafts/1.fountain"));
   });
 
   it("puts the caret back where the writer left it in each draft, the locked one read and the open one, on Return to live too", async () => {
@@ -1055,12 +1057,15 @@ describe("the caret when a draft goes on the paper (amended 2026-11-29)", () => 
 
     // One line each in app data, the Editor's, each draft named by its file: the trunk's and the locked draft's;
     // and the Editor's own, which draft is on the paper, so the project opens on it again (2026-12-02).
+    // Waited for, as above: the store's write lands on its own time.
     await returnToLive(into);
-    expect(placesFile().split("\n").filter(Boolean).sort()).toEqual([
-      'id-ferry\teditor\t"drafts/1.fountain"\telement=3\toffset=2\telements=4',
-      'id-ferry\teditor\t"manuscript.fountain"\telement=1\toffset=5\telements=4',
-      'id-ferry\teditor\tpaper="manuscript.fountain"',
-    ]);
+    await vi.waitFor(() =>
+      expect(placesFile().split("\n").filter(Boolean).sort()).toEqual([
+        'id-ferry\teditor\t"drafts/1.fountain"\telement=3\toffset=2\telements=4',
+        'id-ferry\teditor\t"manuscript.fountain"\telement=1\toffset=5\telements=4',
+        'id-ferry\teditor\tpaper="manuscript.fountain"',
+      ]),
+    );
     // Nothing of it in the bundle, and no second store beside it.
     expect(existsSync(at(WORKSPACE_PLACES_FILE))).toBe(false);
     expect(existsSync(at(EARLIER_PLACES_FILE))).toBe(false);

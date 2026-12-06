@@ -70,6 +70,50 @@ export function zoomScales(room: ZoomRoom): readonly number[] {
   return [out2, out1, 1, in1, in2];
 }
 
+/**
+ * **How much of the desk the window shows**, with the paper drawn at `scale`:
+ *
+ * - `fits`: the paper and both side columns, from each edge the gap, a panel,
+ *   the gap, the paper — level 3's room (1344px at 100%).
+ * - `trimmed`: not quite, but a column loses no more than `inset` past the
+ *   window's edge — its padding and its rows' own inset, before a label starts
+ *   (26px) — so every label is whole. A 13-inch 1080p laptop at Windows' 150%
+ *   (1280px, 20px off each column) is here.
+ * - `cut`: more is lost, and the labels with it: the first window (1100px, 110px
+ *   off, File, Edit and View gone), a TV at 200%, level 4.
+ *
+ * The writer's Settings ▸ Appearance ▸ Fold side panels decides which of
+ * these folds the columns to the window's edges, where they slide out over the
+ * paper on the pointer or the keys (`panels.css`). A room that cannot be
+ * measured fits.
+ */
+export type DeskRoom = "fits" | "trimmed" | "cut";
+
+export function deskRoom(room: ZoomRoom, scale: number, inset: number): DeskRoom {
+  if (!(room.viewWidth > 0 && room.pageWidth > 0)) return "fits";
+  const paper = room.pageWidth * scale;
+  if (room.viewWidth >= paper + 2 * room.panel + 4 * room.gap) return "fits";
+  // A column runs from the gap beside the paper out past the window's edge.
+  const lost = room.panel - ((room.viewWidth - paper) / 2 - room.gap);
+  return lost <= inset ? "trimmed" : "cut";
+}
+
+/** How far into a side panel its labels start: the panel's padding and a row's own inset (`--space-panel-x`, `--space-row-label`). */
+export function measurePanelInset(root: HTMLElement): number {
+  const style = root.ownerDocument.defaultView?.getComputedStyle(root);
+  const token = (name: string): number => {
+    const parsed = Number.parseFloat(style?.getPropertyValue(name) ?? "");
+    return Number.isFinite(parsed) ? parsed : 0;
+  };
+  return token("--space-panel-x") + token("--space-row-label");
+}
+
+/** Say on the document's root how much of the desk shows (`deskRoom`): nothing when it fits. */
+export function drawDeskRoom(root: HTMLElement, desk: DeskRoom): void {
+  if (desk === "fits") delete root.dataset["desk"];
+  else root.dataset["desk"] = desk;
+}
+
 /** One level larger, stopping at the largest. */
 export function zoomedIn(level: number): number {
   return held(level + 1);

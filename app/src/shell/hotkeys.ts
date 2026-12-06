@@ -13,7 +13,7 @@
  * **Every declared key is the writer's to rebind.** There is no way for a
  * workspace to lock one. The only keys no writer may change are the
  * application's small **fixed set**: its own keys — Escape, Ctrl+S, the
- * workspace tabs' Alt keys, Alt+Left and Alt+Right — which are the same
+ * workspace tabs' Alt keys, Alt+Left, Alt+Right and F11 — which are the same
  * everywhere, and the Editor's typing keys (Enter, Tab, the clipboard, Bold…,
  * `TYPING_KEYS`). Settings lists them all, greyed and locked; nothing is
  * hidden.
@@ -95,6 +95,12 @@ const ESCAPE: Chord = { key: "Escape" };
  * the toolbox's safe save, but none may give it to anything else.
  */
 export const SAVE_KEY: Chord = { key: "s", mod: true };
+/**
+ * F11: Full Screen, everywhere, as in every Windows program. The window fills
+ * the screen with no title bar or frame, and F11 again gives it back — for
+ * Write-ist on a TV, where the frame is wasted room (`main.ts`).
+ */
+export const FULL_SCREEN_KEY: Chord = { key: "F11" };
 
 /** The application's keys that never change with the workspaces offered: no table may declare one. */
 const FIXED_EVERYWHERE: readonly TakenKey[] = [
@@ -102,6 +108,7 @@ const FIXED_EVERYWHERE: readonly TakenKey[] = [
   { label: "Save", chord: SAVE_KEY },
   { label: "Previous Workspace", chord: PREVIOUS_WORKSPACE },
   { label: "Next Workspace", chord: NEXT_WORKSPACE },
+  { label: "Full Screen", chord: FULL_SCREEN_KEY },
 ];
 
 let offered: readonly OfferedWorkspace[] = [];
@@ -131,8 +138,9 @@ export function workspaceRows(): readonly HotkeyRow[] {
 }
 
 /**
- * The application's own keys: Home, Save, the workspace tabs, and Previous and
- * Next Workspace. The same on every screen, so never a workspace's to declare,
+ * The application's own keys: Home, Save, the workspace tabs, Previous and
+ * Next Workspace. (Full Screen, F11, is held as theirs too, but not listed:
+ * its row would push View ▸ Hotkeys past the first window.) The same on every screen, so never a workspace's to declare,
  * never the writer's to change, and never the writer's to give another command
  * in Settings. The first of the fixed set.
  */

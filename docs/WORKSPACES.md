@@ -554,7 +554,7 @@ command that a global key has is quietly left out.
 workspace's:
 
 - **the application's own keys**, the same on every screen: Escape (Home), Ctrl+S (Save), the
-  tabs' Alt keys, Alt+Left and Alt+Right;
+  tabs' Alt keys, Alt+Left and Alt+Right, and F11 (Full Screen);
 - **the text-editing keys** of every workspace that says it has a writing area (Notes);
 - **the Editor's typing keys** (`TYPING_KEYS`): Enter and Ctrl+Enter, Tab and Shift+Tab, Backspace
   and Delete (and with Ctrl), Bold, Italic, Underline, Cut, Copy, Paste, Select All, the Menu key

@@ -430,6 +430,17 @@
   --size-row: 24px;
   --size-row-scene: 28px;
   --leading-label: 16px;
+  /**
+   * A folded side column (Settings ▸ Fold side panels, on a window too narrow
+   * for the paper and both columns): this much of it shows at its edge of the
+   * window, and it slides out over the paper on the pointer or the keys
+   * (`panels.css`, `deskRoom`; when, `panel-fold.ts`). 28px: twice the old
+   * 14px, which was too thin to aim at, wide enough for the 16px hint icon
+   * with room either side, and still no more than a panel's corner over the paper.
+   */
+  --size-panel-peek: 28px;
+  --duration-panel-fold: 160ms;
+  --ease-panel-fold: cubic-bezier(0.2, 0, 0, 1);
   /** What a column may be as tall as: the window. */
   --size-desk-height: 100vh;
   /** The room left under a column for the pills along the foot of the desk. */

@@ -16,6 +16,7 @@ import { EditorView } from "prosemirror-view";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MountedWorkspace } from "../../app/src/shell/workspace.ts";
 import {
+  deskRoom,
   paperZoomLevel,
   setPaperZoomLevel,
   ZOOM_DEFAULT,
@@ -111,6 +112,26 @@ describe("the five levels", () => {
         expect(scales[0]!).toBeGreaterThan(0);
       }
     }
+  });
+
+  it("say how much of the desk is lost: nothing at 1344px and up, a column's padding, or its labels too", () => {
+    // How far into a panel its labels start: its padding and a row's inset, 12 + 14.
+    const inset = 26;
+    // The paper, two panels and four gaps: 816 + 480 + 48.
+    expect(deskRoom(room(1344, 820), 1, inset)).toBe("fits");
+    expect(deskRoom(room(1343, 820), 1, inset)).toBe("trimmed");
+    // A 13-inch 1080p laptop at Windows' 150%, and a 1080p TV at 150%: 1280 wide, 240 − ((1280 − 816) / 2 − 12) = 20px off each column.
+    expect(deskRoom(room(1280, 720), 1, inset)).toBe("trimmed");
+    // Exactly the inset lost is still trimmed; half a pixel more is cut: 816 + 2 × (12 + 240 − 26) = 1268.
+    expect(deskRoom(room(1268, 820), 1, inset)).toBe("trimmed");
+    expect(deskRoom(room(1267, 820), 1, inset)).toBe("cut");
+    // The first window loses 110px of each column, File, Edit and View with it; a 1080p TV at 200% (960) loses 180.
+    expect(deskRoom(room(1100, 820), 1, inset)).toBe("cut");
+    expect(deskRoom(room(960, 540), 1, inset)).toBe("cut");
+    // On a wide window, level 3 is exactly the room there is, and level 4 leaves no column at all.
+    const [, , middle, in1, in2] = zoomScales(room(1920, 1000));
+    expect([middle, in1, in2].map((scale) => deskRoom(room(1920, 1000), scale!, inset))).toEqual(["fits", "fits", "cut"]);
+    expect(deskRoom(room(0, 0), 1, inset)).toBe("fits");
   });
 
   it("are all 100% where there is no window to measure yet", () => {
@@ -412,12 +433,35 @@ describe("in the Editor", () => {
     await mounted.unmount();
   });
 
-  it("at the largest level leaves the panels on the desk, past the window's edges, and Alt+F still opens File", async () => {
+  it("says on the root how much of the desk shows, as the window and the zoom change, and nothing once it is gone", async () => {
+    const desk = (): string | undefined => document.documentElement.dataset["desk"];
+    const { mounted } = await editor();
+    // The first window, 1100 wide, loses 110px of each column; jsdom has no stylesheet, so no inset to spare.
+    expect(desk()).toBe("cut");
+    size.width = 1600;
+    window.dispatchEvent(new Event("resize"));
+    expect(desk()).toBeUndefined();
+    // Level 3 still fits by its own measure; level 4 fills the window with paper.
+    press("=", { ctrlKey: true });
+    expect(desk()).toBeUndefined();
+    press("=", { ctrlKey: true });
+    expect(desk()).toBe("cut");
+    press("0", { ctrlKey: true });
+    expect(desk()).toBeUndefined();
+    size.width = 960;
+    window.dispatchEvent(new Event("resize"));
+    expect(desk()).toBe("cut");
+    await mounted.unmount();
+    expect(desk()).toBeUndefined();
+  });
+
+  it("at the largest level keeps the panels on the desk, folded to the window's edges, and Alt+F still opens File", async () => {
     const { into, mounted, scroller, window } = await editor();
     press("=", { ctrlKey: true });
     press("=", { ctrlKey: true });
     expect(paperZoomLevel()).toBe(4);
-    // The paper and a gap either side fill the window; the panels hang beyond the gaps.
+    expect(document.documentElement.dataset["desk"]).toBe("cut");
+    // The paper and a gap either side fill the window; the panels are folded over its edges.
     expect(Number(drawn()) * 816 + 2 * 12).toBeCloseTo(1100, 0);
     const columns = into.querySelectorAll<HTMLElement>(".desk > .desk__column");
     expect(columns).toHaveLength(2);
@@ -521,6 +565,25 @@ describe("the stylesheet", () => {
     expect(rules.find(([name, selector]) => name === "editor.css" && selector === ".paper-fade")![2]).toContain(
       "width: min(calc(var(--page-width) * var(--paper-zoom)), 100%)",
     );
+  });
+
+  it("folds the side columns only as the writer's setting says: auto on the cut desk, always on any desk that does not fit", () => {
+    const folding = rules
+      .filter(([name, , body]) => name === "panels.css" && /position:\s*fixed/.test(body))
+      .map(([, selector]) => selector.split(",").map((one) => one.trim()));
+    expect(folding).toEqual([
+      [':root[data-fold-panels="auto"][data-desk="cut"] .desk__column', ':root[data-fold-panels="always"][data-desk] .desk__column'],
+    ]);
+    // Never folds nothing, and a trimmed desk on auto (a laptop's 1280px) is left as it always was.
+    const panels = sheets.find(([name]) => name === "panels.css")![1];
+    expect(panels).not.toMatch(/data-fold-panels="never"/);
+    expect(panels).not.toMatch(/data-fold-panels="auto"\]\[data-desk="trimmed"\]/);
+    // Folded flush to the window's edge, so the edge itself is the strip; out only on `panel-fold.ts`'s class or the keys, never `:hover`.
+    const body = (end: string): string => rules.find(([, selector]) => selector.startsWith(':root[data-fold-panels="auto"][data-desk="cut"] .desk__column--' + end + ","))![2];
+    expect(body("left")).toMatch(/left: 0;/);
+    expect(body("right")).toMatch(/right: 0;/);
+    expect(panels).not.toMatch(/\.desk__column[\w-]*:hover/);
+    expect(panels).toMatch(/\.desk__column--out/);
   });
 
   it("starts at 100%, and leaves the type and the insets that the page count reads alone", () => {

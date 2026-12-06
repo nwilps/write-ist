@@ -227,6 +227,7 @@ describe("Notes' and Plan's keys, declared the same way (ADR-0045, amended 2026-
       "Save",
       "Previous Workspace",
       "Next Workspace",
+      "Full Screen",
       ...WORKSPACES.map((workspace) => workspace.name),
     ]);
   });

@@ -31,7 +31,7 @@ A reading aid added for implementing agents; the text below it is the record and
   `app/src/workspaces/_template/` move with it.
 - **The rule for keys (version 2 and 3):** every key a workspace has is declared
   (`declareHotkeys`) and is the writer's to rebind; no "locked" flag. Fixed, never rebindable: the
-  application's own keys (Escape, Ctrl+S, the tabs' Alt keys, Alt+Left/Right) and the typing and
+  application's own keys (Escape, Ctrl+S, the tabs' Alt keys, Alt+Left/Right, F11) and the typing and
   text-editing keys. Ctrl+K, Ctrl+Z and Ctrl+Y are **global** (Hotkeys, one Undo, one Redo),
   rebindable once for every workspace. The registry answers the window's keys once
   (`answerWindowKey`). `hotkeys.add` and the earlier calls are **retired**.
@@ -43,7 +43,7 @@ A reading aid added for implementing agents; the text below it is the record and
   amendments at the end, in order: 2026-11-30 (one place store), 2026-12-01 (the Editor on the
   toolbox), 2026-12-01 (version 2, *One rule for keys*), 2026-12-02 (version 3), 2026-12-02 (leaving
   while on screen; one focus rule), 2026-12-03 (the draft pill; Ctrl+A), 2026-12-04 (the draft pill
-  above the name).
+  above the name), 2026-12-05 (F11 joins the fixed set).
 
 ## The forcing reason
 
@@ -326,7 +326,7 @@ rebindable there, and kept in `settings.json` under `<workspace>-<key>` as the E
 **The only keys no writer may change are the application's small fixed set:**
 
 - **the application's own keys**, the same everywhere: Escape (Home), Ctrl+S (Save), the tabs'
-  Alt keys, Alt+Left and Alt+Right; and
+  Alt keys, Alt+Left and Alt+Right, and F11 (Full Screen; amended 2026-12-05, below); and
 - **the Editor's typing keys** (`TYPING_KEYS`, `app/src/workspaces/editor/commands.ts`): Enter and
   Ctrl+Enter (New Element), Tab (and Shift+Tab), Backspace and Delete (and with Ctrl), Bold, Italic,
   Underline, Cut, Copy, Paste, Select All, the Menu key and Shift+F10, and the menus' Alt+F, Alt+E
@@ -585,3 +585,11 @@ A held Ctrl+A selects once. `test/app/select-all.test.ts` holds all of it.
 Where the shell draws the draft pill changed, not the calls: it is now directly above the project's
 name, the Goal pill beside the name in the row below (ADR-0002, amended 2026-12-04). `setDraft` and
 `whenDraftAsked` are as they were, so `TOOLBOX_VERSION` stays 3 and `SURFACE_VERSION` stays 1.
+
+## Amended 2026-12-05: F11, Full Screen, joins the fixed set (the TV prototype)
+
+The TV prototype (AlexmJoh's `tv-prototype` branch) adds **F11, Full Screen** to the application's
+own keys: the window fills the screen and F11 gives it back, on every screen, so no workspace may
+declare it and no writer may rebind it (`FULL_SCREEN_KEY`, `app/src/shell/hotkeys.ts`). View ▸
+Hotkeys does not list it: its row would run the glance past the first window's 820px. No call
+changed, so `TOOLBOX_VERSION` stays 3 and `SURFACE_VERSION` stays 1.

@@ -28,6 +28,13 @@ tauri-plugin-fs = "2"
 tauri-plugin-dialog = "2"
 spellbook = "0.4.2"
 
+# The window's size, place, and whether it is maximised or full screen, kept
+# from one run to the next: on a TV it opens the way it was left. Windows
+# only: on Linux (WebKitGTK) a window it had restored drew nothing at all
+# after its next resize.
+[target.'cfg(windows)'.dependencies]
+tauri-plugin-window-state = "2"
+
 [profile.release]
 codegen-units = 1
 lto = true

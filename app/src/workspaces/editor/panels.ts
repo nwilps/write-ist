@@ -16,7 +16,7 @@
  * selection, as Ctrl+M and the right-click menu do (`comment-cards.ts`). A
  * scene in the Scenes list takes the caret to its heading, as Next Scene does.
  */
-import { Bold, createElement, Italic, MessageSquareText, Search, Underline, type IconNode } from "lucide";
+import { Bold, createElement, Italic, MessageSquareText, PanelLeftOpen, PanelRightOpen, Search, Underline, type IconNode } from "lucide";
 import type { EditorState } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { chordHint, dropMenu, element, scrollWindow, type DropMenu, type MenuEntry, type Toolbox } from "../../toolbox/index.ts";
@@ -24,6 +24,7 @@ import { FIRST_SURFACE, type HostedSurface } from "../../surfaces/index.ts";
 import { commandById, hintOf, tableFor, whenKeyBindingsChange, type Command } from "./commands.ts";
 import { jumpToHeading, sceneHeadings, type SceneHeading } from "./scene-jump.ts";
 import type { PanelId } from "./panel-toggles.ts";
+import { foldOnHover } from "./panel-fold.ts";
 
 /** The three menu rows, and the letter each answers to with Alt held. */
 const MENUS: readonly (readonly [string, string])[] = [
@@ -238,15 +239,28 @@ export function sidePanels(
   const byId: Readonly<Record<PanelId, HTMLElement>> = { formats, "jump-to": scenes, elements: types, search: searchPanel };
   for (const [id, panel] of Object.entries(byId)) panel.dataset["panel"] = id;
 
+  // Each column's strip, while folded, says the panels are there and the pointer brings them out (`panels.css`).
+  const foldHint = (node: IconNode): SVGElement => {
+    const drawn = createElement(node, { class: "desk__fold-hint" });
+    drawn.setAttribute("aria-hidden", "true");
+    return drawn;
+  };
+  const left = element("aside", { className: "desk__column desk__column--left" }, [formats, scenes]);
+  const right = element("aside", { className: "desk__column desk__column--right" }, [types, searchPanel]);
+  left.append(foldHint(PanelLeftOpen));
+  right.append(foldHint(PanelRightOpen));
+  const stopFolding = [foldOnHover(left, "left"), foldOnHover(right, "right")];
+
   return {
-    left: element("aside", { className: "desk__column desk__column--left" }, [formats, scenes]),
-    right: element("aside", { className: "desk__column desk__column--right" }, [types, searchPanel]),
+    left,
+    right,
     attach: (editor) => {
       view = editor;
     },
     update,
     dispose: () => {
       stopHearingKeys();
+      stopFolding.forEach((stop) => stop());
       openMenus.forEach((opened) => opened.dispose());
     },
     hide: (hidden) => {

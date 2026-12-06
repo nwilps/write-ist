@@ -156,6 +156,32 @@ npm run typecheck    # the TypeScript type check
 
 Some tests need a local corpus path (`$WRITE_IST_CORPUS`) and skip when it is absent.
 
+## Using Write-ist on a TV
+
+Write-ist works on a TV plugged into a Windows PC, for writing together from the couch.
+
+- **Make the words big enough to read across the room.** Either raise Windows' own scale
+  (Settings ▸ System ▸ Display ▸ Scale: 150% or more on a 1080p TV, 300% or more on a 4K
+  one), or leave Windows alone and use Write-ist's **Settings ▸ Appearance ▸ Interface size**
+  (100% to 200%), which grows only Write-ist. The two multiply.
+- **F11 fills the screen**, with no title bar or frame. F11 again gives the window back.
+  On Windows, Write-ist reopens the way you left it: full screen or not, and at the same size
+  and place. Elsewhere it opens at its usual size; whether it should remember is still open.
+- **When the Editor gets too narrow** for the paper and both side columns (under 1344 of
+  Write-ist's pixels), the columns can fold to the screen's edges. A strip of each stays
+  visible, with an icon on it. Move the pointer to that edge of the screen, or press Alt+F, to
+  slide it out over the paper; it folds again a moment after the pointer moves away.
+  **Settings ▸ Appearance ▸ Fold side panels** chooses when:
+  - *When labels are cut off* (the default) folds them only once the panels' words would
+    go past the edge (under 1268 pixels). So a 13-inch 1080p laptop at 150% (1280) keeps
+    the usual desk.
+  - *When they don't fit* folds them as soon as any of a column goes past the edge. Use
+    this on the TV PC: settings are kept per computer, so the laptop is unaffected.
+  - *Never* leaves the columns hanging past the edges, as before.
+- **On the TV itself,** turn off overscan so the edges aren't cut off. The setting is called
+  *Just Scan*, *Screen Fit*, *Fit to Screen* or *1:1* depending on the brand. If the TV has a
+  *PC* or *Game* mode, use it for sharper text and less lag.
+
 ## Early days
 
 Write-ist is unfinished. It is early, it is being worked on, and things may change without notice. If you're
