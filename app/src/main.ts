@@ -66,11 +66,11 @@ import { hearSelectAll } from "./shell/select-all.ts";
 import { mountGround } from "./background/ground.ts";
 import { suppressNativeMenus } from "./menus/native-menu.ts";
 import { tauriDictionary, tauriSpellEngine } from "./spell-tauri.ts";
-import { FULL_SCREEN_KEY, GLOBAL_KEYS, HOTKEYS_KEY, listedHotkeys, offerWorkspaces, reservedKeys, useKeyBindings } from "./shell/hotkeys.ts";
+import { GLOBAL_KEYS, HOTKEYS_KEY, listedHotkeys, offerWorkspaces, pageAnswersFullScreen, reservedKeys, useKeyBindings } from "./shell/hotkeys.ts";
 import { toggleHotkeysDialog } from "./screens/hotkeys-dialog.ts";
 import { askToImportProject, importPicker } from "./screens/import-project.ts";
 import { FIRST_SURFACE, surfaceFor } from "./surfaces/index.ts";
-import { answerKey, chordMatches, isCapturedKey, keyboardOf, LEAVE, useKeyboard, type Gesture, type KeyPress } from "./screens/shortcuts.ts";
+import { answerKey, isCapturedKey, keyboardOf, LEAVE, useKeyboard, type Gesture, type KeyPress } from "./screens/shortcuts.ts";
 import { message } from "./screens/trouble.ts";
 import { mountShell, type MountedShell } from "./shell/shell.ts";
 import { startKeyLog } from "./key-log.ts";
@@ -474,7 +474,8 @@ void listen<string>("mac-menu", ({ payload }) => {
 
 window.addEventListener("keydown", (event) => {
   // F11, Full Screen: the application's own, on every screen (`FULL_SCREEN_KEY`).
-  if (!event.defaultPrevented && !isCapturedKey(event) && chordMatches(FULL_SCREEN_KEY, event)) {
+  // A Mac's is ⌃⌘F, which its menu bar answers, so it is let through to it.
+  if (!event.defaultPrevented && !isCapturedKey(event) && pageAnswersFullScreen(event)) {
     event.preventDefault();
     if (!event.repeat) void toggleFullScreen();
     return;

@@ -24,7 +24,15 @@ import {
   menuChord,
   useKeyboard,
 } from "../../app/src/screens/shortcuts.ts";
-import { FIVE_LINES_DOWN, FIVE_LINES_UP, GLOBAL_KEYS, HOTKEYS_KEY, undoOrRedo } from "../../app/src/shell/hotkeys.ts";
+import {
+  FIVE_LINES_DOWN,
+  FIVE_LINES_UP,
+  FULL_SCREEN_KEY,
+  GLOBAL_KEYS,
+  HOTKEYS_KEY,
+  pageAnswersFullScreen,
+  undoOrRedo,
+} from "../../app/src/shell/hotkeys.ts";
 import { NEXT_WORKSPACE, PREVIOUS_WORKSPACE, workspaceAsked, workspaceChord } from "../../app/src/shell/workspace-keys.ts";
 import { commandById, commandForKey, hintOf } from "../../app/src/workspaces/editor/commands.ts";
 import { keyBindingOf, sameBinding } from "../../src/settings/settings.ts";
@@ -88,6 +96,13 @@ describe("on a Mac", () => {
       expect(commandForKey(press("m", { meta: true }), "window")).toBeUndefined();
       expect(commandForKey(press("M", { meta: true, shift: true }), "window")?.id).toBe("add-comment");
       expect(hintOf(commandById("add-comment")!)).toBe("[⇧⌘M]");
+    });
+
+    it("Full Screen is ⌃⌘F, as every Mac's View menu has it, and the page leaves it to that menu; F11 shows the desktop", () => {
+      expect(chordHint(FULL_SCREEN_KEY)).toBe("[⌃⌘F]");
+      expect(chordMatches(FULL_SCREEN_KEY, press("f", { ctrl: true, meta: true }))).toBe(true);
+      expect(pageAnswersFullScreen(press("f", { ctrl: true, meta: true }))).toBe(false);
+      expect(pageAnswersFullScreen(press("F11"))).toBe(false);
     });
 
     it("Search is Find, ⌘F, first and in its hint, as in every Mac app; ⌥↩ still searches", () => {
@@ -230,6 +245,8 @@ describe("on every other keyboard, nothing changes", () => {
     expect(chordHint(menuChord("f"))).toBe("[Alt + F]");
     expect(hintOf(commandById("add-comment")!)).toBe("[Ctrl + M]");
     expect(keyName("Enter")).toBe("Enter");
+    expect(chordHint(FULL_SCREEN_KEY)).toBe("[F11]");
+    expect(pageAnswersFullScreen(press("F11"))).toBe(true);
   });
 
   it("reads Control as mod in a binding recorded on a Mac, so the writer's key still works", () => {
