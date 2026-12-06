@@ -15,12 +15,13 @@ jobs:
   # synced or renamed onto all differ there, and each of those once broke the
   # suite on a Windows checkout without anyone on Linux seeing it. On macOS
   # because its disk ignores case by default and its temporary folder sits
-  # under a link (/var is /private/var), and each of those broke it there.
+  # under a link (/var is /private/var), and each of those broke it there. On
+  # an Intel Mac as well, which macOS still supports and writers still own.
   check:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -149,8 +150,18 @@ jobs:
   # in place, and its two tests of that pass for real only on such a disk),
   # and `cfg(unix)` paths shared with Linux. Xcode's command line tools are
   # already on GitHub's macOS runners, so nothing needs installing.
+  #
+  # On the oldest macOS GitHub still runs and the newest, each on Apple Silicon
+  # and on Intel, because the shell is built for each processor separately and
+  # WKWebView is the one the system has. (macOS 12–14, which GitHub no longer
+  # runs, were checked by hand in virtual machines: see the pull request that
+  # added this, and the README.)
   builds-macos:
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel, macos-26, macos-26-intel]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
@@ -178,3 +189,29 @@ jobs:
       - name: The shell's tests
         working-directory: src-tauri
         run: cargo test --locked
+
+      # Launched, as well as built: the application, its webview, and the
+      # interface's own code, which writes an "opened" line in the ledger as it
+      # starts. That line, new since the launch, is the check. GitHub's macOS
+      # runners have a desktop, so a window can open. The bundle is a plain
+      # `.app` for this check only; what Write-ist ships as is Noah's call.
+      - name: The application launches
+        timeout-minutes: 15
+        run: |
+          npx tauri build --debug --bundles app --config '{"bundle":{"category":"Productivity"}}'
+          app="$(ls -d src-tauri/target/debug/bundle/macos/*.app)"
+          file "$app/Contents/MacOS/"*
+          ledger="$HOME/Library/Application Support/app.write-ist/ledger.txt"
+          before=$(cat "$ledger" 2>/dev/null | wc -l)
+          open "$app"
+          for second in $(seq 1 180); do
+            if [ "$(cat "$ledger" 2>/dev/null | wc -l)" -gt "$before" ] && tail -1 "$ledger" | grep -q '^opened'; then
+              echo "Launched after ${second}s: $(tail -1 "$ledger")"
+              pkill -x write-ist
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::Write-ist did not start its interface within three minutes"
+          pkill -x write-ist || true
+          exit 1
