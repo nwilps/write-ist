@@ -212,6 +212,64 @@ fn drop_title_bar(app: &mut tauri::App) {
 #[cfg(not(target_os = "linux"))]
 fn drop_title_bar(_app: &mut tauri::App) {}
 
+/// The id of macOS's Quit Write-ist (⌘Q), which `quit_through_the_window` makes.
+#[cfg(target_os = "macos")]
+const QUIT_ON_MACOS: &str = "quit-write-ist";
+
+/// On macOS, ⌘Q closes the window, as its close button does, so the project
+/// closes and saves first (ADR-0028).
+///
+/// The menu bar macOS shows is Tauri's default, and its Quit Write-ist sends
+/// the system's `terminate:`, which ends the application at once: no
+/// close request reaches the window, so `main.ts` never closes the project,
+/// and whatever was typed in autosave's last pause was lost, with the
+/// ledger's session left open. Every other item stays as Tauri made it; only
+/// Quit is replaced, by one that asks the window to close. `main.ts` answers
+/// that as it answers Quit, and the window goes when the project has closed.
+/// The Dock's Quit and logging out still send `terminate:` (tao answers no
+/// `applicationShouldTerminate`), and cost at most that pause.
+#[cfg(target_os = "macos")]
+fn quit_through_the_window(app: &mut tauri::App) {
+    use tauri::menu::{Menu, MenuItem, MenuItemKind};
+    use tauri::Manager;
+    let made = (|| -> tauri::Result<()> {
+        let menu = Menu::default(app.handle())?;
+        if let Some(MenuItemKind::Submenu(application)) = menu.items()?.into_iter().next() {
+            for item in application.items()? {
+                if let MenuItemKind::Predefined(predefined) = &item {
+                    if predefined.text()?.starts_with("Quit") {
+                        application.remove(&item)?;
+                    }
+                }
+            }
+            let name = app.package_info().name.clone();
+            application.append(&MenuItem::with_id(app, QUIT_ON_MACOS, format!("Quit {name}"), true, Some("CmdOrCtrl+Q"))?)?;
+        }
+        app.set_menu(menu)?;
+        Ok(())
+    })();
+    if let Err(error) = made {
+        eprintln!("Write-ist could not make ⌘Q save before quitting: {error}");
+        return;
+    }
+    app.on_menu_event(|app, event| {
+        if event.id() != QUIT_ON_MACOS {
+            return;
+        }
+        match app.get_webview_window("main") {
+            Some(window) => {
+                if let Err(error) = window.close() {
+                    eprintln!("Write-ist could not ask its window to close: {error}");
+                }
+            }
+            None => app.exit(0),
+        }
+    });
+}
+
+#[cfg(not(target_os = "macos"))]
+fn quit_through_the_window(_app: &mut tauri::App) {}
+
 /// The writer's own words live in the application's data folder, outside every
 /// bundle. The dictionary is read on a thread of its own at start-up so the
 /// first pass does not wait for it — and nothing waits for it before the window.
@@ -244,6 +302,7 @@ pub fn run() {
         .manage(key_log::KeyLog::from_env())
         .setup(|app| {
             drop_title_bar(app);
+            quit_through_the_window(app);
             start_spelling(app);
             Ok(())
         })
