@@ -122,7 +122,8 @@ const PLAN_KEYS = declareHotkeys({ id: "plan", name: "Plan" }, [
   // Enter opens the card under the outline, or makes one on an empty square; F2 renames, as a note's tab does.
   { id: "open", label: "Open Card", chord: { key: "Enter" } },
   { id: "rename", label: "Rename Card", chord: { key: "F2" } },
-  { id: "delete", label: "Delete Card", chord: { key: "Delete", alsoKeys: ["Backspace"] } },
+  // A Mac's delete key is Backspace (⌫); Delete (⌦) is Fn and it.
+  { id: "delete", label: "Delete Card", chord: { key: "Delete", alsoKeys: ["Backspace"], mac: { key: "Backspace", alsoKeys: ["Delete"] } } },
 ]);
 
 export const planWorkspace: WorkspaceManifest = {

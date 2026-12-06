@@ -342,7 +342,8 @@ describe("the tab keys in the command table and the Hotkeys list", () => {
     for (const workspace of WORKSPACES) {
       const command = tab(`workspace-${workspace.id}`)!;
       expect(command.label).toBe(workspace.name);
-      expect(command.chord).toEqual({ key: workspace.key, alt: true });
+      // Control and the key on a Mac, where Option and a digit types a character (2026-12-06).
+      expect(command.chord).toEqual({ key: workspace.key, alt: true, mac: { key: workspace.key, ctrl: true } });
       expect(hintOf(command)).toBe(`[Alt + ${workspace.key}]`);
     }
     expect(hintOf(commandById("previous-workspace")!)).toBe("[Alt + Left]");

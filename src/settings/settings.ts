@@ -189,6 +189,13 @@ export interface KeyBinding {
   readonly alsoKeys?: readonly string[];
   readonly mod?: true;
   readonly alt?: true;
+  /**
+   * A Mac's Control key, where ⌘ is `mod` (2026-12-06). Another keyboard has
+   * one Ctrl, and reads it as `mod`.
+   */
+  readonly ctrl?: true;
+  /** Shift, where the key names it: held (`true`) or not held (`false`); unnamed, either. */
+  readonly shift?: boolean;
 }
 
 export interface Settings {
@@ -383,8 +390,9 @@ function withWorkspaceSettings(value: unknown): { workspaceSettings?: WorkspaceS
 
 /**
  * One key binding, put right, or `undefined` when it cannot be one: a key
- * named, with Ctrl, Alt, or both for a named key (Enter, not `q`). A single
- * character is kept in lower case, as a chord matches it either way.
+ * named, with Ctrl (or a Mac's ⌘ or Control), Alt, or both for a named key
+ * (Enter, not `q`). A single character is kept in lower case, as a chord
+ * matches it either way. Shift is kept where it was named.
  */
 export function keyBindingOf(value: unknown): KeyBinding | undefined {
   if (!isRecord(value)) return undefined;
@@ -398,17 +406,30 @@ export function keyBindingOf(value: unknown): KeyBinding | undefined {
   if (key === undefined) return undefined;
   const mod = value["mod"] === true;
   const alt = value["alt"] === true;
-  if (!mod && !alt) return undefined;
+  const ctrl = value["ctrl"] === true;
+  const shift = typeof value["shift"] === "boolean" ? value["shift"] : undefined;
+  if (!mod && !alt && !ctrl) return undefined;
   // Ctrl+Alt and a character is AltGr typing it, never a key (`shortcuts.ts`).
-  if (mod && alt && [...key].length === 1) return undefined;
+  if ((mod || ctrl) && alt && [...key].length === 1) return undefined;
   const listed = Array.isArray(value["alsoKeys"]) ? (value["alsoKeys"] as unknown[]) : [];
   const alsoKeys = [...new Set(listed.slice(0, 4).map(name).filter((also): also is string => also !== undefined && also !== key))];
-  return { key, ...(alsoKeys.length === 0 ? {} : { alsoKeys }), ...(mod ? { mod: true } : {}), ...(alt ? { alt: true } : {}) };
+  return {
+    key,
+    ...(alsoKeys.length === 0 ? {} : { alsoKeys }),
+    ...(mod ? { mod: true } : {}),
+    ...(alt ? { alt: true } : {}),
+    ...(ctrl ? { ctrl: true } : {}),
+    ...(shift === undefined ? {} : { shift }),
+  };
 }
 
 /** Whether two bindings are the same key with the same modifier (the other names it arrives under aside). */
 export const sameBinding = (one: KeyBinding, other: KeyBinding): boolean =>
-  one.key.toLowerCase() === other.key.toLowerCase() && one.mod === other.mod && one.alt === other.alt;
+  one.key.toLowerCase() === other.key.toLowerCase() &&
+  one.mod === other.mod &&
+  one.alt === other.alt &&
+  one.ctrl === other.ctrl &&
+  one.shift === other.shift;
 
 /**
  * Keys kept under an id that has since moved (2026-12-02, the toolbox survey,

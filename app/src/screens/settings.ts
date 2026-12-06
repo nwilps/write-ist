@@ -66,7 +66,7 @@ import { beingEdited, cell, emptyLine, onEnterWhileEditing, rowAction } from "./
 import { cursor } from "./menu.ts";
 import { chevron, field } from "./new-project.ts";
 import { showExileProject, type WorkspaceChoice } from "./project-dialogs.ts";
-import { CAPTURES_KEYS, chordName, chordOf, chordsOverlap, composing, type Chord } from "./shortcuts.ts";
+import { CAPTURES_KEYS, chordName, chordOf, chordsOverlap, composing, forThisKeyboard, type Chord } from "./shortcuts.ts";
 import { message, trouble as troublePanel } from "./trouble.ts";
 
 /** The sections, in the order the list draws them. */
@@ -623,8 +623,16 @@ export function openSettingsDialog(into: HTMLElement, options: SettingsDialogOpt
   // --- Hotkeys: one list, each command's keys changed in place --------
   const commands = options.shortcuts.commands;
   /** The keys a command answers now: the writer's, where they changed them. */
+  // Its own keys as this keyboard has them (a Mac's ⇧⌘M, not ⌘M), so a
+  // writer who keeps one of them keeps what they were shown (`forThisKeyboard`),
+  // and what is kept is the key itself, never the other keyboard's.
+  const ownKeys = (command: ShortcutCommand): readonly KeyBinding[] =>
+    command.defaults.map((chord) => {
+      const { mac: _mac, ...key } = forThisKeyboard(chord);
+      return key;
+    });
   const keysOf = (command: ShortcutCommand): readonly KeyBinding[] =>
-    (command.fixed ? undefined : current.keyBindings[command.id]) ?? command.defaults;
+    (command.fixed ? undefined : current.keyBindings[command.id]) ?? ownKeys(command);
   /**
    * Whether two keys could be asked for in one place: either is everywhere, or
    * both are one workspace's. Notes' Spellcheck and the Editor's never are.
@@ -644,7 +652,7 @@ export function openSettingsDialog(into: HTMLElement, options: SettingsDialogOpt
   /** Keep a command's keys: dropped from the file when they are its own again. */
   const setKeys = (command: ShortcutCommand, keys: readonly KeyBinding[]): void => {
     const { [command.id]: _old, ...others } = current.keyBindings;
-    update({ ...current, keyBindings: sameKeys(keys, command.defaults) ? others : { ...others, [command.id]: keys } });
+    update({ ...current, keyBindings: sameKeys(keys, ownKeys(command)) ? others : { ...others, [command.id]: keys } });
   };
   /** Names listed under more than one heading: Spellcheck, the Editor's and Notes'. */
   const shared = new Set(

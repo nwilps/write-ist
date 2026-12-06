@@ -109,6 +109,7 @@ import { tabOrderGlance } from "./keyboard-shortcuts-dialog.ts";
 import { openSearch, type SearchDialog } from "./search-dialog.ts";
 import {
   asksForRightClickMenu,
+  chordName,
   element,
   message,
   type ContextMenu,
@@ -425,7 +426,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
         surface.paste(target, incoming);
       } catch {
         // The webview may refuse a read that no key press asked for.
-        toolbox.report("Write-ist could not read the clipboard from the menu. Press Ctrl+V to paste.");
+        toolbox.report(`Write-ist could not read the clipboard from the menu. Press ${chordName({ key: "v", mod: true })} to paste.`);
       }
     })();
   };

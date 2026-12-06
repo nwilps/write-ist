@@ -29,7 +29,7 @@ import type { Node as EditorNode } from "prosemirror-model";
 import { commandTyped, nameRead, namesOffered, type SearchCommand } from "../../../../src/search-commands.ts";
 import type { Findings, FoundText as Match } from "../../../../src/surface.ts";
 import { FIRST_SURFACE, type HostedSurface } from "../../surfaces/index.ts";
-import { composing, element, overlayFocus } from "../../toolbox/index.ts";
+import { composing, element, keyName, overlayFocus } from "../../toolbox/index.ts";
 import { MOST_OFFERED } from "../../../../src/names/named-things.ts";
 import { drawChoices, relabelChoices } from "./autocomplete-draw.ts";
 
@@ -75,7 +75,7 @@ export function openSearch(into: HTMLElement, options: SearchDialogOptions): Sea
       icon(ArrowUpDown),
       element("span", { textContent: "move" }),
     ]),
-    element("span", { className: "search__footer-item", textContent: "Enter jump" }),
+    element("span", { className: "search__footer-item", textContent: `${keyName("Enter")} jump` }),
     element("span", { className: "search__footer-item", textContent: "Esc close" }),
   ]);
   count.hidden = list.hidden = footer.hidden = true;

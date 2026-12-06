@@ -63,8 +63,17 @@ export const SPELLCHECK_KEY = { id: "spellcheck", label: "Spellcheck", chord: { 
  * writer's key for one is still theirs. With Shift the keys stay the
  * webview's selection keys.
  */
-export const FIVE_LINES_UP = { id: "five-lines-up", label: "Up Five Lines", chord: { key: "ArrowUp", mod: true } } as const satisfies DeclaredHotkey;
-export const FIVE_LINES_DOWN = { id: "five-lines-down", label: "Down Five Lines", chord: { key: "ArrowDown", mod: true } } as const satisfies DeclaredHotkey;
+// On a Mac ⌥⌘Up and ⌥⌘Down: ⌘Up and ⌘Down go to the start and the end of the text there, in every app.
+export const FIVE_LINES_UP = {
+  id: "five-lines-up",
+  label: "Up Five Lines",
+  chord: { key: "ArrowUp", mod: true, mac: { key: "ArrowUp", mod: true, alt: true } },
+} as const satisfies DeclaredHotkey;
+export const FIVE_LINES_DOWN = {
+  id: "five-lines-down",
+  label: "Down Five Lines",
+  chord: { key: "ArrowDown", mod: true, mac: { key: "ArrowDown", mod: true, alt: true } },
+} as const satisfies DeclaredHotkey;
 
 /**
  * **The text-editing keys** (the toolbox survey, 1d): Cut, Copy, Paste and
@@ -413,7 +422,8 @@ export function declareSurfaceHotkeys(
  */
 const GLOBAL_DECLARED: readonly DeclaredHotkey[] = [
   { id: "undo", label: "Undo", chord: { key: "z", mod: true } },
-  { id: "redo", label: "Redo", chord: { key: "y", mod: true } },
+  // ⇧⌘Z on a Mac, as every Mac app redoes; ⌘Y is not a Mac's key.
+  { id: "redo", label: "Redo", chord: { key: "y", mod: true, mac: { key: "z", mod: true, shift: true } } },
   // View ▸ Hotkeys, for whichever workspace is on screen (1f). Kept under the Editor's old id.
   { id: "keyboard-shortcuts", label: "Hotkeys", chord: { key: "k", mod: true } },
 ];

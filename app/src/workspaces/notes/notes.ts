@@ -78,6 +78,7 @@ import {
   element,
   FIVE_LINES_DOWN,
   FIVE_LINES_UP,
+  chordName,
   composing,
   icon,
   message,
@@ -259,7 +260,7 @@ function mountNotes(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
         target.dispatch(target.state.tr.replaceSelection(sliceOf(text)).scrollIntoView());
       } catch {
         // The webview may refuse a read that no key press asked for.
-        toolbox.report("Write-ist could not read the clipboard from the menu. Press Ctrl+V to paste.");
+        toolbox.report(`Write-ist could not read the clipboard from the menu. Press ${chordName({ key: "v", mod: true })} to paste.`);
       }
     })();
   };

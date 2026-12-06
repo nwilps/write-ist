@@ -317,7 +317,8 @@ describe("the Editor's menus", () => {
       expect(commandById(id)?.menu, id).toEqual({ name: "Edit", group: "undo" });
     }
     expect(commandById("undo")?.chord).toEqual({ key: "z", mod: true });
-    expect(commandById("redo")?.chord).toEqual({ key: "y", mod: true });
+    // And on a Mac ⇧⌘Z, as every Mac app redoes (2026-12-06).
+    expect(commandById("redo")?.chord).toEqual({ key: "y", mod: true, mac: { key: "z", mod: true, shift: true } });
     expect(commandForKey(press("z", { ctrl: true }), "editor")?.id).toBe("undo");
     expect(commandForKey(press("y", { ctrl: true }), "editor")?.id).toBe("redo");
   });

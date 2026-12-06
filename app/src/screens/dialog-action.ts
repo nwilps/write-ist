@@ -9,6 +9,7 @@
  */
 import { element } from "./element.ts";
 import { cursor } from "./menu.ts";
+import { keyName } from "./shortcuts.ts";
 
 const ACTION = "dialog-action";
 
@@ -22,7 +23,7 @@ export function dialogAction(
   const button = element("button", { className: `new-project-dialog__action ${ACTION}`, type: kind }, [
     ...(withCursor ? [cursor()] : []),
     element("span", { textContent: label }),
-    ...(key === undefined ? [] : [element("span", { ariaHidden: "true", textContent: `[${key}]` })]),
+    ...(key === undefined ? [] : [element("span", { ariaHidden: "true", textContent: `[${keyName(key)}]` })]),
   ]);
   // As on Home: hover takes focus from the button the keys left it on, so only
   // one is ever lit. A field keeps its focus, or the pointer would stop the typing.

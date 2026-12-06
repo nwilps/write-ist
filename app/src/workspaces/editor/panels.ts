@@ -19,7 +19,7 @@
 import { Bold, createElement, Italic, MessageSquareText, PanelLeftOpen, PanelRightOpen, Search, Underline, type IconNode } from "lucide";
 import type { EditorState } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
-import { chordHint, dropMenu, element, scrollWindow, type DropMenu, type MenuEntry, type Toolbox } from "../../toolbox/index.ts";
+import { chordHint, dropMenu, menuChord, element, scrollWindow, type DropMenu, type MenuEntry, type Toolbox } from "../../toolbox/index.ts";
 import { FIRST_SURFACE, type HostedSurface } from "../../surfaces/index.ts";
 import { commandById, hintOf, tableFor, whenKeyBindingsChange, type Command } from "./commands.ts";
 import { jumpToHeading, sceneHeadings, type SceneHeading } from "./scene-jump.ts";
@@ -150,7 +150,7 @@ export function sidePanels(
       format("Add comment", MessageSquareText),
     ]),
     ...MENUS.map(([label, access]) => {
-      const trigger = row(label, chordHint({ key: access, alt: true }));
+      const trigger = row(label, chordHint(menuChord(access)));
       const items = menus[label];
       if (items === undefined) return trigger;
       const opened = drop(trigger, { label, access, items });

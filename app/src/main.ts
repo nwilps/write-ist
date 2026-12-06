@@ -69,7 +69,7 @@ import { FULL_SCREEN_KEY, GLOBAL_KEYS, HOTKEYS_KEY, listedHotkeys, offerWorkspac
 import { toggleHotkeysDialog } from "./screens/hotkeys-dialog.ts";
 import { askToImportProject, importPicker } from "./screens/import-project.ts";
 import { FIRST_SURFACE, surfaceFor } from "./surfaces/index.ts";
-import { answerKey, chordMatches, isCapturedKey, type Gesture, type KeyPress } from "./screens/shortcuts.ts";
+import { answerKey, chordMatches, isCapturedKey, keyboardOf, useKeyboard, type Gesture, type KeyPress } from "./screens/shortcuts.ts";
 import { message } from "./screens/trouble.ts";
 import { mountShell, type MountedShell } from "./shell/shell.ts";
 import { startKeyLog } from "./key-log.ts";
@@ -121,6 +121,11 @@ let trouble: string | undefined;
 
 // A diagnostic, off unless `WRITE_IST_KEY_LOG` asked for it (`key-log.ts`).
 void startKeyLog();
+
+// The keys, and how every hint names them, as this keyboard has them: a Mac's
+// (⌘, Control and Option each their own) or every other's (`Keyboard`,
+// 2026-12-06). Before anything is drawn.
+useKeyboard(keyboardOf(navigator.platform));
 
 /** The writer's days (ADR-0017). Created once; opened at launch, closed on quit. */
 let ledger: ReturnType<typeof openLedger> | undefined;

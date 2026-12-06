@@ -3,6 +3,11 @@
  * from its manifest (Alt+1 for the first), and Alt+Left and Alt+Right to step
  * to the tab either side, going round at the ends.
  *
+ * On a Mac, Control instead of Alt (⌃1), and Control+Tab and
+ * Control+Shift+Tab to step, as a Mac steps through any app's tabs: Option and
+ * a digit types a character there, and Option+Left and Option+Right move the
+ * caret a word (`Keyboard`, 2026-12-06).
+ *
  * The shell answers them. They are written here, as data, so the Keyboard
  * Shortcuts list can show the same chords the shell matches: it reads these
  * rather than keeping a second copy.
@@ -11,13 +16,13 @@ import { chordMatches, type Chord, type KeyPress } from "../screens/shortcuts.ts
 import type { WorkspaceManifest } from "./workspace.ts";
 
 /** The chord that selects the workspace with this manifest key. */
-export const workspaceChord = (key: string): Chord => ({ key, alt: true });
+export const workspaceChord = (key: string): Chord => ({ key, alt: true, mac: { key, ctrl: true } });
 
 /** Step to the tab on the left, or the last from the first. */
-export const PREVIOUS_WORKSPACE: Chord = { key: "ArrowLeft", alt: true };
+export const PREVIOUS_WORKSPACE: Chord = { key: "ArrowLeft", alt: true, mac: { key: "Tab", ctrl: true, shift: true } };
 
 /** Step to the tab on the right, or the first from the last. */
-export const NEXT_WORKSPACE: Chord = { key: "ArrowRight", alt: true };
+export const NEXT_WORKSPACE: Chord = { key: "ArrowRight", alt: true, mac: { key: "Tab", ctrl: true, shift: false } };
 
 /**
  * Which tab a key press asks for, counting from `from` (the tab selected now),
