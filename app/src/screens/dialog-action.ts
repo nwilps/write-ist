@@ -7,6 +7,7 @@
  * it its size and place in the row. A button something else already points at
  * can go without the `>` (`cursor: false`), and is lit the same.
  */
+import { keysDrawn } from "./drawn.ts";
 import { element } from "./element.ts";
 import { cursor } from "./menu.ts";
 import { keyName } from "./shortcuts.ts";
@@ -23,7 +24,7 @@ export function dialogAction(
   const button = element("button", { className: `new-project-dialog__action ${ACTION}`, type: kind }, [
     ...(withCursor ? [cursor()] : []),
     element("span", { textContent: label }),
-    ...(key === undefined ? [] : [element("span", { ariaHidden: "true", textContent: `[${keyName(key)}]` })]),
+    ...(key === undefined ? [] : [element("span", { ariaHidden: "true" }, keysDrawn(`[${keyName(key)}]`))]),
   ]);
   // As on Home: hover takes focus from the button the keys left it on, so only
   // one is ever lit. A field keeps its focus, or the pointer would stop the typing.

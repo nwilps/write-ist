@@ -19,7 +19,7 @@
 import { Bold, createElement, Italic, MessageSquareText, PanelLeftOpen, PanelRightOpen, Search, Underline, type IconNode } from "lucide";
 import type { EditorState } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
-import { chordHint, dropMenu, menuChord, element, scrollWindow, type DropMenu, type MenuEntry, type Toolbox } from "../../toolbox/index.ts";
+import { chordHint, drawKeys, dropMenu, keysDrawn, menuChord, element, scrollWindow, type DropMenu, type MenuEntry, type Toolbox } from "../../toolbox/index.ts";
 import { FIRST_SURFACE, type HostedSurface } from "../../surfaces/index.ts";
 import { commandById, hintOf, tableFor, whenKeyBindingsChange, type Command } from "./commands.ts";
 import { jumpToHeading, sceneHeadings, type SceneHeading } from "./scene-jump.ts";
@@ -61,7 +61,7 @@ function icon(node: IconNode): SVGElement {
 function row(label: string, hint: string, extra: Partial<HTMLButtonElement> = {}): HTMLButtonElement {
   return element("button", { type: "button", className: "panel__row", ...extra }, [
     element("span", { textContent: label }),
-    element("span", { className: "panel__hint", textContent: hint }),
+    element("span", { className: "panel__hint" }, keysDrawn(hint)),
   ]);
 }
 
@@ -183,7 +183,7 @@ export function sidePanels(
   // The rows that show a command's key, drawn again when the writer changes one.
   const hinted: [HTMLElement, Command][] = [];
   const stopHearingKeys = whenKeyBindingsChange(() => {
-    for (const [button, command] of hinted) button.querySelector(".panel__hint")!.textContent = hintOf(command) ?? "";
+    for (const [button, command] of hinted) drawKeys(button.querySelector(".panel__hint")!, hintOf(command) ?? "");
   });
   const typeRows = new Map<string, HTMLButtonElement>();
   const types = element(

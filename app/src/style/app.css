@@ -336,3 +336,33 @@ body {
   padding-left: var(--space-roomy);
   color: var(--colour-muted);
 }
+
+/*
+ * **A Mac's key symbols in a hint** (`keysDrawn` in `screens/drawn.ts`): each
+ * is a Lucide icon in the hint's own colour, its symbol kept beside it as text
+ * for a screen reader only.
+ */
+.key-glyph {
+  position: relative;
+  display: inline-flex;
+  vertical-align: var(--offset-key-glyph);
+}
+
+.key-glyph__icon {
+  width: var(--size-key-glyph);
+  height: var(--size-key-glyph);
+}
+
+.key-glyph__icon--mirrored {
+  transform: scaleX(-1);
+}
+
+.key-glyph__said {
+  position: absolute;
+  width: var(--size-unseen);
+  height: var(--size-unseen);
+  overflow: hidden;
+  /* Not clip-path: nothing on the desk clips (`background-ground.test.ts`). */
+  opacity: 0;
+  white-space: nowrap;
+}

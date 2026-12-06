@@ -27,7 +27,7 @@
  * arrive as data, so this draws and listens.
  */
 import { ChevronRight, CircleAlert, CirclePlus, Lock, RotateCcw, X } from "lucide";
-import { icon, tokenMilliseconds } from "./drawn.ts";
+import { icon, keysDrawn, tokenMilliseconds } from "./drawn.ts";
 import type { Project } from "../../../src/project/bundle.ts";
 import {
   DEFAULTS_ALL,
@@ -696,7 +696,7 @@ export function openSettingsDialog(into: HTMLElement, options: SettingsDialogOpt
       if (command.fixed) {
         const lock = element("span", { className: "settings__lock", role: "img", ariaLabel: "Locked" }, [icon(Lock, "settings__icon")]);
         chips.replaceChildren(
-          ...command.defaults.map((chord) => element("span", { className: "settings__chip settings__chip--fixed", textContent: chordName(chord) })),
+          ...command.defaults.map((chord) => element("span", { className: "settings__chip settings__chip--fixed" }, keysDrawn(chordName(chord)))),
           lock,
         );
         controls = [];
@@ -705,7 +705,7 @@ export function openSettingsDialog(into: HTMLElement, options: SettingsDialogOpt
       const keys = keysOf(command);
       controls = [];
       const drawn: HTMLElement[] = keys.map((chord, at) => {
-        const chip = element("button", { type: "button", className: "settings__chip", textContent: chordName(chord) });
+        const chip = element("button", { type: "button", className: "settings__chip" }, keysDrawn(chordName(chord)));
         chip.setAttribute("aria-label", `Change ${spoken}: ${chordName(chord)}`);
         chip.addEventListener("click", () => capture(chip, at));
         const remove = element("button", { type: "button", className: "settings__chip-remove", ariaLabel: `Remove ${chordName(chord)} from ${spoken}` }, [

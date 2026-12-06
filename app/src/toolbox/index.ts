@@ -104,11 +104,12 @@ export { chordHint, chordMatches, chordName, chordsOverlap, composing, isCapture
  */
 export { asksForRightClickMenu } from "../screens/shortcuts.ts";
 /**
- * A Lucide icon drawn for a sighted reader only (`aria-hidden`), and a timing
+ * A Lucide icon drawn for a sighted reader only (`aria-hidden`), a key hint
+ * with a Mac's key symbols drawn as Lucide icons (`keysDrawn`), and a timing
  * token read in milliseconds, as every screen draws and waits (the toolbox
  * survey, 1a).
  */
-export { icon, tokenMilliseconds } from "../screens/drawn.ts";
+export { drawKeys, icon, keysDrawn, tokenMilliseconds } from "../screens/drawn.ts";
 /**
  * Menu items every workspace with a writing area offers alike (the toolbox
  * survey, 1c and 1d): the spelling group on a misspelt word and the

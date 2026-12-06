@@ -294,6 +294,15 @@
   /** The save pill's icon (§4), a step up from the 14px of the panels. */
   --size-icon-large: 16px;
   /**
+   * **A Mac's key symbols in a hint** (⌘ ⌥ ⇧ ⌃ ↩, `keysDrawn`), drawn as
+   * Lucide icons (2026-12-06): as tall as the hint's own letters, whatever
+   * size the hint is, and sat down a little onto their baseline.
+   */
+  --size-key-glyph: 1em;
+  --offset-key-glyph: -0.15em;
+  /** The size of text kept for a screen reader and hidden from sight. */
+  --size-unseen: 1px;
+  /**
    * How faint the save icon is: dimmed while there is unsaved work, and the
    * low point of each pulse while saving.
    */

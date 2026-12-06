@@ -21,6 +21,7 @@
 import { glanceAt, type KeyGroup } from "../shell/hotkeys.ts";
 import { dialogAction } from "./dialog-action.ts";
 import { dialogKeys } from "./dialog-keys.ts";
+import { keysDrawn } from "./drawn.ts";
 import { element } from "./element.ts";
 import { chordHint } from "./shortcuts.ts";
 
@@ -71,7 +72,7 @@ export function columnsOf(sections: readonly KeyGroup[]): readonly (readonly Key
 }
 
 /** A key, drawn as the menus draw theirs beside a command: plain, dim text, for reading, not for pressing. */
-const keyHint = (hint: string): HTMLElement => element("span", { className: "shortcuts__key", textContent: hint });
+const keyHint = (hint: string): HTMLElement => element("span", { className: "shortcuts__key" }, keysDrawn(hint));
 
 function drawSection(section: KeyGroup): HTMLElement {
   return element("section", { className: "shortcuts__group" }, [

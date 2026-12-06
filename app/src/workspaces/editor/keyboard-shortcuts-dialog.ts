@@ -11,7 +11,7 @@
  * can be taken out whole.
  */
 import { FIRST_SURFACE, type HostedSurface } from "../../surfaces/index.ts";
-import { chordHint, element, onMac, type KeyGlance } from "../../toolbox/index.ts";
+import { chordHint, element, keysDrawn, onMac, type KeyGlance } from "../../toolbox/index.ts";
 
 /** The element types Tab steps through, by the names the surface gives them. */
 export function tabCircuit(surface: HostedSurface = FIRST_SURFACE): readonly string[] {
@@ -19,7 +19,7 @@ export function tabCircuit(surface: HostedSurface = FIRST_SURFACE): readonly str
 }
 
 /** A key, drawn as the menus draw theirs beside a command: plain, dim text, for reading, not for pressing. */
-const keyHint = (hint: string): HTMLElement => element("span", { className: "shortcuts__key", textContent: hint });
+const keyHint = (hint: string): HTMLElement => element("span", { className: "shortcuts__key" }, keysDrawn(hint));
 
 /**
  * The Tab order as View ▸ Hotkeys draws it after the surface's keys, and how

@@ -31,6 +31,7 @@
  */
 import { Check, createElement, Minus, Plus, type IconNode } from "lucide";
 import { canTakeFocus } from "../screens/dialog-focus.ts";
+import { drawKeys, keysDrawn } from "../screens/drawn.ts";
 import { element } from "../screens/element.ts";
 import { asksForMenu, isCapturedKey } from "../screens/shortcuts.ts";
 
@@ -202,12 +203,12 @@ export function menuList(
     }
     const { hint } = entry;
     if (typeof hint === "string") {
-      button.append(element("span", { className: "drop-menu__hint", textContent: hint }));
+      button.append(element("span", { className: "drop-menu__hint" }, keysDrawn(hint)));
     } else if (hint !== undefined) {
       const shown = element("span", { className: "drop-menu__hint" });
       button.append(shown);
       marks.push(() => {
-        shown.textContent = hint() ?? "";
+        drawKeys(shown, hint() ?? "");
         shown.hidden = shown.textContent === "";
       });
     }
