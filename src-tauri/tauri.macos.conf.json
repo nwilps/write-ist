@@ -1,0 +1,20 @@
+{
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Write-ist",
+        "width": 1344,
+        "height": 820,
+        "minWidth": 560,
+        "minHeight": 420,
+        "resizable": true
+      }
+    ]
+  },
+  "bundle": {
+    "macOS": {
+      "minimumSystemVersion": "11.0"
+    }
+  }
+}

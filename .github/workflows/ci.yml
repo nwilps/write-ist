@@ -162,7 +162,7 @@ jobs:
       matrix:
         os: [macos-15, macos-15-intel, macos-26, macos-26-intel]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
 
@@ -172,6 +172,8 @@ jobs:
           cache: npm
 
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
 
       - uses: swatinem/rust-cache@v2
         with:
@@ -195,12 +197,15 @@ jobs:
       # starts. That line, new since the launch, is the check. GitHub's macOS
       # runners have a desktop, so a window can open. The bundle is a plain
       # `.app` for this check only; what Write-ist ships as is Noah's call.
+      # It is universal, one app for Apple Silicon and Intel (Alex, 2026-12-06),
+      # so each runner launches the half for its own chip.
       - name: The application launches
-        timeout-minutes: 15
+        timeout-minutes: 25
         run: |
-          npx tauri build --debug --bundles app
-          app="$(ls -d src-tauri/target/debug/bundle/macos/*.app)"
+          npx tauri build --debug --bundles app --target universal-apple-darwin
+          app="$(ls -d src-tauri/target/universal-apple-darwin/debug/bundle/macos/*.app)"
           file "$app/Contents/MacOS/"*
+          lipo "$app/Contents/MacOS/write-ist" -verify_arch arm64 x86_64
           ledger="$HOME/Library/Application Support/app.write-ist/ledger.txt"
           before=$(cat "$ledger" 2>/dev/null | wc -l)
           open "$app"
