@@ -159,9 +159,23 @@ describe("Notes' and Plan's keys, declared the same way (ADR-0045, amended 2026-
     offerWorkspaces(WORKSPACES);
     expect(rowsOf("notes")).toEqual([
       { id: "notes-spellcheck", label: "Spellcheck", defaults: [{ key: ";", mod: true }], fixed: false, scope: "notes", heading: "Notes" },
-      // The caret five lines up or down, as on the paper (2026-12-05).
-      { id: "notes-five-lines-up", label: "Up Five Lines", defaults: [{ key: "ArrowUp", mod: true }], fixed: false, scope: "notes", heading: "Notes" },
-      { id: "notes-five-lines-down", label: "Down Five Lines", defaults: [{ key: "ArrowDown", mod: true }], fixed: false, scope: "notes", heading: "Notes" },
+      // The caret five lines up or down, as on the paper (2026-12-05); with Option too on a Mac, where ⌘Up is the start (2026-12-06).
+      {
+        id: "notes-five-lines-up",
+        label: "Up Five Lines",
+        defaults: [{ key: "ArrowUp", mod: true, mac: { key: "ArrowUp", mod: true, alt: true } }],
+        fixed: false,
+        scope: "notes",
+        heading: "Notes",
+      },
+      {
+        id: "notes-five-lines-down",
+        label: "Down Five Lines",
+        defaults: [{ key: "ArrowDown", mod: true, mac: { key: "ArrowDown", mod: true, alt: true } }],
+        fixed: false,
+        scope: "notes",
+        heading: "Notes",
+      },
       { id: "notes-context-menu", label: "Right-Click Menu", defaults: [{ key: "Enter", mod: true, alt: true }], fixed: false, scope: "notes", heading: "Notes" },
       // Notes has a writing area: the text-editing keys are listed under it, locked (the toolbox survey, 1d).
       { id: "notes-typing-cut", label: "Cut", defaults: [{ key: "x", mod: true }], fixed: true, scope: "notes", heading: "Notes" },

@@ -3,8 +3,9 @@
 //! `WRITE_IST_KEY_LOG=1` in the environment Write-ist starts in, and the
 //! webview writes one line of JSON for each key event to
 //! `write-ist-key-log.jsonl` in the system's temporary folder (`/tmp` on
-//! Linux): when it was sent, when it arrived, what handling it cost, and
-//! whether a held key's repeat was dropped. Never a character typed, never a
+//! Linux, the `$TMPDIR` under `/var/folders` on a Mac): when it was sent,
+//! when it arrived, what handling it cost, and whether a held key's repeat
+//! was dropped. Never a character typed, never a
 //! word of the script — the webview leaves those out before a line is made
 //! (`app/src/key-log.ts`). The file is begun again at each start, and where it
 //! is is printed when Write-ist starts.

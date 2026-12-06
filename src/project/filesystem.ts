@@ -68,6 +68,18 @@ export interface Filesystem {
   exists(path: string): Promise<boolean>;
 
   /**
+   * Whether two paths are one file on disk now, however each is spelled.
+   *
+   * A path's spelling cannot say this on macOS: APFS ignores case unless it
+   * was formatted case-sensitive, so `Manuscript.fountain` there may be the
+   * manuscript or another file, by disk. The disk is asked (device and inode).
+   * Where the platform cannot say, the spellings decide (`samePath`).
+   * **Never rejects:** a path that is absent or cannot be read is no file, and
+   * the same as nothing.
+   */
+  sameFile(a: string, b: string): Promise<boolean>;
+
+  /**
    * When a file was last written, or `undefined` when that cannot be said.
    *
    * **Never rejects.** It orders the projects list (most recently edited

@@ -94,6 +94,81 @@ fn commit(landed: &Landed, temporary: &Path, path: &Path, sequence: u64) -> std:
     Ok(())
 }
 
+/// Let a file the writer chose in a save dialog be written the way every file
+/// is: **through a temporary file of its own beside it** (`commit_write`).
+///
+/// The dialog lets the webview write the one file the writer chose, and only
+/// that one. Inside the home folder the temporary file is allowed anyway; on
+/// another disk (`/Volumes/…` on a Mac, `/media/…` on Linux) it is not, and an
+/// export there failed before a byte was written. This allows the temporary
+/// file, and only when it is that file's own (`is_temporary_for`) and the
+/// file itself is already allowed — so it lets nothing new be written.
+#[tauri::command]
+fn allow_write_beside(app: tauri::AppHandle, temporary: String, path: String) -> Result<(), String> {
+    use tauri_plugin_fs::FsExt;
+    let (temporary, path) = (Path::new(&temporary), Path::new(&path));
+    if !is_temporary_for(temporary, path) {
+        return Err("That is not the file's own temporary file.".to_string());
+    }
+    let scope = app.fs_scope();
+    if !scope.is_allowed(path) {
+        return Err("Write-ist was not given that file.".to_string());
+    }
+    scope.allow_file(temporary).map_err(|error| error.to_string())
+}
+
+/// Whether `temporary` is `path`'s own temporary file: in the same folder,
+/// named `<its name>.writing-<number>`, as `app/src/tauri-filesystem.ts` names it.
+fn is_temporary_for(temporary: &Path, path: &Path) -> bool {
+    let (Some(name), Some(own)) = (path.file_name(), temporary.file_name()) else {
+        return false;
+    };
+    let (Some(name), Some(own)) = (name.to_str(), own.to_str()) else {
+        return false;
+    };
+    temporary.parent() == path.parent()
+        && own
+            .strip_prefix(name)
+            .and_then(|rest| rest.strip_prefix(".writing-"))
+            .is_some_and(|number| !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// Whether nothing is there at all — as opposed to something Write-ist may not
+/// look at.
+///
+/// The plugin's `exists` answers "no" for both. On a Mac that matters: a writer
+/// who answers *Don't Allow* when macOS asks whether Write-ist may use the
+/// Documents folder got an empty Home, as on a first run, and no reason. This
+/// answers `true` only when the path is truly absent, and fails, saying why,
+/// when the system refused to say. Only inside the home folder, which is all
+/// the webview may read (`capabilities/default.json`).
+#[tauri::command(async)]
+fn is_absent(app: tauri::AppHandle, path: String) -> Result<bool, String> {
+    use tauri::Manager;
+    let home = app.path().home_dir().map_err(|error| error.to_string())?;
+    let path = Path::new(&path);
+    if !path.starts_with(&home) {
+        return Err("Write-ist only looks inside your home folder.".to_string());
+    }
+    absent(path).map_err(|error| refused(&error))
+}
+
+fn absent(path: &Path) -> std::io::Result<bool> {
+    path.try_exists().map(|there| !there)
+}
+
+/// What to tell the writer when the system would not let Write-ist in.
+fn refused(error: &std::io::Error) -> String {
+    if error.kind() != std::io::ErrorKind::PermissionDenied {
+        return error.to_string();
+    }
+    if cfg!(target_os = "macos") {
+        "macOS has not allowed Write-ist to use this folder. You can allow it in System Settings ▸ Privacy & Security ▸ Files & Folders, then reopen Write-ist.".to_string()
+    } else {
+        format!("The system did not allow Write-ist to use this folder. {error}")
+    }
+}
+
 /// The folder inside `Documents` that holds every project (ADR-0016), as
 /// `PROJECTS_FOLDER` in `app/src/tauri-filesystem.ts` names it.
 const PROJECTS_FOLDER: &str = "write-ist";
@@ -212,6 +287,143 @@ fn drop_title_bar(app: &mut tauri::App) {
 #[cfg(not(target_os = "linux"))]
 fn drop_title_bar(_app: &mut tauri::App) {}
 
+/// What the webview is told when one of the menu bar's items that are the
+/// application's own is chosen (`mac_menu_bar`): `main.ts` listens for it.
+#[cfg(target_os = "macos")]
+const MAC_MENU_EVENT: &str = "mac-menu";
+
+/// The ids of the menu bar's own items, which are also what `MAC_MENU_EVENT` says.
+#[cfg(target_os = "macos")]
+const SETTINGS_ON_MACOS: &str = "settings";
+#[cfg(target_os = "macos")]
+const CLOSE_ON_MACOS: &str = "close";
+#[cfg(target_os = "macos")]
+const QUIT_ON_MACOS: &str = "quit";
+
+/// **The macOS menu bar** (2026-12-06): Tauri's default, with three items of
+/// the application's own in place of the system's.
+///
+/// - **Quit Write-ist (⌘Q)** closes the window, as its close button does, so
+///   the project closes and saves first (ADR-0028). The system's Quit sends
+///   `terminate:`, which ends the application at once: no close request
+///   reaches the window, so `main.ts` never closed the project, whatever was
+///   typed in autosave's last pause was lost, and the ledger's session was
+///   left open. The Dock's Quit and logging out still send `terminate:` (tao
+///   answers no `applicationShouldTerminate`), and cost at most that pause.
+/// - **Settings… (⌘,)**, where every Mac app keeps it: the webview opens
+///   Settings over the screen it is on.
+/// - **File ▸ Close (⌘W)** asks the webview, which closes the project back to
+///   Home, as Escape does, or on Home closes the window (and so quits). The
+///   system's Close Window closed the window from anywhere, which quit.
+///
+/// Built whole rather than taken from `Menu::default` and changed, so no item
+/// is found by its English name. The Window and Help menus keep Tauri's ids,
+/// which tell macOS they are the Window and Help menus.
+#[cfg(target_os = "macos")]
+fn mac_menu_bar(app: &mut tauri::App) {
+    use tauri::menu::{
+        AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu, HELP_SUBMENU_ID, WINDOW_SUBMENU_ID,
+    };
+    use tauri::{Emitter, Manager};
+    let made = (|| -> tauri::Result<Menu<tauri::Wry>> {
+        let handle = app.handle();
+        let name = app.package_info().name.clone();
+        let config = app.config();
+        let about = AboutMetadata {
+            name: Some(name.clone()),
+            version: Some(app.package_info().version.to_string()),
+            copyright: config.bundle.copyright.clone(),
+            authors: config.bundle.publisher.clone().map(|publisher| vec![publisher]),
+            ..Default::default()
+        };
+        let application = Submenu::with_items(
+            handle,
+            name.clone(),
+            true,
+            &[
+                &PredefinedMenuItem::about(handle, None, Some(about))?,
+                &PredefinedMenuItem::separator(handle)?,
+                &MenuItem::with_id(handle, SETTINGS_ON_MACOS, "Settings…", true, Some("CmdOrCtrl+,"))?,
+                &PredefinedMenuItem::separator(handle)?,
+                &PredefinedMenuItem::services(handle, None)?,
+                &PredefinedMenuItem::separator(handle)?,
+                &PredefinedMenuItem::hide(handle, None)?,
+                &PredefinedMenuItem::hide_others(handle, None)?,
+                &PredefinedMenuItem::show_all(handle, None)?,
+                &PredefinedMenuItem::separator(handle)?,
+                &MenuItem::with_id(handle, QUIT_ON_MACOS, format!("Quit {name}"), true, Some("CmdOrCtrl+Q"))?,
+            ],
+        )?;
+        let file = Submenu::with_items(
+            handle,
+            "File",
+            true,
+            &[&MenuItem::with_id(handle, CLOSE_ON_MACOS, "Close", true, Some("CmdOrCtrl+W"))?],
+        )?;
+        let edit = Submenu::with_items(
+            handle,
+            "Edit",
+            true,
+            &[
+                &PredefinedMenuItem::undo(handle, None)?,
+                &PredefinedMenuItem::redo(handle, None)?,
+                &PredefinedMenuItem::separator(handle)?,
+                &PredefinedMenuItem::cut(handle, None)?,
+                &PredefinedMenuItem::copy(handle, None)?,
+                &PredefinedMenuItem::paste(handle, None)?,
+                &PredefinedMenuItem::select_all(handle, None)?,
+            ],
+        )?;
+        let view = Submenu::with_items(handle, "View", true, &[&PredefinedMenuItem::fullscreen(handle, None)?])?;
+        let window = Submenu::with_id_and_items(
+            handle,
+            WINDOW_SUBMENU_ID,
+            "Window",
+            true,
+            &[
+                &PredefinedMenuItem::minimize(handle, None)?,
+                &PredefinedMenuItem::maximize(handle, None)?,
+                &PredefinedMenuItem::separator(handle)?,
+                &PredefinedMenuItem::bring_all_to_front(handle, None)?,
+            ],
+        )?;
+        let help = Submenu::with_id_and_items(handle, HELP_SUBMENU_ID, "Help", true, &[])?;
+        Menu::with_items(handle, &[&application, &file, &edit, &view, &window, &help])
+    })();
+    let menu = match made {
+        Ok(menu) => menu,
+        Err(error) => {
+            // Tauri's own menu is left, so the window still has one; ⌘Q then quits without saving.
+            eprintln!("Write-ist could not make its menu bar: {error}");
+            return;
+        }
+    };
+    if let Err(error) = app.set_menu(menu) {
+        eprintln!("Write-ist could not use its menu bar: {error}");
+        return;
+    }
+    app.on_menu_event(|app, event| {
+        let id = event.id().as_ref();
+        if id == QUIT_ON_MACOS {
+            match app.get_webview_window("main") {
+                Some(window) => {
+                    if let Err(error) = window.close() {
+                        eprintln!("Write-ist could not ask its window to close: {error}");
+                    }
+                }
+                None => app.exit(0),
+            }
+        } else if id == SETTINGS_ON_MACOS || id == CLOSE_ON_MACOS {
+            if let Err(error) = app.emit(MAC_MENU_EVENT, id) {
+                eprintln!("Write-ist could not pass on {id} from the menu bar: {error}");
+            }
+        }
+    });
+}
+
+#[cfg(not(target_os = "macos"))]
+fn mac_menu_bar(_app: &mut tauri::App) {}
+
 /// The writer's own words live in the application's data folder, outside every
 /// bundle. The dictionary is read on a thread of its own at start-up so the
 /// first pass does not wait for it — and nothing waits for it before the window.
@@ -244,11 +456,14 @@ pub fn run() {
         .manage(key_log::KeyLog::from_env())
         .setup(|app| {
             drop_title_bar(app);
+            mac_menu_bar(app);
             start_spelling(app);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             commit_write,
+            allow_write_beside,
+            is_absent,
             move_folder,
             remove_empty_folder,
             exile_project,
@@ -294,6 +509,38 @@ mod tests {
         let path = folder.0.join(name);
         fs::write(&path, text).unwrap();
         path
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_the_system_will_not_open_is_not_called_absent() {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = Folder::new("refused");
+        let locked = folder.0.join("locked");
+        fs::create_dir(&locked).unwrap();
+        let inside = locked.join("write-ist");
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+        let answer = absent(&inside);
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+        // (Run as root, nothing is ever refused, and this would fail.)
+        let error = answer.expect_err("a refusal is not an absence");
+        assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
+        assert!(refused(&error).contains("allow"));
+        assert!(absent(&inside).unwrap(), "with the folder open again, it is simply not there");
+        assert!(!absent(&locked).unwrap());
+    }
+
+    #[test]
+    fn a_files_own_temporary_file_is_its_name_and_a_write_number_beside_it() {
+        let path = Path::new("/Volumes/Stick/Night Ferry.pdf");
+        assert!(is_temporary_for(Path::new("/Volumes/Stick/Night Ferry.pdf.writing-1765040000123"), path));
+        // Not another file, not another folder, and not a number with more after it.
+        assert!(!is_temporary_for(Path::new("/Volumes/Stick/Other.pdf.writing-1"), path));
+        assert!(!is_temporary_for(Path::new("/Volumes/Elsewhere/Night Ferry.pdf.writing-1"), path));
+        assert!(!is_temporary_for(Path::new("/Volumes/Stick/Night Ferry.pdf.writing-"), path));
+        assert!(!is_temporary_for(Path::new("/Volumes/Stick/Night Ferry.pdf.writing-1/x"), path));
+        assert!(!is_temporary_for(Path::new("/Volumes/Stick/Night Ferry.pdf.writing-1.app"), path));
+        assert!(!is_temporary_for(Path::new("/Volumes/Stick/Night Ferry.pdf"), path));
     }
 
     #[test]

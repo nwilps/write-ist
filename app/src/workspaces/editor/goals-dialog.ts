@@ -27,7 +27,7 @@ import { MAXIMUM_GOAL } from "../../../../src/goals/history.ts";
 import type { Weekday } from "../../../../src/goals/day.ts";
 import { SPRINT_DEFAULT, SPRINT_MAXIMUM, SPRINT_MINIMUM } from "../../../../src/goals/sprint.ts";
 import type { GoalsView } from "../../../../src/goals/tracker.ts";
-import { dialogAction, dialogKeys, dialogToggle, element } from "../../toolbox/index.ts";
+import { composing, dialogAction, dialogKeys, dialogToggle, element } from "../../toolbox/index.ts";
 
 export interface GoalsDialogOptions {
   /** The goals as they stand now. */
@@ -179,7 +179,7 @@ export function openGoalsDialog(into: HTMLElement, options: GoalsDialogOptions):
   goalBox.addEventListener("change", applyDaily);
   // Before `dialogKeys` ends the edit: a second Escape straight after closes the dialog.
   goalBox.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && typedUnapplied) applyDaily();
+    if (event.key === "Escape" && typedUnapplied && !composing(event)) applyDaily();
   });
   for (const [day, button] of dayButtons) {
     button.addEventListener("click", () => {
@@ -227,7 +227,7 @@ export function openGoalsDialog(into: HTMLElement, options: GoalsDialogOptions):
   };
   sprintBox.addEventListener("change", () => settleSprint());
   sprintBox.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") settleSprint();
+    if (event.key === "Escape" && !composing(event)) settleSprint();
   });
   const startSprint = (): void => {
     const target = settleSprint();
@@ -330,7 +330,7 @@ export function openGoalsDialog(into: HTMLElement, options: GoalsDialogOptions):
   // After `dialogKeys`, so this is only the Enter it left: in a number being
   // edited, or on nothing that has a use for it.
   modal.addEventListener("keydown", (event) => {
-    if (event.key !== "Enter" || event.defaultPrevented) return;
+    if (event.key !== "Enter" || event.defaultPrevented || composing(event)) return;
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     event.preventDefault();
     if (event.target === goalBox) applyDaily();

@@ -9,7 +9,7 @@
 import { exists, mkdir, readDir, readFile, stat, writeFile } from "@tauri-apps/plugin-fs";
 import { invoke } from "@tauri-apps/api/core";
 import { appLocalDataDir, documentDir, join } from "@tauri-apps/api/path";
-import type { DirectoryEntry, Filesystem } from "../../src/project/filesystem.ts";
+import { samePath, type DirectoryEntry, type Filesystem } from "../../src/project/filesystem.ts";
 
 /**
  * The number of the last write begun.
@@ -24,7 +24,10 @@ export const tauriFilesystem: Filesystem = {
   async readDirectory(path: string): Promise<readonly DirectoryEntry[]> {
     // Absent reads as empty: a writer who has never imported anything has no
     // default location yet, and that is a first run rather than an error.
-    if (!(await exists(path))) return [];
+    // `exists` also says no to a folder the system will not let Write-ist
+    // into — macOS's Documents folder, refused — so a no is checked
+    // (`is_absent`), and a refusal rejects with the reason, not an empty list.
+    if (!(await exists(path)) && (await invoke<boolean>("is_absent", { path }))) return [];
     const entries = await readDir(path);
     return entries.map((entry) => ({ name: entry.name, isDirectory: entry.isDirectory }));
   },
@@ -51,7 +54,19 @@ export const tauriFilesystem: Filesystem = {
     // late, the command throws it away instead of putting older words over newer.
     const sequence = ++written;
     const temporary = `${path}.writing-${sequence}`;
-    await writeFile(temporary, bytes);
+    try {
+      await writeFile(temporary, bytes);
+    } catch (refused) {
+      // A file chosen in a save dialog on another disk — an export to a USB
+      // stick — is allowed, but its temporary file is not. Ask for that one
+      // file and try once more; anywhere else the refusal stands.
+      try {
+        await invoke("allow_write_beside", { temporary, path });
+      } catch {
+        throw refused;
+      }
+      await writeFile(temporary, bytes);
+    }
     await invoke("commit_write", { temporary, path, sequence });
   },
 
@@ -61,6 +76,18 @@ export const tauriFilesystem: Filesystem = {
 
   async exists(path: string): Promise<boolean> {
     return exists(path);
+  },
+
+  async sameFile(a: string, b: string): Promise<boolean> {
+    // Device and inode, as `stat` reads them through the link; Windows gives
+    // neither, and there the spellings decide (a Windows path ignores case).
+    try {
+      const [first, second] = await Promise.all([stat(a), stat(b)]);
+      if (first.dev === null || first.ino === null || second.dev === null || second.ino === null) return samePath(a, b);
+      return first.dev === second.dev && first.ino === second.ino;
+    } catch {
+      return false;
+    }
   },
 
   async modifiedAt(path: string): Promise<Date | undefined> {

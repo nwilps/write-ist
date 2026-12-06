@@ -10,6 +10,7 @@
 
 .autocomplete {
   position: relative;
+  -webkit-user-select: none; /* WebKit knows only this spelling (2026-12-06). */
   user-select: none;
   pointer-events: none;
 }

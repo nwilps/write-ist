@@ -567,7 +567,8 @@ describe("Sketch, a workspace registered only in this test, through its toolbox 
     expect(listedHotkeys().map((row) => row.id)).not.toContain("sketch-tidy");
     // Add Comment is the Editor's declared command, in its table: listed under the Editor's name.
     expect(glanceAt("editor").map((section) => section.heading)).toEqual(["Editor", "Screenplay", "Everywhere"]);
-    expect(glanceAt("editor")[0]!.rows).toContainEqual({ label: "Add Comment", chords: [{ key: "m", mod: true }] });
+    // ⇧⌘M on a Mac, where ⌘M minimizes (2026-12-06).
+    expect(glanceAt("editor")[0]!.rows).toContainEqual({ label: "Add Comment", chords: [{ key: "m", mod: true, mac: { key: "m", mod: true, shift: true } }] });
     expect(glanceAt("sketch").map((section) => section.heading)).toEqual(["Everywhere"]);
     expect(viewRows().join("\n")).not.toContain("Sketch");
   });

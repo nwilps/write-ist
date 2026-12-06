@@ -11,7 +11,7 @@
  * at it, and no record of it is kept (ADR-0009).
  */
 import type { Project } from "./bundle.ts";
-import { draftFileAt, DRAFTS_INDEX_REFUSAL, isDraftsIndexAt } from "./drafts.ts";
+import { asTheProjectSpellsIt, draftFileAt, DRAFTS_INDEX_REFUSAL, isDraftsIndexAt } from "./drafts.ts";
 import type { Filesystem } from "./filesystem.ts";
 
 /** The name offered in the save dialog: the project's own, with the copy's extension (`fountain`). */
@@ -34,7 +34,10 @@ export async function saveCopy(
   bytes: Uint8Array,
   destination: string,
 ): Promise<void> {
-  const draft = draftFileAt(project, destination);
+  // Asked of the file the destination is on disk: on macOS `Manuscript.fountain` is
+  // usually the manuscript (`asTheProjectSpellsIt`).
+  const target = await asTheProjectSpellsIt(filesystem, project, destination);
+  const draft = draftFileAt(project, target);
   if (draft?.kind === "open") {
     throw new Error(
       "That is the project's own manuscript. A copy there would leave out your comments " +
@@ -44,6 +47,6 @@ export async function saveCopy(
   if (draft?.kind === "locked") {
     throw new Error(`That is Draft ${draft.name}, which is locked and never written over. Choose another place.`);
   }
-  if (isDraftsIndexAt(project, destination)) throw new Error(`${DRAFTS_INDEX_REFUSAL} Choose another place.`);
+  if (isDraftsIndexAt(project, target)) throw new Error(`${DRAFTS_INDEX_REFUSAL} Choose another place.`);
   await filesystem.writeFile(destination, bytes);
 }

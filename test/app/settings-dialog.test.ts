@@ -20,7 +20,7 @@ import {
 } from "../../app/src/screens/settings.ts";
 import { mountGround } from "../../app/src/background/ground.ts";
 import { listedHotkeys, offerWorkspaces, reservedKeys } from "../../app/src/shell/hotkeys.ts";
-import { CAPTURES_KEYS, isCapturedKey } from "../../app/src/screens/shortcuts.ts";
+import { CAPTURES_KEYS, isCapturedKey, useKeyboard } from "../../app/src/screens/shortcuts.ts";
 import {
   commandById,
   commandForKey,
@@ -986,6 +986,21 @@ describe("Hotkeys", () => {
     expect(button(modal, "Add a key for Search")).not.toBeNull();
     // Its own keys: nothing to reset.
     expect(button(modal, "Reset Search to its own keys")).toBeNull();
+  });
+
+  it("on a Mac, offers no reset for a key that is still its own, Mac form and all (2026-12-06)", () => {
+    // Seen on a Mac: Redo, on its own ⇧⌘Z, offered ↺ to put back its own
+    // keys, because it was compared with the PC's Ctrl+Y.
+    useKeyboard("mac");
+    try {
+      const { modal } = openKeys();
+      expect(chipsOf(modal, "Redo")).toEqual(["⇧⌘Z"]);
+      expect(button(modal, "Reset Redo to its own keys")).toBeNull();
+      expect(chipsOf(modal, "Add Comment")).toEqual(["⇧⌘M"]);
+      expect(button(modal, "Reset Add Comment to its own keys")).toBeNull();
+    } finally {
+      useKeyboard("other");
+    }
   });
 
   it("shows Blank for a command with no key, and a + to give it one", () => {

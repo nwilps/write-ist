@@ -18,7 +18,7 @@ import type { ScreenplayDocument } from "../screenplay/document.ts";
 import { DEFAULT_FORMATTING, type Formatting } from "../screenplay/formatting.ts";
 import { renderPdf, type CourierPrimeFaces } from "../pdf/render.ts";
 import type { Project } from "./bundle.ts";
-import { draftFileAt, DRAFTS_INDEX_REFUSAL, isDraftsIndexAt } from "./drafts.ts";
+import { asTheProjectSpellsIt, draftFileAt, DRAFTS_INDEX_REFUSAL, isDraftsIndexAt } from "./drafts.ts";
 import type { Filesystem } from "./filesystem.ts";
 
 /** The name offered in the save dialog: the project's own, with `.pdf`. */
@@ -45,14 +45,17 @@ export async function exportPdf(
   formatting: Formatting = DEFAULT_FORMATTING,
   emphasis: PdfEmphasis = PLAIN_EMPHASIS,
 ): Promise<void> {
-  const draft = draftFileAt(project, destination);
+  // Asked of the file the destination is on disk: on macOS `Manuscript.fountain` is
+  // usually the manuscript (`asTheProjectSpellsIt`).
+  const target = await asTheProjectSpellsIt(filesystem, project, destination);
+  const draft = draftFileAt(project, target);
   if (draft?.kind === "open") {
     throw new Error("That is the project's own manuscript. Choose another place for the PDF.");
   }
   if (draft?.kind === "locked") {
     throw new Error(`That is Draft ${draft.name}, which is locked and never written over. Choose another place for the PDF.`);
   }
-  if (isDraftsIndexAt(project, destination)) throw new Error(`${DRAFTS_INDEX_REFUSAL} Choose another place for the PDF.`);
+  if (isDraftsIndexAt(project, target)) throw new Error(`${DRAFTS_INDEX_REFUSAL} Choose another place for the PDF.`);
   const all = pdfPagesOf(document, formatting, emphasis);
   const problem = range === undefined ? undefined : pageRangeProblem(range, all.pages.length);
   if (problem !== undefined) throw new Error(problem);

@@ -62,6 +62,7 @@ import { PLAN_FILE, planSession, readPlan, type PlanSession } from "../../../../
 import { STRUCTURE_SHEETS, layoutBeats } from "../../../../src/plan/structure.ts";
 import {
   asksForRightClickMenu,
+  composing,
   chordMatches,
   declareHotkeys,
   element,
@@ -121,7 +122,8 @@ const PLAN_KEYS = declareHotkeys({ id: "plan", name: "Plan" }, [
   // Enter opens the card under the outline, or makes one on an empty square; F2 renames, as a note's tab does.
   { id: "open", label: "Open Card", chord: { key: "Enter" } },
   { id: "rename", label: "Rename Card", chord: { key: "F2" } },
-  { id: "delete", label: "Delete Card", chord: { key: "Delete", alsoKeys: ["Backspace"] } },
+  // A Mac's delete key is Backspace (⌫); Delete (⌦) is Fn and it.
+  { id: "delete", label: "Delete Card", chord: { key: "Delete", alsoKeys: ["Backspace"], mac: { key: "Backspace", alsoKeys: ["Delete"] } } },
 ]);
 
 export const planWorkspace: WorkspaceManifest = {
@@ -632,6 +634,7 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     };
     input.addEventListener("blur", () => finish(true));
     input.addEventListener("keydown", (event) => {
+      if (composing(event)) return;
       if (event.key === "Enter") {
         event.preventDefault();
         finish(true);
@@ -1054,7 +1057,7 @@ function cardPanel(toolbox: Toolbox, id: string, actions: PanelActions) {
   };
   // From the title, Enter or Tab goes on to the description. In the description they are its own: a new line, and on.
   title.addEventListener("keydown", (event) => {
-    if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    if (composing(event) || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
     if (event.key !== "Enter" && event.key !== "Tab") return;
     event.preventDefault();
     writeDescription();
@@ -1062,7 +1065,7 @@ function cardPanel(toolbox: Toolbox, id: string, actions: PanelActions) {
   // Escape in a field leaves the field, back to the grid with the outline on this card; it is not Home.
   for (const field of [title, description] as HTMLElement[]) {
     field.addEventListener("keydown", (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || composing(event)) return;
       event.preventDefault();
       event.stopPropagation();
       field.blur();

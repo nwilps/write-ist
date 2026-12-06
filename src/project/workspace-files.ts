@@ -298,6 +298,9 @@ function scopedDisk(filesystem: Filesystem, rootsNow: () => readonly string[], s
     writeFile: async (path, bytes) => filesystem.writeFile(file(path), bytes),
     createDirectory: async (path) => filesystem.createDirectory(folder(path)),
     exists: async (path) => filesystem.exists(file(path)),
+    // Only against a declared file: whether a place chosen outside the workspace is
+    // one of its own (an export, on a disk that ignores case). Reads nothing.
+    sameFile: async (a, b) => filesystem.sameFile(a, file(b)),
     modifiedAt: async (path) => filesystem.modifiedAt(file(path)),
     appendFile: async (path, bytes) => filesystem.appendFile(file(path), bytes),
     moveFile: async (from, to) => filesystem.moveFile(file(from), file(to)),
@@ -315,9 +318,16 @@ function scopedDisk(filesystem: Filesystem, rootsNow: () => readonly string[], s
 /**
  * The `Filesystem` port for an export, which writes outside the project: it
  * writes only through `write` — the toolbox's `writeChosen`, to the place the
- * writer has just chosen — and does nothing else at all.
+ * writer has just chosen — and does nothing else at all, but answer
+ * `sameFile` through `sameFile` when one is given: the workspace's own disk
+ * (`WorkspaceFiles.disk`), which answers only of its declared files, so an
+ * export can tell that the chosen place is one of them under another
+ * spelling (`asTheProjectSpellsIt`). Without one, that question is refused too.
  */
-export function chosenPlaceDisk(write: (path: string, bytes: Uint8Array) => Promise<void>): Filesystem {
+export function chosenPlaceDisk(
+  write: (path: string, bytes: Uint8Array) => Promise<void>,
+  sameFile?: (a: string, b: string) => Promise<boolean>,
+): Filesystem {
   const never = async (path: string): Promise<never> => {
     throw new NotDeclared(`An export writes only where it was asked to, so ${path} has been left alone.`);
   };
@@ -327,6 +337,7 @@ export function chosenPlaceDisk(write: (path: string, bytes: Uint8Array) => Prom
     writeFile: write,
     createDirectory: never,
     exists: never,
+    sameFile: sameFile ?? never,
     modifiedAt: never,
     appendFile: never,
     moveFile: never,

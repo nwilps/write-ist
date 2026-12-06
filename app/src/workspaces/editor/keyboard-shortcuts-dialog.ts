@@ -11,7 +11,7 @@
  * can be taken out whole.
  */
 import { FIRST_SURFACE, type HostedSurface } from "../../surfaces/index.ts";
-import { element, type KeyGlance } from "../../toolbox/index.ts";
+import { chordHint, element, keysDrawn, onMac, type KeyGlance } from "../../toolbox/index.ts";
 
 /** The element types Tab steps through, by the names the surface gives them. */
 export function tabCircuit(surface: HostedSurface = FIRST_SURFACE): readonly string[] {
@@ -19,7 +19,7 @@ export function tabCircuit(surface: HostedSurface = FIRST_SURFACE): readonly str
 }
 
 /** A key, drawn as the menus draw theirs beside a command: plain, dim text, for reading, not for pressing. */
-const keyHint = (hint: string): HTMLElement => element("span", { className: "shortcuts__key", textContent: hint });
+const keyHint = (hint: string): HTMLElement => element("span", { className: "shortcuts__key" }, keysDrawn(hint));
 
 /**
  * The Tab order as View ▸ Hotkeys draws it after the surface's keys, and how
@@ -58,18 +58,18 @@ export function drawTabOrder(surface: HostedSurface): HTMLElement {
     // The two keys first, as rows like the rest, one straight after the other. Not commands: Tab and
     // Shift+Tab are the surface's own, so they are written here and not in the table.
     element("ul", { className: "shortcuts__rows shortcuts-tab-order__keys" }, [
-      element("li", { className: "shortcuts__row" }, [element("span", { textContent: "Next element" }), keyHint("[Tab]")]),
+      element("li", { className: "shortcuts__row" }, [element("span", { textContent: "Next element" }), keyHint(chordHint({ key: "Tab" }))]),
       element("li", { className: "shortcuts__row" }, [
         element("span", {}, [
           document.createTextNode("Previous element "),
           element("span", { className: "shortcuts__aside", textContent: "(reverse)" }),
         ]),
-        keyHint("[Shift + Tab]"),
+        keyHint(chordHint({ key: "Tab", shift: true })),
       ]),
     ]),
     element("div", { className: "shortcuts-loop" }, [
       arrow("shortcuts-loop__return", "shortcuts-loop__head shortcuts-loop__head--back"),
-      element("ol", { className: "shortcuts-loop__steps", ariaLabel: "Tab steps forward, Shift+Tab back, and both go round" }, steps),
+      element("ol", { className: "shortcuts-loop__steps", ariaLabel: onMac() ? "⇥ steps forward, ⇧⇥ back, and both go round" : "Tab steps forward, Shift+Tab back, and both go round" }, steps),
     ]),
   ]);
 }

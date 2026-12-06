@@ -90,3 +90,27 @@ describe("an export's disk", () => {
     await expect(disk.exists("/out/copy.fountain")).rejects.toThrow();
   });
 });
+
+describe("whether a chosen place is one of the workspace's own files (sameFile)", () => {
+  it("answers only of a declared file, reading nothing, and tells the manuscript from another file by the disk", async () => {
+    const disk = diskOf();
+    const manuscript = join(project.path, "manuscript.fountain");
+    const elsewhere = join(temporary.path, "elsewhere.fountain");
+    writeFileSync(elsewhere, "Somewhere else.\n");
+    expect(await disk.sameFile(manuscript, manuscript)).toBe(true);
+    expect(await disk.sameFile(elsewhere, manuscript)).toBe(false);
+    // The disk decides: the same file where the disk ignores case (macOS by default), another where it keeps it.
+    const shouted = join(project.path, "Manuscript.fountain");
+    expect(await disk.sameFile(shouted, manuscript)).toBe(existsSync(shouted));
+    // Never of a file the workspace did not declare.
+    await expect(disk.sameFile(manuscript, join(project.path, "project.md"))).rejects.toThrow(/not one of this workspace's files/);
+  });
+
+  it("is refused by an export's disk unless the workspace's own answer is handed to it", async () => {
+    const manuscript = join(project.path, "manuscript.fountain");
+    await expect(chosenPlaceDisk(async () => {}).sameFile(manuscript, manuscript)).rejects.toThrow(/only where it was asked/);
+    const disk = diskOf();
+    const exporting = chosenPlaceDisk(async () => {}, (a, b) => disk.sameFile(a, b));
+    expect(await exporting.sameFile(manuscript, manuscript)).toBe(true);
+  });
+});

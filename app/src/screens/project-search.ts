@@ -19,8 +19,10 @@
  */
 import { createElement, ArrowUpDown, Search } from "lucide";
 import type { Project } from "../../../src/project/bundle.ts";
+import { keysDrawn } from "./drawn.ts";
 import { element } from "./element.ts";
 import { overlayFocus } from "./dialog-focus.ts";
+import { composing, keyName } from "./shortcuts.ts";
 
 export interface ProjectSearch {
   readonly close: () => void;
@@ -76,7 +78,7 @@ export function openProjectSearch(into: HTMLElement, options: ProjectSearchOptio
       icon(ArrowUpDown),
       element("span", { textContent: "move" }),
     ]),
-    element("span", { className: "search__footer-item", textContent: "Enter open" }),
+    element("span", { className: "search__footer-item" }, keysDrawn(`${keyName("Enter")} open`)),
     element("span", { className: "search__footer-item", textContent: "Esc close" }),
   ]);
   count.hidden = list.hidden = footer.hidden = true;
@@ -164,6 +166,7 @@ export function openProjectSearch(into: HTMLElement, options: ProjectSearchOptio
   query.addEventListener("input", show);
   backdrop.addEventListener("keydown", (event) => {
     event.stopPropagation();
+    if (composing(event)) return;
     if (event.key === "Escape") {
       event.preventDefault();
       close();

@@ -17,8 +17,9 @@ import { settingValue, type WorkspaceSettingValues } from "../../../src/settings
 import { openContextMenu } from "../menus/context-menu.ts";
 import { claimMenu, dropMenu, releaseMenu } from "../menus/drop-menu.ts";
 import { fileMenuItems } from "../menus/file-rows.ts";
+import { keysDrawn } from "../screens/drawn.ts";
 import { element } from "../screens/element.ts";
-import { chordHint } from "../screens/shortcuts.ts";
+import { chordHint, menuChord } from "../screens/shortcuts.ts";
 import { showConfirm } from "../screens/confirm-dialog.ts";
 import type { Filesystem } from "../../../src/project/filesystem.ts";
 import type { WorkspacePlace, WorkspacePlaces } from "../../../src/project/workspace-places.ts";
@@ -253,7 +254,7 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
       fileMenu: (spec) => {
         const trigger = element("button", { type: "button", className: "file-menu" }, [
           element("span", { textContent: "File" }),
-          element("span", { className: "file-menu__hint", textContent: chordHint({ key: "f", alt: true }) }),
+          element("span", { className: "file-menu__hint" }, keysDrawn(chordHint(menuChord("f")))),
         ]);
         return dropMenu(trigger, {
           label: "File",

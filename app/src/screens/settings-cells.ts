@@ -9,6 +9,7 @@
  */
 import { dialogAction } from "./dialog-action.ts";
 import { element } from "./element.ts";
+import { composing } from "./shortcuts.ts";
 
 /** A quiet line where a list has nothing in it. */
 export const emptyLine = (text: string): HTMLElement => element("p", { className: "settings__empty", textContent: text });
@@ -27,7 +28,7 @@ export const beingEdited = (node: EventTarget | null): boolean =>
 /** Enter in a field being typed in: done with it. */
 export function onEnterWhileEditing(input: HTMLInputElement, act: () => void): void {
   input.addEventListener("keydown", (event) => {
-    if (event.key !== "Enter" || event.altKey || event.ctrlKey || event.metaKey || !beingEdited(input)) return;
+    if (event.key !== "Enter" || composing(event) || event.altKey || event.ctrlKey || event.metaKey || !beingEdited(input)) return;
     event.preventDefault();
     act();
   });

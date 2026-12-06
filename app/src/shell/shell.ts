@@ -126,6 +126,12 @@ export interface MountedShell {
    * are, and turning it on again finds them as they were.
    */
   readonly showWorkspaces: (shown: readonly string[] | undefined) => void;
+  /**
+   * Settings, over the workspace on screen, as its File ▸ Settings… opens
+   * them; the workspace has its keys back when they close. For the Mac's
+   * Settings… (⌘,) in the menu bar, which is no workspace's.
+   */
+  readonly openSettings: () => void;
 }
 
 /** What a workspace has said to the pills, kept while another one is on screen. */
@@ -547,7 +553,12 @@ export function mountShell(into: HTMLElement, screen: ShellScreen): MountedShell
     namePillDrawn.dispose();
     return true;
   };
-  return { gestures, unmount, report, showWorkspaces: bar.show };
+  const openSettingsOnScreen = (): void => {
+    const record = active;
+    if (record === undefined) return;
+    screen.openSettings({ into: record.host, closed: () => record.mounted?.focus?.() });
+  };
+  return { gestures, unmount, report, showWorkspaces: bar.show, openSettings: openSettingsOnScreen };
 }
 
 /** What the save pill says, in words, for a screen reader. */

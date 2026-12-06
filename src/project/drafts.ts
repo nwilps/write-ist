@@ -210,6 +210,29 @@ export function isDraftsIndexAt(project: Project, path: string): boolean {
   return relative !== undefined && (ignoresCase(project.path) ? relative.toLowerCase() : relative) === DRAFTS_INDEX;
 }
 
+/**
+ * `path` as the project spells its own file, when on disk it **is** one of
+ * the project's drafts or its `drafts.md` under another spelling; otherwise
+ * `path` unchanged. An export asks `draftFileAt` and `isDraftsIndexAt` of
+ * what this answers, not of what the save dialog handed back.
+ *
+ * On macOS the disk usually ignores case, so `Manuscript.fountain` typed into
+ * the save dialog is the manuscript, and the spelling rules (which keep case
+ * off Windows, since on Linux it is another file) let an export write over
+ * it. Whether it is the same file depends on the disk, not the path —
+ * case-sensitive APFS exists — so the disk is asked (`sameFile`), and only
+ * when the path, read without case, names one of the project's own files:
+ * every draft's file name is lower case, and so is `drafts.md`.
+ */
+export async function asTheProjectSpellsIt(filesystem: Filesystem, project: Project, path: string): Promise<string> {
+  if (draftFileAt(project, path) !== undefined || isDraftsIndexAt(project, path)) return path;
+  const relative = relativeIn(project.path.toLowerCase(), path.toLowerCase());
+  if (relative === undefined || relative === "") return path;
+  const own = join(project.path, relative);
+  if (draftFileAt(project, own) === undefined && !isDraftsIndexAt(project, own)) return path;
+  return (await filesystem.sameFile(path, own)) ? own : path;
+}
+
 /** What an export says when it is pointed at the project's `drafts.md`, before "Choose another place". */
 export const DRAFTS_INDEX_REFUSAL = `That is ${DRAFTS_INDEX}, where this project keeps its drafts' names and notes.`;
 

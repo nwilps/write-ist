@@ -23,6 +23,7 @@
   margin-left: calc(-1 * var(--page-inset-left));
   text-align: left;
   text-indent: 0;
+  -webkit-user-select: none; /* WebKit knows only this spelling (2026-12-06). */
   user-select: none;
 }
 

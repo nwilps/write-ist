@@ -97,18 +97,19 @@ export { NEXT_WORKSPACE, PREVIOUS_WORKSPACE } from "../shell/workspace-keys.ts";
 /** A list with no scrollbar, its chevrons saying there is more above or below, as Open Project's and the Scenes panel's. */
 export { scrollWindow } from "../screens/scroll-window.ts";
 /** Keys: whether a press is a chord, how a chord is written beside a menu item, whether a field has the keys. */
-export { chordHint, chordMatches, chordsOverlap, isCapturedKey, type Chord, type KeyPress } from "../screens/shortcuts.ts";
+export { chordHint, chordMatches, chordName, chordsOverlap, composing, isCapturedKey, keyName, menuChord, onMac, type Chord, type KeyPress } from "../screens/shortcuts.ts";
 /**
  * Whether a press asks for the right-click menu at the caret: the Menu key,
  * Shift+F10, or the workspace's own Right-Click Menu key, the writer's included.
  */
 export { asksForRightClickMenu } from "../screens/shortcuts.ts";
 /**
- * A Lucide icon drawn for a sighted reader only (`aria-hidden`), and a timing
+ * A Lucide icon drawn for a sighted reader only (`aria-hidden`), a key hint
+ * with a Mac's key symbols drawn as Lucide icons (`keysDrawn`), and a timing
  * token read in milliseconds, as every screen draws and waits (the toolbox
  * survey, 1a).
  */
-export { icon, tokenMilliseconds } from "../screens/drawn.ts";
+export { drawKeys, icon, keysDrawn, tokenMilliseconds } from "../screens/drawn.ts";
 /**
  * Menu items every workspace with a writing area offers alike (the toolbox
  * survey, 1c and 1d): the spelling group on a misspelt word and the

@@ -39,7 +39,7 @@ import {
   type TitlePageKey,
 } from "../../../../src/screenplay/title-page.ts";
 import { titlePagePreview } from "./title-page-preview.ts";
-import { type Chord, chordMatches, dialogAction, dialogKeys, element, field, trouble } from "../../toolbox/index.ts";
+import { type Chord, chordMatches, chordName, composing, dialogAction, onMac, dialogKeys, element, field, trouble } from "../../toolbox/index.ts";
 
 export interface TitlePageDialogOptions {
   readonly titlePage: readonly TitlePageField[];
@@ -52,6 +52,9 @@ export interface TitlePageDialogOptions {
 
 /** Switches between the faces. */
 const SWITCH: Chord = { key: "e", mod: true };
+
+/** `SWITCH` as the toggle names it: `Ctrl+E`, as it always has, or a Mac's `⌘E`. */
+const switchName = (): string => (onMac() ? chordName(SWITCH) : "Ctrl+E");
 
 /** What the dialog calls each box. */
 const LABELS: Readonly<Record<TitlePageKey, string>> = {
@@ -108,7 +111,7 @@ export function openTitlePageDialog(into: HTMLElement, options: TitlePageDialogO
   const box = (key: TitlePageKey): Box => boxes.get(key)!;
 
   // One button each, relabelled: the same element is the same pixels on both faces.
-  const toggle = dialogAction("View", "Ctrl+E", "button");
+  const toggle = dialogAction("View", switchName(), "button");
   toggle.classList.add("title-page__toggle");
   const leave = dialogAction("Cancel", "Esc", "button");
   const save = dialogAction("Save", "Enter", "submit");
@@ -212,7 +215,7 @@ export function openTitlePageDialog(into: HTMLElement, options: TitlePageDialogO
   // After `dialogKeys`, so this is only the Enter it left. Not `enterSubmits`:
   // in a text area being edited, plain Enter is a new line and Ctrl+Enter saves.
   modal.addEventListener("keydown", (event) => {
-    if (viewing || event.key !== "Enter" || event.defaultPrevented || event.altKey) return;
+    if (viewing || event.key !== "Enter" || event.defaultPrevented || composing(event) || event.altKey) return;
     if (event.target instanceof HTMLTextAreaElement && !event.ctrlKey && !event.metaKey) return;
     event.preventDefault();
     // Not a held key: Enter still down from starting an edit must not save.

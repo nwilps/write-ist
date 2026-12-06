@@ -26,7 +26,7 @@
  * and Settings refuses a clash **quietly**, in a line under the command.
  */
 import { ClipboardPaste, Copy, Scissors, type IconNode } from "lucide";
-import { chordHint, chordMatches, chordsOverlap, type Chord, type KeyPress } from "../screens/shortcuts.ts";
+import { chordHint, chordMatches, chordsOverlap, onMac, type Chord, type KeyPress } from "../screens/shortcuts.ts";
 import type { KeyGlance, ListedHotkey, TakenKey, WorkspaceKeyTable } from "./workspace.ts";
 import { NEXT_WORKSPACE, PREVIOUS_WORKSPACE, workspaceChord } from "./workspace-keys.ts";
 
@@ -63,8 +63,17 @@ export const SPELLCHECK_KEY = { id: "spellcheck", label: "Spellcheck", chord: { 
  * writer's key for one is still theirs. With Shift the keys stay the
  * webview's selection keys.
  */
-export const FIVE_LINES_UP = { id: "five-lines-up", label: "Up Five Lines", chord: { key: "ArrowUp", mod: true } } as const satisfies DeclaredHotkey;
-export const FIVE_LINES_DOWN = { id: "five-lines-down", label: "Down Five Lines", chord: { key: "ArrowDown", mod: true } } as const satisfies DeclaredHotkey;
+// On a Mac ⌥⌘Up and ⌥⌘Down: ⌘Up and ⌘Down go to the start and the end of the text there, in every app.
+export const FIVE_LINES_UP = {
+  id: "five-lines-up",
+  label: "Up Five Lines",
+  chord: { key: "ArrowUp", mod: true, mac: { key: "ArrowUp", mod: true, alt: true } },
+} as const satisfies DeclaredHotkey;
+export const FIVE_LINES_DOWN = {
+  id: "five-lines-down",
+  label: "Down Five Lines",
+  chord: { key: "ArrowDown", mod: true, mac: { key: "ArrowDown", mod: true, alt: true } },
+} as const satisfies DeclaredHotkey;
 
 /**
  * **The text-editing keys** (the toolbox survey, 1d): Cut, Copy, Paste and
@@ -99,8 +108,19 @@ export const SAVE_KEY: Chord = { key: "s", mod: true };
  * F11: Full Screen, everywhere, as in every Windows program. The window fills
  * the screen with no title bar or frame, and F11 again gives it back — for
  * Write-ist on a TV, where the frame is wasted room (`main.ts`).
+ *
+ * On a Mac it is ⌃⌘F, as in every Mac app (2026-12-06): F11 there shows the
+ * desktop, and the menu bar's View ▸ Toggle Full Screen already answers ⌃⌘F
+ * (`mac_menu_bar` in `lib.rs`), so the page leaves it to the menu
+ * (`pageAnswersFullScreen`). Seen on macOS 27.2.1 (M2): ⌃⌘F filled the
+ * screen and gave the window back.
  */
-export const FULL_SCREEN_KEY: Chord = { key: "F11" };
+export const FULL_SCREEN_KEY: Chord = { key: "F11", mac: { key: "f", mod: true, ctrl: true } };
+
+/** Whether the page fills the screen for this press itself: everywhere but a Mac, whose menu bar does. */
+export function pageAnswersFullScreen(press: KeyPress): boolean {
+  return !onMac() && chordMatches(FULL_SCREEN_KEY, press);
+}
 
 /** The application's keys that never change with the workspaces offered: no table may declare one. */
 const FIXED_EVERYWHERE: readonly TakenKey[] = [
@@ -413,7 +433,8 @@ export function declareSurfaceHotkeys(
  */
 const GLOBAL_DECLARED: readonly DeclaredHotkey[] = [
   { id: "undo", label: "Undo", chord: { key: "z", mod: true } },
-  { id: "redo", label: "Redo", chord: { key: "y", mod: true } },
+  // ⇧⌘Z on a Mac, as every Mac app redoes; ⌘Y is not a Mac's key.
+  { id: "redo", label: "Redo", chord: { key: "y", mod: true, mac: { key: "z", mod: true, shift: true } } },
   // View ▸ Hotkeys, for whichever workspace is on screen (1f). Kept under the Editor's old id.
   { id: "keyboard-shortcuts", label: "Hotkeys", chord: { key: "k", mod: true } },
 ];

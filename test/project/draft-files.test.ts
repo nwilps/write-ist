@@ -11,7 +11,7 @@
  * Real files in a temporary folder, over an invented screenplay.
  */
 import { existsSync, readFileSync, rmSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { CourierPrimeFaces } from "../../src/pdf/render.ts";
@@ -160,5 +160,50 @@ describe("which files are the project's drafts (drafts.ts)", () => {
     const linux: Project = { ...project, path: "/home/noah/Documents/write-ist/Paper Boats" };
     expect(draftFileAt(linux, "/home/noah/Documents/write-ist/Paper Boats/drafts/1.fountain")).toEqual({ kind: "locked", name: "1" });
     expect(draftFileAt(linux, "/home/noah/Documents/write-ist/Paper Boats/Manuscript.fountain")).toBeUndefined();
+  });
+});
+
+describe("on a disk that ignores case, as macOS's does by default", () => {
+  // Made, not spelled: the temporary folder is asked which kind of disk it is
+  // on. macOS's APFS ignores case unless it was formatted case-sensitive, and
+  // there `Manuscript.fountain` *is* `manuscript.fountain`, so an export to it
+  // would write over the manuscript. Linux's disks, and case-sensitive APFS,
+  // keep case, and there it is another file, which an export may make.
+  const ignoresCase = (): boolean => existsSync(join(project.path, MANUSCRIPT_FILE.toUpperCase()));
+  const projectFiles = [MANUSCRIPT_FILE, "manuscript 1a.fountain", lockedDraftFile("1"), DRAFTS_INDEX];
+  const spelledOtherwise: readonly [string, RegExp][] = [
+    ["Manuscript.fountain", /own manuscript/],
+    ["MANUSCRIPT 1A.FOUNTAIN", /own manuscript/],
+    ["drafts/1.FOUNTAIN", /Draft 1,/],
+    ["Drafts.MD", /drafts\.md/],
+  ];
+
+  it("Export As PDF and Save a Copy refuse a draft or drafts.md spelled in another case, and write over nothing", async () => {
+    const before = projectFiles.map(bytesAt);
+    const ignores = ignoresCase();
+    for (const [name, refusal] of spelledOtherwise) {
+      const destination = join(project.path, ...name.split("/"));
+      const pdf = exportPdf(nodeFilesystem, project, parse(SCRIPT), faces, destination);
+      const copy = saveCopy(nodeFilesystem, project, fountainCopyOf(parse(SCRIPT)), destination);
+      if (ignores) {
+        await expect(pdf).rejects.toThrow(refusal);
+        await expect(copy).rejects.toThrow(refusal);
+      } else {
+        // Another file, so the export may land; either way, the project's own is untouched.
+        await pdf.catch(() => undefined);
+        await copy.catch(() => undefined);
+      }
+    }
+    projectFiles.forEach((file, index) => expect(bytesAt(file).equals(before[index]!), file).toBe(true));
+  });
+
+  it("refuses the manuscript reached through the project's folder spelled in another case", async () => {
+    if (!ignoresCase()) return; // On a disk that keeps case, that folder is not this project.
+    const before = bytesAt(MANUSCRIPT_FILE);
+    const shouted = join(dirname(project.path), basename(project.path).toUpperCase(), "Manuscript.Fountain");
+
+    await expect(saveCopy(nodeFilesystem, project, fountainCopyOf(parse(SCRIPT)), shouted)).rejects.toThrow(/own manuscript/);
+
+    expect(bytesAt(MANUSCRIPT_FILE).equals(before)).toBe(true);
   });
 });

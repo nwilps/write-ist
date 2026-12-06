@@ -88,7 +88,9 @@ import {
   moveViewCaretLines,
   webviewCaret,
   isApplicationKey,
+  menuChord,
   NEXT_WORKSPACE,
+  onMac,
   PREVIOUS_WORKSPACE,
   SPELLCHECK_KEY,
   TEXT_EDITING_KEYS,
@@ -472,12 +474,31 @@ const ownCommands = (surface: HostedSurface): readonly Command[] => [
 
   // Alt+Enter is heard wherever focus is (the desk design, §2.5), and Ctrl+F
   // too: the key a writer from anywhere else will reach for first (Noah).
-  { id: "search", label: "Search", chord: { key: "Enter", alt: true }, alsoChords: [{ key: "f", mod: true }], keys: "window", run: (host) => host.search() },
+  // On a Mac ⌘F first, so the hint says what Find is in every Mac app; ⌥↩ still works (2026-12-06).
+  {
+    id: "search",
+    label: "Search",
+    chord: { key: "Enter", alt: true, mac: { key: "f", mod: true } },
+    alsoChords: [{ key: "f", mod: true, mac: { key: "Enter", alt: true } }],
+    keys: "window",
+    run: (host) => host.search(),
+  },
 
   // The caret to the previous or next scene heading (`scene-jump.ts`). `<` and
-  // `>` are Shift+, and Shift+. on a US keyboard, so either is heard.
-  { id: "previous-scene", label: "Previous Scene", chord: { key: "<", alsoKeys: [","], mod: true }, run: (host) => toScene(host, -1) },
-  { id: "next-scene", label: "Next Scene", chord: { key: ">", alsoKeys: ["."], mod: true }, run: (host) => toScene(host, 1) },
+  // `>` are Shift+, and Shift+. on a US keyboard, so either is heard. On a Mac
+  // only with Shift (⇧⌘, and ⇧⌘.): ⌘, is Settings there, as in every Mac app.
+  {
+    id: "previous-scene",
+    label: "Previous Scene",
+    chord: { key: "<", alsoKeys: [","], mod: true, mac: { key: ",", alsoKeys: ["<"], mod: true, shift: true } },
+    run: (host) => toScene(host, -1),
+  },
+  {
+    id: "next-scene",
+    label: "Next Scene",
+    chord: { key: ">", alsoKeys: ["."], mod: true, mac: { key: ".", alsoKeys: [">"], mod: true, shift: true } },
+    run: (host) => toScene(host, 1),
+  },
 
   // The caret five lines up or down, exactly as five presses of Up or Down
   // (`caret-lines.ts`; 2026-12-05, replacing #179's Scroll Up and Down): the
@@ -508,12 +529,13 @@ const ownCommands = (surface: HostedSurface): readonly Command[] => [
   // heard wherever focus is, and not while a dialog is open (`editor.ts`).
   // Ctrl+Alt+M, the other word processors' key, cannot be one here: Ctrl and
   // Alt with a letter is AltGr typing it (`ctrlAltAllowed`); Shift is never
-  // counted, so Ctrl+M is the nearest.
+  // counted, so Ctrl+M is the nearest. On a Mac ⇧⌘M: ⌘M minimizes the window
+  // there, in every app.
   {
     id: "add-comment",
     label: "Add Comment",
     icon: MessageSquareText,
-    chord: { key: "m", mod: true },
+    chord: { key: "m", mod: true, mac: { key: "m", mod: true, shift: true } },
     keys: "window",
     context: { group: "comment" },
     available: (host, at) => {
@@ -697,10 +719,20 @@ export const TYPING_KEYS: readonly { readonly id: string; readonly label: string
   // The toolbox's text-editing keys, under the ids they were always listed by.
   ...TEXT_EDITING_KEYS.map((key) => ({ id: `typing-${key.id}`, label: key.label, chords: [key.chord] })),
   { id: "typing-menu-key", label: "Right-Click Menu (Menu key, Shift + F10)", chords: [{ key: "ContextMenu" }, { key: "F10" }] },
-  { id: "typing-file-menu", label: "File menu", chords: [{ key: "f", alt: true }] },
-  { id: "typing-edit-menu", label: "Edit menu", chords: [{ key: "e", alt: true }] },
-  { id: "typing-view-menu", label: "View menu", chords: [{ key: "v", alt: true }] },
+  { id: "typing-file-menu", label: "File menu", chords: [menuChord("f")] },
+  { id: "typing-edit-menu", label: "Edit menu", chords: [menuChord("e")] },
+  { id: "typing-view-menu", label: "View menu", chords: [menuChord("v")] },
 ];
+
+/**
+ * A typing key as this keyboard has it. On a Mac the right-click menu's row is
+ * Shift+F10 alone (Fn too, on a Mac keyboard), which the app answers itself
+ * (`asksForRightClickMenu`): a Mac keyboard has no Menu key (2026-12-06).
+ */
+function forThisKeyboard(key: (typeof TYPING_KEYS)[number]): (typeof TYPING_KEYS)[number] {
+  if (!onMac() || key.id !== "typing-menu-key") return key;
+  return { id: key.id, label: "Right-Click Menu (⇧F10)", chords: [{ key: "F10", shift: true }] };
+}
 
 /** The typing keys, one entry a key: what no command of the Editor may be given (`EDITOR_KEY_TABLE.reserved`). */
 export const RESERVED_KEYS: readonly { readonly label: string; readonly chord: Chord }[] = TYPING_KEYS.flatMap((key) =>
@@ -734,7 +766,14 @@ function listedCommands(): readonly ListedHotkey[] {
     scope: EDITOR,
     heading: EDITOR_NAME,
   }));
-  const typing = TYPING_KEYS.map((key) => ({ id: key.id, label: key.label, defaults: key.chords, fixed: true, scope: EDITOR, heading: EDITOR_NAME }));
+  const typing = TYPING_KEYS.map(forThisKeyboard).map((key) => ({
+    id: key.id,
+    label: key.label,
+    defaults: key.chords,
+    fixed: true,
+    scope: EDITOR,
+    heading: EDITOR_NAME,
+  }));
   return [...commands, ...typing];
 }
 

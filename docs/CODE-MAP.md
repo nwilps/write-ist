@@ -76,6 +76,7 @@ Words are [`GLOSSARY.md`](../GLOSSARY.md)'s. The rules are [`STANDARDS.md`](STAN
 | `src-tauri/src/spelling.rs`, `src-tauri/dictionaries/` | The spellcheck engine and the dictionaries that ship with the app (ADR-0032). |
 | `src-tauri/src/key_log.rs` | The key timing log. |
 | `capabilities/`, `tauri.conf.json` | What the window may do; no network scope (the offline rule). |
+| `tauri.linux.conf.json`, `tauri.macos.conf.json` | Each platform's changes to `tauri.conf.json`: on Linux no window frame; on a Mac a 1344-wide first window, where the paper and both side columns fit, and macOS 11 as the oldest. |
 
 ## `test/`
 

@@ -30,6 +30,7 @@
   font-size: min(100%, var(--size-open-project-art-fit));
   line-height: inherit;
   white-space: pre;
+  -webkit-user-select: none; /* WebKit knows only this spelling (2026-12-06). */
   user-select: none;
 }
 
@@ -46,6 +47,7 @@
   font-size: var(--size-body);
   line-height: var(--leading-tight);
   white-space: nowrap;
+  -webkit-user-select: none; /* WebKit knows only this spelling (2026-12-06). */
   user-select: none;
 }
 
@@ -124,6 +126,7 @@
   margin-left: calc(var(--size-icon) / -2);
   color: var(--colour-faint);
   pointer-events: none;
+  -webkit-user-select: none; /* WebKit knows only this spelling (2026-12-06). */
   user-select: none;
   animation: var(--duration-hint-bounce) ease-in-out infinite;
 }
