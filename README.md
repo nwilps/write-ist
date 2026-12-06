@@ -7,8 +7,8 @@ no subscription, no cloud: none of the usual rentware. Your work is bare text si
 on your disk, and it stays readable in any text editor for centuries from now, even if Write-ist disappears tomorrow.
 
 Screenplay is the only format available right now. Other formats are coming. Write-ist is built and
-tested on **Linux**. It also builds, passes its tests and launches on **Windows**, though it has
-had far less use there. macOS is untested, so expect VERY rough edges.
+tested on **Linux**. It also builds, passes its tests and launches on **Windows** and on **macOS**
+(checked on Apple Silicon), though it has had far less use on both.
 
 ![The Write-ist home screen](docs/images/home.png)
 
@@ -138,7 +138,33 @@ winget install Rustlang.Rustup
 winget install Microsoft.VisualStudio.2022.BuildTools --override "--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
 ```
 
-Then open a new terminal so the tools are on your `PATH`. macOS is untested.
+Then open a new terminal so the tools are on your `PATH`.
+
+**On macOS** (Apple Silicon or Intel), also the Xcode Command Line Tools. Nothing else: Tauri
+uses the system's own WebKit (WKWebView), so there is no WebKitGTK to install. From a fresh Mac,
+in Terminal (Spotlight, ⌘ Space, "Terminal"):
+
+```
+xcode-select --install     # a dialog opens: click Install, and wait for it to finish
+```
+
+Then [Homebrew](https://brew.sh). Its installer asks for your Mac login password (nothing shows
+while you type it) and ends by printing two or three "Next steps" lines that put `brew` on your
+`PATH`; run them. Then:
+
+```
+brew install node@24 rustup
+rustup default stable
+```
+
+`node@24` and `rustup` are keg-only, so put them on your `PATH` yourself, in `~/.zprofile`:
+
+```
+echo 'export PATH="/opt/homebrew/opt/node@24/bin:/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH"' >> ~/.zprofile
+```
+
+(`/opt/homebrew` is Apple Silicon's; on an Intel Mac it is `/usr/local`.) Open a new Terminal
+window and check that `node --version` says v24 and `cargo --version` answers.
 
 Then, from this folder:
 
