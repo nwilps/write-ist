@@ -58,8 +58,9 @@ Everything below is in the app now.
   word for suggestions or to add it to your dictionary. Adding a word in a character cue, or in a
   scene heading's location, also adds that name to the project's list. It runs entirely on your computer and phones nothing home.
 - **Search** through the script, and jump to any match.
-- **Hotkeys** (View ▸ Hotkeys, or Ctrl+K): one page listing the keys that
-  matter while writing. Press Ctrl+K again or Esc to put it away.
+- **Hotkeys** (View ▸ Hotkeys, or Ctrl+K; ⌘K on a Mac): one page listing the keys that
+  matter while writing. Press it again or Esc to put it away. On a Mac every key is a Mac's:
+  see [On a Mac](#on-a-mac).
 - **Page and word counts** along the bottom of the window, kept up to date as you type.
 - **Writing goals.** A daily word goal with a streak, one-off sprints, and a thirty-day chart.
 
@@ -207,6 +208,52 @@ Write-ist works on a TV plugged into a Windows PC, for writing together from the
 - **On the TV itself,** turn off overscan so the edges aren't cut off. The setting is called
   *Just Scan*, *Screen Fit*, *Fit to Screen* or *1:1* depending on the brand. If the TV has a
   *PC* or *Game* mode, use it for sharper text and less lag.
+
+## On a Mac
+
+**Which Macs.** Apple Silicon or Intel, on macOS 11 or later with Safari 16.4 or later. Write-ist
+draws its window with Safari's engine. macOS 13.3 and later already have it; on macOS 11 and 12,
+install the latest Safari from System Preferences ▸ Software Update first. On a Mac that is too
+old, Write-ist opens a window that says what to update, rather than an empty one.
+
+**The keys are a Mac's.** Every shortcut is on ⌘, and every hint shows the Mac's symbols (⌘K,
+⇧⌘Z, ⌥⌘↩). Control and Option keep the jobs macOS gives them in any text field: ⌃A, ⌃E, ⌃K
+and the rest move and delete as usual, Option types accents (⌥E then E is é), and ⌥← / ⌥→ move
+a word. Where a PC uses Ctrl or Alt for something else, the Mac has:
+
+| | On a Mac | Elsewhere |
+| --- | --- | --- |
+| Hotkeys page | ⌘K | Ctrl+K |
+| Search | ⌘F (⌥↩ too) | Alt+Enter (Ctrl+F too) |
+| Redo | ⇧⌘Z | Ctrl+Y |
+| Add Comment | ⇧⌘M (⌘M minimizes the window) | Ctrl+M |
+| Start / end of the script | ⌘↑ / ⌘↓ | Ctrl+Home / Ctrl+End |
+| Up / down five lines | ⌥⌘↑ / ⌥⌘↓ | Ctrl+↑ / Ctrl+↓ |
+| Previous / next scene | ⇧⌘, / ⇧⌘. | Ctrl+< / Ctrl+> |
+| Script, Notes, Plan | ⌃1, ⌃2, ⌃3 | Alt+1, Alt+2, Alt+3 |
+| Next / previous workspace | ⌃Tab / ⌃⇧Tab | Alt+→ / Alt+← |
+| File, Edit, View menus | ⌃⌥F, ⌃⌥E, ⌃⌥V | Alt+F, Alt+E, Alt+V |
+| Settings | ⌘, (also in the Write-ist menu) | |
+| Close the project | ⌘W (from Home, it quits) | |
+| Full Screen | ⌃⌘F, as in the View menu | F11 |
+| Quit | ⌘Q, which saves first | |
+
+**Documents.** The first time Write-ist opens, macOS asks whether it may use your Documents
+folder, where your projects live (`~/Documents/write-ist`). If you answer Don't Allow, Home says
+so; allow it later in System Settings ▸ Privacy & Security ▸ Files & Folders.
+
+**One app for every Mac.** Write-ist for a Mac is universal: one app with both Apple Silicon and
+Intel code, and macOS runs the right one. It opens 1344 wide, room for the paper and both side
+columns on a 13-inch MacBook; on a smaller screen macOS fits it to the screen.
+
+**Checked on:** macOS 27 on Apple Silicon, and as Intel code under Rosetta; in virtual machines,
+macOS 12.7.6 as shipped (the window says to update Safari) and with Safari 17.6 (it runs),
+macOS 13.7.4 with Safari 16.6, and macOS 14.8.7 with Safari 17.6. GitHub builds the universal
+app and launches it on every pull request on macOS 15 and 26, each on Apple Silicon and Intel.
+
+**Known gaps.** Quitting from the Dock, or logging out, saves what autosave has saved, which is
+everything but the last couple of seconds of typing; ⌘Q and the close button save it all.
+Function keys need Fn on a Mac keyboard.
 
 ## Early days
 
