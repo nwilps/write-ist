@@ -23,6 +23,7 @@ import { readDetails } from "../../src/project/details.ts";
 import { openWorkspacePlaces, type WorkspacePlaces } from "../../src/project/workspace-places.ts";
 import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
 import { fakeEngine } from "../support/spell-engine.ts";
+import { waitOnDisk } from "../support/on-disk.ts";
 import { playWebviewLines, putCaret } from "../support/webview-lines.ts";
 import { screenplaySurface } from "../../src/screenplay/surface.ts";
 
@@ -123,7 +124,7 @@ async function openProject() {
   });
   // The window's column scrolls, as the stylesheet makes it.
   into.querySelector<HTMLElement>(".shell__view")!.style.overflowY = "auto";
-  await vi.waitFor(() => expect(into.querySelector(".ProseMirror")).not.toBeNull());
+  await waitOnDisk(() => expect(into.querySelector(".ProseMirror")).not.toBeNull());
   return into;
 }
 
@@ -140,7 +141,7 @@ const alt = (key: string) =>
   window.dispatchEvent(new KeyboardEvent("keydown", { key, altKey: true, bubbles: true, cancelable: true }));
 
 async function notesView(into: HTMLElement): Promise<EditorView> {
-  await vi.waitFor(() => expect(into.querySelector(".notes__text:not([hidden])")).not.toBeNull());
+  await waitOnDisk(() => expect(into.querySelector(".notes__text:not([hidden])")).not.toBeNull());
   const dom = into.querySelector(".notes__text");
   return (views.all as EditorView[]).find((view) => view.dom === dom)!;
 }
@@ -161,7 +162,7 @@ function writeNotes(notes: Record<string, string>): void {
 /** Open the folder menu and answer its rows, by name. */
 async function folderMenu(into: HTMLElement): Promise<HTMLElement[]> {
   into.querySelector<HTMLButtonElement>(".notes-bar__folder")!.click();
-  await vi.waitFor(() => expect(document.querySelector(".drop-menu--context")).not.toBeNull());
+  await waitOnDisk(() => expect(document.querySelector(".drop-menu--context")).not.toBeNull());
   return [...document.querySelectorAll<HTMLElement>('.drop-menu--context [role="menuitem"]')];
 }
 const typeAtEnd = (view: EditorView, text: string) => view.dispatch(view.state.tr.insertText(text, view.state.doc.content.size - 1));
@@ -169,10 +170,10 @@ const typeAtEnd = (view: EditorView, text: string) => view.dispatch(view.state.t
 const dialog = () => document.querySelector<HTMLDialogElement>("dialog[open]");
 async function editDetails(into: HTMLElement, change: () => void): Promise<void> {
   into.querySelector<HTMLElement>(".pill--project")!.click();
-  await vi.waitFor(() => expect(dialog()).not.toBeNull());
+  await waitOnDisk(() => expect(dialog()).not.toBeNull());
   change();
   dialog()!.querySelector<HTMLFormElement>("form")!.requestSubmit();
-  await vi.waitFor(() => expect(dialog()).toBeNull());
+  await waitOnDisk(() => expect(dialog()).toBeNull());
 }
 const workspaceSwitch = (id: string) => dialog()!.querySelector<HTMLButtonElement>(`#project-details-workspace-${id}`)!;
 function typePages(pages: string): void {
@@ -186,7 +187,7 @@ describe("Notes", () => {
     const into = await openProject();
     alt("2");
     expect(selected(into)).toBe("Notes");
-    await vi.waitFor(() => expect(emptyShown(into)).toBe(true));
+    await waitOnDisk(() => expect(emptyShown(into)).toBe(true));
     expect(into.querySelector(".notes__empty")!.textContent).toBe("No note open.Choose one from the folder, or start a new one with +.");
     expect(noteTabs(into)).toEqual([]);
     // Nothing is made until the writer asks.
@@ -204,15 +205,13 @@ describe("Notes", () => {
     expect(into.querySelector(".pill--save")!.getAttribute("data-state")).toBe("unsaved");
     expect(into.querySelector(".pill--counts")!.textContent).toBe("w. 7");
     // A couple of seconds after the writer stops (ADR-0028).
-    await vi.waitFor(() => expect(readFileSync(noteFile("Untitled"), "utf8")).toBe("# Ideas\n**The ferry** crosses at night."), {
-      timeout: 4_000,
-    });
+    await waitOnDisk(() => expect(readFileSync(noteFile("Untitled"), "utf8")).toBe("# Ideas\n**The ferry** crosses at night."));
     // Plain text: no element, heading or bold is drawn for what was typed.
     expect(into.querySelector(".notes__text h1, .notes__text strong")).toBeNull();
 
     // + again: the next free name, in a tab of its own, in front.
     into.querySelector<HTMLButtonElement>(".notes-bar__new")!.click();
-    await vi.waitFor(() => expect(noteTabs(into)).toEqual(["Untitled", "Untitled 2"]));
+    await waitOnDisk(() => expect(noteTabs(into)).toEqual(["Untitled", "Untitled 2"]));
     expect(frontNote(into)).toBe("Untitled 2");
     expect(folderFiles()).toEqual(["Untitled 2.md", "Untitled.md"]);
   });
@@ -238,8 +237,8 @@ describe("Notes", () => {
     const rows = await folderMenu(into);
     expect(rows.map((row) => row.textContent)).toEqual(["Ferry", "Ideas"]);
     rows[1]!.click();
-    await vi.waitFor(() => expect(frontNote(into)).toBe("Ideas"));
-    await vi.waitFor(() => expect(readFileSync(noteFile("Ferry"), "utf8")).toBe("one two"));
+    await waitOnDisk(() => expect(frontNote(into)).toBe("Ideas"));
+    await waitOnDisk(() => expect(readFileSync(noteFile("Ferry"), "utf8")).toBe("one two"));
     expect(view.state.doc.textContent).toBe("");
     view.dispatch(view.state.tr.insertText("ideas"));
     // Undo here is Ideas' own; Ferry's history is untouched.
@@ -254,8 +253,9 @@ describe("Notes", () => {
     press("z");
     expect(view.state.doc.textContent).toBe("one");
     alt("1");
-    await vi.waitFor(() => expect(readFileSync(noteFile("Ferry"), "utf8")).toBe("one"));
-    expect(readFileSync(noteFile("Ideas"), "utf8")).toBe("ideas");
+    await waitOnDisk(() => expect(readFileSync(noteFile("Ferry"), "utf8")).toBe("one"));
+    // Ideas was saved on the way out of its tab: its write is its own, and may land after Ferry's.
+    await waitOnDisk(() => expect(readFileSync(noteFile("Ideas"), "utf8")).toBe("ideas"));
     expect(selected(into)).toBe("Editor");
   });
 
@@ -335,7 +335,7 @@ describe("Notes", () => {
     expect(readFileSync(noteFile("Notes"), "utf8")).toBe("first line\nsecond line\nthird line");
     expect(view.state.doc.textContent).toBe("first linesecond linethird line");
     expect(view.state.selection.head).toBe(16);
-    await vi.waitFor(() => expect(into.querySelector<HTMLElement>(".notes")!.scrollTop).toBe(340));
+    await waitOnDisk(() => expect(into.querySelector<HTMLElement>(".notes")!.scrollTop).toBe(340));
   });
 
   it("never overwrites a note already called Notes: the old notes.md comes in beside it", async () => {
@@ -359,7 +359,7 @@ describe("Notes", () => {
     for (const name of ["Gamma", "Beta"]) {
       const rows = await folderMenu(into);
       rows.find((row) => row.textContent === name)!.click();
-      await vi.waitFor(() => expect(frontNote(into)).toBe(name));
+      await waitOnDisk(() => expect(frontNote(into)).toBe(name));
     }
     expect(noteTabs(into)).toEqual(["Alpha", "Gamma", "Beta"]);
     view = await notesView(into);
@@ -383,11 +383,11 @@ describe("Notes", () => {
     into = await openProject();
     alt("2");
     view = await notesView(into);
-    await vi.waitFor(() => expect(noteTabs(into)).toEqual(["Alpha", "Gamma", "Beta"]));
+    await waitOnDisk(() => expect(noteTabs(into)).toEqual(["Alpha", "Gamma", "Beta"]));
     expect(frontNote(into)).toBe("Beta");
     expect(view.state.doc.textContent).toBe("first linesecond linethird line");
     expect(view.state.selection.head).toBe(16);
-    await vi.waitFor(() => expect(into.querySelector<HTMLElement>(".notes")!.scrollTop).toBe(340));
+    await waitOnDisk(() => expect(into.querySelector<HTMLElement>(".notes")!.scrollTop).toBe(340));
 
     // Away to the Editor and back: the note is where it was.
     alt("1");
@@ -407,7 +407,7 @@ describe("Notes", () => {
     let into = await openProject();
     alt("2");
     await notesView(into);
-    await vi.waitFor(() => expect(frontNote(into)).toBe("Beta"));
+    await waitOnDisk(() => expect(frontNote(into)).toBe("Beta"));
     const asWebKit = (pad: HTMLElement): void => {
       let held = 0;
       Object.defineProperty(pad, "scrollTop", {
@@ -435,7 +435,7 @@ describe("Notes", () => {
     into = await openProject();
     alt("2");
     await notesView(into);
-    await vi.waitFor(() => expect(into.querySelector<HTMLElement>(".notes")!.scrollTop).toBe(340));
+    await waitOnDisk(() => expect(into.querySelector<HTMLElement>(".notes")!.scrollTop).toBe(340));
   });
 
   /**
@@ -448,7 +448,7 @@ describe("Notes", () => {
     const into = await openProject();
     const paper = into.querySelector<HTMLElement>(".ProseMirror")!;
     const editor = (views.all as EditorView[]).find((view) => view.dom === paper)!;
-    await vi.waitFor(() => expect(editor.state.doc.textContent).toContain("Paper Boats"));
+    await waitOnDisk(() => expect(editor.state.doc.textContent).toContain("Paper Boats"));
     typeAtEnd(editor, " under the pier");
     editor.focus();
     expect(paper.contains(document.getSelection()!.anchorNode)).toBe(true);
@@ -474,7 +474,7 @@ describe("Notes", () => {
     const view = await notesView(into);
     view.dispatch(view.state.tr.insertText("Kept on closing."));
     noteTab(into, "Ideas").querySelector<HTMLButtonElement>(".notes-tab__close")!.click();
-    await vi.waitFor(() => expect(noteTabs(into)).toEqual([]));
+    await waitOnDisk(() => expect(noteTabs(into)).toEqual([]));
     expect(readFileSync(noteFile("Ideas"), "utf8")).toBe("Kept on closing.");
     expect(folderFiles()).toEqual(["Ideas.md"]);
     expect(emptyShown(into)).toBe(true);
@@ -488,16 +488,16 @@ describe("Notes", () => {
     const rows = await folderMenu(into);
     expect(rows.map((row) => row.textContent)).toEqual(["Ideas"]);
     rows[0]!.click();
-    await vi.waitFor(() => expect(noteTabs(into)).toEqual(["Ideas"]));
+    await waitOnDisk(() => expect(noteTabs(into)).toEqual(["Ideas"]));
     expect((await notesView(into)).state.doc.textContent).toBe("Kept on closing.");
 
     // And the empty state is remembered: closed, it opens closed.
     noteTab(into, "Ideas").querySelector<HTMLButtonElement>(".notes-tab__close")!.click();
-    await vi.waitFor(() => expect(noteTabs(into)).toEqual([]));
+    await waitOnDisk(() => expect(noteTabs(into)).toEqual([]));
     await closeProject();
     const again = await openProject();
     alt("2");
-    await vi.waitFor(() => expect(emptyShown(again)).toBe(true));
+    await waitOnDisk(() => expect(emptyShown(again)).toBe(true));
     expect(noteTabs(again)).toEqual([]);
   });
 
@@ -512,7 +512,7 @@ describe("Notes", () => {
       expect(plus.disabled).toBe(false);
       const rows = await folderMenu(into);
       rows.find((row) => row.textContent === name)!.click();
-      await vi.waitFor(() => expect(frontNote(into)).toBe(name));
+      await waitOnDisk(() => expect(frontNote(into)).toBe(name));
     }
     expect(noteTabs(into)).toEqual(names.slice(0, 6));
     // Six: + is still there, beside the last tab, greyed and doing nothing.
@@ -536,24 +536,24 @@ describe("Notes", () => {
     expect(dialog()).toBeNull();
     expect(into.querySelector(".trouble, [role='alert']")).toBeNull();
     row("Note 2").click();
-    await vi.waitFor(() => expect(frontNote(into)).toBe("Note 2"));
+    await waitOnDisk(() => expect(frontNote(into)).toBe("Note 2"));
     expect(noteTabs(into)).toHaveLength(6);
 
     // A closed note can still be deleted from the menu while it is greyed.
     rows = await folderMenu(into);
     row("Note 8").querySelector<HTMLElement>(".drop-menu__aside")!.click();
-    await vi.waitFor(() => expect(dialog()).not.toBeNull());
+    await waitOnDisk(() => expect(dialog()).not.toBeNull());
     dialog()!.querySelector<HTMLFormElement>("form")!.requestSubmit();
-    await vi.waitFor(() => expect(dialog()).toBeNull());
+    await waitOnDisk(() => expect(dialog()).toBeNull());
     expect(folderFiles()).not.toContain("Note 8.md");
 
     // Close one: + and the closed notes come back.
     noteTab(into, "Note 3").querySelector<HTMLButtonElement>(".notes-tab__close")!.click();
-    await vi.waitFor(() => expect(plus.disabled).toBe(false));
+    await waitOnDisk(() => expect(plus.disabled).toBe(false));
     rows = await folderMenu(into);
     expect(row("Note 7").hasAttribute("aria-disabled")).toBe(false);
     row("Note 7").click();
-    await vi.waitFor(() => expect(frontNote(into)).toBe("Note 7"));
+    await waitOnDisk(() => expect(frontNote(into)).toBe("Note 7"));
     expect(noteTabs(into)).toEqual(["Note 1", "Note 2", "Note 4", "Note 5", "Note 6", "Note 7"]);
     expect(plus.disabled).toBe(true);
   });
@@ -568,7 +568,7 @@ describe("Notes", () => {
     expect([...bar.children].map((child) => child.className)).toEqual(["notes-bar__pill notes-bar__folder", "notes-tabs", "notes-bar__pill notes-bar__new"]);
     expect(strip.lastElementChild).toBe(noteTab(into, "Ideas"));
     noteTab(into, "Ideas").querySelector<HTMLButtonElement>(".notes-tab__close")!.click();
-    await vi.waitFor(() => expect(noteTabs(into)).toEqual([]));
+    await waitOnDisk(() => expect(noteTabs(into)).toEqual([]));
     // Empty, so the stylesheet does not draw it (`.notes-tabs:empty`): + is the folder's neighbour.
     expect(strip.childNodes).toHaveLength(0);
     expect(strip.matches(":empty")).toBe(true);
@@ -585,7 +585,7 @@ describe("Notes", () => {
     const into = await openProject();
     alt("2");
     await notesView(into);
-    await vi.waitFor(() => expect(noteTabs(into)).toEqual(["Note 1", "Note 2", "Note 3", "Note 4", "Note 5", "Note 8"]));
+    await waitOnDisk(() => expect(noteTabs(into)).toEqual(["Note 1", "Note 2", "Note 3", "Note 4", "Note 5", "Note 8"]));
     expect(frontNote(into)).toBe("Note 8");
     expect(into.querySelector<HTMLButtonElement>(".notes-bar__new")!.disabled).toBe(true);
     await closeProject();
@@ -600,7 +600,7 @@ describe("Notes", () => {
     alt("2");
     let view = await notesView(into);
     (await folderMenu(into)).find((row) => row.textContent === "Untitled")!.click();
-    await vi.waitFor(() => expect(frontNote(into)).toBe("Untitled"));
+    await waitOnDisk(() => expect(frontNote(into)).toBe("Untitled"));
     const rename = async (from: string, typed: string, key = "Enter") => {
       noteTab(into, from).dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
       const input = into.querySelector<HTMLInputElement>(".notes-tab__rename")!;
@@ -614,13 +614,13 @@ describe("Notes", () => {
     expect(into.querySelector(".notes-tab__rename")).toBeNull();
 
     await rename("Untitled", 'The "ferry": at night?');
-    await vi.waitFor(() => expect(noteTabs(into)).toEqual(["Ferry", "The ferry at night"]));
+    await waitOnDisk(() => expect(noteTabs(into)).toEqual(["Ferry", "The ferry at night"]));
     expect(folderFiles()).toEqual(["Ferry.md", "The ferry at night.md"]);
     expect(readFileSync(noteFile("The ferry at night"), "utf8")).toBe("The ferry.");
 
     // A name another note has: numbered, and the other note untouched.
     await rename("The ferry at night", "ferry.md");
-    await vi.waitFor(() => expect(noteTabs(into)).toEqual(["Ferry", "ferry 2"]));
+    await waitOnDisk(() => expect(noteTabs(into)).toEqual(["Ferry", "ferry 2"]));
     expect(folderFiles()).toEqual(["Ferry.md", "ferry 2.md"]);
     expect(readFileSync(noteFile("Ferry"), "utf8")).toBe("Another note.");
 
@@ -646,9 +646,9 @@ describe("Notes", () => {
     alt("2");
     await notesView(into);
     (await folderMenu(into)).find((row) => row.textContent === "Keep")!.click();
-    await vi.waitFor(() => expect(frontNote(into)).toBe("Keep"));
+    await waitOnDisk(() => expect(frontNote(into)).toBe("Keep"));
     (await folderMenu(into)).find((row) => row.textContent === "Ideas")!.click();
-    await vi.waitFor(() => expect(frontNote(into)).toBe("Ideas"));
+    await waitOnDisk(() => expect(frontNote(into)).toBe("Ideas"));
     expect(noteTabs(into)).toEqual(["Ideas", "Keep"]);
 
     const deleteFromMenu = async () => {
@@ -657,7 +657,7 @@ describe("Notes", () => {
       expect(aside.getAttribute("aria-label")).toBe("Delete Ideas");
       expect(aside.classList.contains("drop-menu__aside--alarm")).toBe(true);
       aside.click();
-      await vi.waitFor(() => expect(dialog()).not.toBeNull());
+      await waitOnDisk(() => expect(dialog()).not.toBeNull());
     };
 
     // Cancel: nothing happens.
@@ -667,14 +667,14 @@ describe("Notes", () => {
     expect(dialog()!.textContent).toContain('Delete "Ideas"?');
     expect(document.activeElement?.textContent).toContain("Cancel");
     dialog()!.close();
-    await vi.waitFor(() => expect(dialog()).toBeNull());
+    await waitOnDisk(() => expect(dialog()).toBeNull());
     expect(folderFiles()).toEqual(["Ideas.md", "Keep.md"]);
     expect(noteTabs(into)).toEqual(["Ideas", "Keep"]);
 
     // Confirmed: the file goes, its tab closes, the next tab comes forward.
     await deleteFromMenu();
     dialog()!.querySelector<HTMLFormElement>("form")!.requestSubmit();
-    await vi.waitFor(() => expect(dialog()).toBeNull());
+    await waitOnDisk(() => expect(dialog()).toBeNull());
     expect(folderFiles()).toEqual(["Keep.md"]);
     expect(noteTabs(into)).toEqual(["Keep"]);
     expect(frontNote(into)).toBe("Keep");
@@ -697,7 +697,7 @@ describe("Notes", () => {
     await new Promise((settled) => setTimeout(settled, 20));
     expect(document.querySelector(".drop-menu--context")).toBeNull();
     key({ key: "F9", ctrlKey: true });
-    await vi.waitFor(() => expect(document.querySelector(".drop-menu--context")).not.toBeNull());
+    await waitOnDisk(() => expect(document.querySelector(".drop-menu--context")).not.toBeNull());
     // The Editor's Right-Click Menu keeps its own key: the binding is Notes' alone.
     const { commandById, hintOf } = await import("../../app/src/workspaces/editor/commands.ts");
     expect(hintOf(commandById("context-menu")!)).toBe("[Ctrl + Alt + Enter]");
@@ -713,7 +713,7 @@ describe("Notes", () => {
     const click = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 10, clientY: 10 });
     view.dom.dispatchEvent(click);
     expect(click.defaultPrevented).toBe(true);
-    await vi.waitFor(() => expect(document.querySelector(".drop-menu--context")).not.toBeNull());
+    await waitOnDisk(() => expect(document.querySelector(".drop-menu--context")).not.toBeNull());
     const labels = [...document.querySelectorAll('.drop-menu--context [role="menuitem"], .drop-menu--context [role="menuitemcheckbox"]')].map(
       (item) => item.textContent,
     );
@@ -735,7 +735,7 @@ describe("Notes", () => {
     expect(tabNames(into)).toEqual(["Editor", "Plan"]);
     expect(selected(into)).toBe("Editor");
     // Taken down, which saved it, as closing does.
-    await vi.waitFor(() => expect(into.querySelector(".notes")).toBeNull());
+    await waitOnDisk(() => expect(into.querySelector(".notes")).toBeNull());
     expect(readFileSync(noteFile("Ideas"), "utf8")).toBe("Kept through the switch.");
     expect(folderFiles()).toEqual(["Ideas.md"]);
     // Alt+2 is Notes' own key, and there is no Notes tab now.
@@ -782,7 +782,7 @@ describe("Plan", () => {
     await editDetails(into, () => typePages("110"));
     alt("3");
     expect(selected(into)).toBe("Plan");
-    await vi.waitFor(() => expect(cardOf(into, "card-1")).not.toBeNull());
+    await waitOnDisk(() => expect(cardOf(into, "card-1")).not.toBeNull());
     const card = cardOf(into, "card-1");
     expect(card.textContent).toBe("The ferry at night");
     expect(card.dataset["colour"]).toBe("blue");
@@ -796,7 +796,7 @@ describe("Plan", () => {
     writeFileSync(join(opened.path, "plan.md"), PLAN.replace("# Plan\n", "# Plan\n\nStructure: save-the-cat, heros-journey, sequence-approach, story-circle\n"));
     const into = await openProject();
     alt("3");
-    await vi.waitFor(() => expect(cardOf(into, "card-1")).not.toBeNull());
+    await waitOnDisk(() => expect(cardOf(into, "card-1")).not.toBeNull());
     for (const pages of ["90", "100", "110", "120"]) {
       await editDetails(into, () => typePages(pages));
       const columns = Number(surface(into).style.getPropertyValue("--plan-columns"));
@@ -821,7 +821,7 @@ describe("Plan", () => {
     const into = await openProject();
     await editDetails(into, () => typePages("110"));
     alt("3");
-    await vi.waitFor(() => expect(cardOf(into, "card-1")).not.toBeNull());
+    await waitOnDisk(() => expect(cardOf(into, "card-1")).not.toBeNull());
     await editDetails(into, () => typePages("90"));
     expect(surface(into).style.getPropertyValue("--plan-length")).toBe("90");
     expect(cardOf(into, "card-1").style.getPropertyValue("--card-cell")).toBe("45");
@@ -837,7 +837,7 @@ describe("Plan", () => {
     writeFileSync(join(opened.path, "plan.md"), PLAN);
     const into = await openProject();
     alt("3");
-    await vi.waitFor(() => expect(cardOf(into, "card-1")).not.toBeNull());
+    await waitOnDisk(() => expect(cardOf(into, "card-1")).not.toBeNull());
     // Select it as a press would, without a layout to measure in jsdom.
     const press = new MouseEvent("pointerdown", { bubbles: true, cancelable: true, button: 0 });
     cardOf(into, "card-1").dispatchEvent(Object.assign(press, { pointerId: 1 }));
@@ -909,7 +909,7 @@ describe("Plan", () => {
     const into = await openProject();
     await editDetails(into, () => typePages("110"));
     alt("3");
-    await vi.waitFor(() => expect(cardOf(into, "card-1")).not.toBeNull());
+    await waitOnDisk(() => expect(cardOf(into, "card-1")).not.toBeNull());
     const under = into.querySelector<HTMLElement>(".plan__under")!;
     expect(under.previousElementSibling).toBe(into.querySelector(".plan__board"));
     expect([...under.children].map((child) => child.className)).toEqual(["plan__controls", "plan__card-slot"]);
@@ -950,7 +950,7 @@ describe("Plan", () => {
     writeFileSync(join(opened.path, "plan.md"), PLAN);
     const into = await openProject();
     alt("3");
-    await vi.waitFor(() => expect(cardOf(into, "card-1")).not.toBeNull());
+    await waitOnDisk(() => expect(cardOf(into, "card-1")).not.toBeNull());
     selectCard(into, "card-1");
     const button = into.querySelector<HTMLButtonElement>(".plan__palette-button")!;
     const menu = into.querySelector<HTMLElement>(".plan__palette-menu")!;
@@ -1002,7 +1002,7 @@ describe("Plan", () => {
     writeFileSync(join(opened.path, "plan.md"), PLAN);
     const into = await openProject();
     alt("3");
-    await vi.waitFor(() => expect(cardOf(into, "card-1")).not.toBeNull());
+    await waitOnDisk(() => expect(cardOf(into, "card-1")).not.toBeNull());
     selectCard(into, "card-1");
     const box = into.querySelector<HTMLElement>(".plan__description-box")!;
     const field = box.querySelector<HTMLTextAreaElement>(".plan__description")!;
@@ -1016,16 +1016,16 @@ describe("Plan", () => {
     writeFileSync(join(opened.path, "plan.md"), PLAN);
     const into = await openProject();
     alt("3");
-    await vi.waitFor(() => expect(cardOf(into, "card-1")).not.toBeNull());
+    await waitOnDisk(() => expect(cardOf(into, "card-1")).not.toBeNull());
     const choose = async (name: string) => {
       into.querySelector<HTMLButtonElement>(".plan__control")!.click();
-      await vi.waitFor(() => expect(document.querySelector(".drop-menu--context")).not.toBeNull());
+      await waitOnDisk(() => expect(document.querySelector(".drop-menu--context")).not.toBeNull());
       [...document.querySelectorAll<HTMLElement>(".drop-menu--context [role='menuitemcheckbox']")].find((row) => row.textContent === name)!.click();
     };
     const sheets = () => new Set([...into.querySelectorAll<HTMLElement>(".plan__beat-label")].map((label) => label.dataset["sheet"]));
     const ticked = async () => {
       into.querySelector<HTMLButtonElement>(".plan__control")!.click();
-      await vi.waitFor(() => expect(document.querySelector(".drop-menu--context")).not.toBeNull());
+      await waitOnDisk(() => expect(document.querySelector(".drop-menu--context")).not.toBeNull());
       const on = [...document.querySelectorAll<HTMLElement>(".drop-menu--context [aria-checked='true']")].map((row) => row.textContent);
       document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
       return on;
@@ -1047,7 +1047,7 @@ describe("Plan", () => {
     writeFileSync(join(opened.path, "plan.md"), PLAN);
     const into = await openProject();
     alt("3");
-    await vi.waitFor(() => expect(cardOf(into, "card-1")).not.toBeNull());
+    await waitOnDisk(() => expect(cardOf(into, "card-1")).not.toBeNull());
     const grid = into.querySelector<HTMLElement>(".plan__grid")!;
     const gridSize = () => ["--plan-columns", "--plan-lanes", "--plan-length", "--plan-beat-rows"].map((name) => surface(into).style.getPropertyValue(name));
     const before = gridSize();
@@ -1091,7 +1091,7 @@ describe("Plan", () => {
       writeFileSync(join(opened.path, "plan.md"), FOUR);
       const into = await openProject();
       alt("3");
-      await vi.waitFor(() => expect(cardOf(into, "c-4")).not.toBeNull());
+      await waitOnDisk(() => expect(cardOf(into, "c-4")).not.toBeNull());
       return into;
     };
 
@@ -1122,7 +1122,7 @@ describe("Plan", () => {
       expect(third.style.getPropertyValue("--plan-position")).toBe("2");
       expect(third.inert).toBe(true);
       // Then gone, once it has slid away.
-      await vi.waitFor(() => expect(third.isConnected).toBe(false));
+      await waitOnDisk(() => expect(third.isConnected).toBe(false));
       expect(slot(into).querySelectorAll(".plan__panel")).toHaveLength(3);
       // Only closed: the card is still on the grid, and in the file.
       expect(cardOf(into, "c-1")).not.toBeNull();
@@ -1371,14 +1371,14 @@ describe("Plan", () => {
         expect(readdirSync(opened.path).join(" ")).not.toMatch(/place/);
         const again = await openProject();
         alt("3");
-        await vi.waitFor(() => expect(ring(again)).toEqual([34, 2]));
+        await waitOnDisk(() => expect(ring(again)).toEqual([34, 2]));
         // And on a card, the card is lit when Plan opens.
         pressGrid(again, 30, 2);
         expect(lit(again)).toEqual(["c-3"]);
         await closeProject();
         const third = await openProject();
         alt("3");
-        await vi.waitFor(() => expect(lit(third)).toEqual(["c-3"]));
+        await waitOnDisk(() => expect(lit(third)).toEqual(["c-3"]));
         expect(ring(third)).toBeUndefined();
       });
 
@@ -1593,7 +1593,7 @@ describe("Plan", () => {
     writeFileSync(join(opened.path, "plan.md"), PLAN);
     const into = await openProject();
     alt("3");
-    await vi.waitFor(() => expect(cardOf(into, "card-1")).not.toBeNull());
+    await waitOnDisk(() => expect(cardOf(into, "card-1")).not.toBeNull());
     await editDetails(into, () => workspaceSwitch("plan").click());
     expect(tabNames(into)).toEqual(["Editor", "Notes"]);
     expect(selected(into)).toBe("Editor");
@@ -1603,7 +1603,7 @@ describe("Plan", () => {
 
     await editDetails(into, () => workspaceSwitch("plan").click());
     alt("3");
-    await vi.waitFor(() => expect(cardOf(into, "card-1")).not.toBeNull());
+    await waitOnDisk(() => expect(cardOf(into, "card-1")).not.toBeNull());
     expect(cardOf(into, "card-1").textContent).toBe("The ferry at night");
     expect(readFileSync(join(opened.path, "plan.md"), "utf8")).toBe(PLAN);
   });
@@ -1724,7 +1724,7 @@ describe("the application's File menu in Notes and Plan (the toolbox survey, 1g)
     expect(fileButton(into)).toBeNull();
     for (const key of ["2", "3"]) {
       alt(key);
-      await vi.waitFor(() => expect(fileButton(into)).not.toBeNull());
+      await waitOnDisk(() => expect(fileButton(into)).not.toBeNull());
       expect(fileButton(into)!.textContent).toBe("File[Alt + F]");
     }
     alt("1");
@@ -1734,7 +1734,7 @@ describe("the application's File menu in Notes and Plan (the toolbox survey, 1g)
   it("opens on Alt+F with the Editor's File rows — and only the menu on screen opens", async () => {
     const into = await openProject();
     alt("3");
-    await vi.waitFor(() => expect(fileButton(into)).not.toBeNull());
+    await waitOnDisk(() => expect(fileButton(into)).not.toBeNull());
     alt("f");
     expect(shownItems(into)).toEqual(["Save Project", "Edit Project Details…", "Settings…", "Open Project…", "Go Home"]);
     // The Editor's File menu, behind Plan, stays shut.
@@ -1744,7 +1744,7 @@ describe("the application's File menu in Notes and Plan (the toolbox survey, 1g)
   it("opens Settings over the workspace from Settings…, with no trip Home", async () => {
     const into = await openProject();
     alt("2");
-    await vi.waitFor(() => expect(fileButton(into)).not.toBeNull());
+    await waitOnDisk(() => expect(fileButton(into)).not.toBeNull());
     fileButton(into)!.click();
     [...into.querySelectorAll<HTMLButtonElement>(".drop-menu__item")].find((item) => item.textContent === "Settings…")!.click();
     expect(settingsAsked).toHaveLength(1);
@@ -1755,17 +1755,17 @@ describe("the application's File menu in Notes and Plan (the toolbox survey, 1g)
   it("opens Edit Project Details from Plan, as the name pill would", async () => {
     const into = await openProject();
     alt("3");
-    await vi.waitFor(() => expect(fileButton(into)).not.toBeNull());
-    await vi.waitFor(() => expect(into.querySelector(".plan__board")).not.toBeNull());
+    await waitOnDisk(() => expect(fileButton(into)).not.toBeNull());
+    await waitOnDisk(() => expect(into.querySelector(".plan__board")).not.toBeNull());
     fileButton(into)!.click();
     [...into.querySelectorAll<HTMLButtonElement>(".drop-menu__item")].find((item) => item.textContent === "Edit Project Details…")!.click();
-    await vi.waitFor(() => expect(document.querySelector("dialog[open]")).not.toBeNull());
+    await waitOnDisk(() => expect(document.querySelector("dialog[open]")).not.toBeNull());
   });
 
   it("goes Home from Home, as Escape does", async () => {
     const into = await openProject();
     alt("2");
-    await vi.waitFor(() => expect(fileButton(into)).not.toBeNull());
+    await waitOnDisk(() => expect(fileButton(into)).not.toBeNull());
     fileButton(into)!.click();
     [...into.querySelectorAll<HTMLButtonElement>(".drop-menu__item")].find((item) => item.textContent!.startsWith("Go Home"))!.click();
     expect(homes).toBe(1);
@@ -1788,7 +1788,7 @@ describe("the application's File menu in Notes and Plan (the toolbox survey, 1g)
       const into = await openProject();
       for (const key of ["2", "3"]) {
         alt(key);
-        await vi.waitFor(() => expect(fileButton(into)).not.toBeNull());
+        await waitOnDisk(() => expect(fileButton(into)).not.toBeNull());
         const button = fileButton(into)!;
         expect(getComputedStyle(button).pointerEvents).not.toBe("none");
         button.click();

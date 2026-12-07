@@ -263,8 +263,8 @@ describe("persistence", () => {
     );
     insertAt(session, 3, "one two ");
     pending.forEach((run) => run());
+    // Waits for the goals write the pause started, not for a guessed length of time.
     await session.settled();
-    await new Promise((resolve) => setTimeout(resolve, 50));
     expect(readFileSync(join(project.project.path, GOALS_FILE), "utf8")).toContain("- 2026-11-03: 2");
   });
 

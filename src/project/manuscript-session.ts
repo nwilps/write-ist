@@ -289,8 +289,9 @@ export interface ManuscriptSession<T extends HostedTypes = HostedTypes> {
   /** The project as this session writes it now: where a rename moved it, from the moment it did. */
   readonly project: Project;
   /**
-   * Resolves when every change to the name lists so far has been written, and every
-   * change to the dictionary made (or has failed, and been said).
+   * Resolves when every change to the name lists so far has been written, every
+   * change to the dictionary made, and any goals write under way landed (or has
+   * failed, and been said).
    */
   readonly settled: () => Promise<void>;
   /**
@@ -755,7 +756,7 @@ export function manuscriptSession<T extends HostedTypes>(ports: SessionPorts<T>,
     },
     leave,
     moveProject: (move) => inFolderTurn(() => session.relocate(move)),
-    settled: () => Promise.all([writingNames, spelling]).then(() => {}),
+    settled: () => Promise.all([writingNames, spelling, savingGoals.settled()]).then(() => {}),
     nameList: (kind) => names.list(kind),
     addName: (kind, name) => !readOnly && addName(kind, name),
     removeName: (kind, name) => !readOnly && removeName(kind, name),

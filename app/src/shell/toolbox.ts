@@ -100,6 +100,8 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
   // --- Place memory: the one store, scoped to this workspace; the rest and the "only if it moved" are here. ---
   /** What each item's place was when last kept or opened at, as text; the workspace's own under `undefined`. */
   const kept = new Map<string | undefined, string>();
+  /** Each item's write still on its way, if any: a keep of the same place waits for it rather than writing it twice. */
+  const writing = new Map<string | undefined, Promise<unknown>>();
   /** The rest that is waiting: whose place, and how to ask for it. */
   let resting: { item: string | undefined; where: () => WorkspacePlace | undefined; timer: ReturnType<typeof setTimeout> } | undefined;
   const stopResting = (): void => {
@@ -109,13 +111,37 @@ export function buildToolbox(parts: ToolboxParts): BuiltToolbox {
   const remember = async (place: WorkspacePlace, item?: string): Promise<boolean> => {
     const places = shell.workspacePlaces();
     if (places === undefined) return false;
-    await places.remember(projectId(), id, place, item);
-    kept.set(item, JSON.stringify(place));
+    // Kept as soon as it is asked for, not when it lands: the store writes in
+    // order, and a move back while this one is on its way is a move to write
+    // too, not the place already kept (a slow disk left a read locked draft as
+    // the paper to open on).
+    const text = JSON.stringify(place);
+    const was = kept.get(item);
+    kept.set(item, text);
+    const write = places.remember(projectId(), id, place, item);
+    writing.set(item, write);
+    try {
+      await write;
+    } catch (error) {
+      // Not on disk after all, so not kept, unless another has been asked for since.
+      if (kept.get(item) === text) {
+        if (was === undefined) kept.delete(item);
+        else kept.set(item, was);
+      }
+      throw error;
+    } finally {
+      if (writing.get(item) === write) writing.delete(item);
+    }
     return true;
   };
   const keep = async (place: WorkspacePlace | undefined, item?: string): Promise<void> => {
     if (resting?.item === item) stopResting();
-    if (place === undefined || JSON.stringify(place) === kept.get(item)) return;
+    if (place === undefined) return;
+    if (JSON.stringify(place) === kept.get(item)) {
+      // Already asked for: kept once it has landed, as a keep is awaited to mean.
+      await writing.get(item)?.catch(() => {});
+      return;
+    }
     try {
       await remember(place, item);
     } catch {
