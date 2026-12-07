@@ -23,6 +23,7 @@ import { caretPlaceOf, selectionAtPlace } from "../../src/screenplay/caret-place
 import { shownComments } from "../../src/screenplay/comment-editing.ts";
 import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
 import { fakeEngine } from "../support/spell-engine.ts";
+import { waitOnDisk } from "../support/on-disk.ts";
 import { screenplaySurface } from "../../src/screenplay/surface.ts";
 
 // The paper's view, which the Editor keeps to itself, so a test can type on it.
@@ -115,7 +116,7 @@ async function editing({ places }: { places?: WorkspacePlaces } = {}): Promise<H
     askToEditDetails: () => {},
     report: (words: string) => reports.push(words),
   } as never);
-  await vi.waitFor(() => expect(into.querySelector(".ProseMirror")).not.toBeNull());
+  await waitOnDisk(() => expect(into.querySelector(".ProseMirror")).not.toBeNull());
   return into;
 }
 
@@ -138,7 +139,7 @@ const noteCount = (): string => dialog()!.querySelector(".lock-draft__count")!.t
 
 async function openLock(into: HTMLElement): Promise<void> {
   fileItem(into, "Lock this Draft…")!.click();
-  await vi.waitFor(() => expect(dialog()?.getAttribute("aria-label")).toBe("Lock this Draft"));
+  await waitOnDisk(() => expect(dialog()?.getAttribute("aria-label")).toBe("Lock this Draft"));
 }
 
 function choose(label: string): void {
@@ -151,7 +152,7 @@ function choose(label: string): void {
 /** Confirm, and wait for the dialog to go: the lock has landed. */
 async function confirm(): Promise<void> {
   dialog()!.querySelector("form")!.requestSubmit();
-  await vi.waitFor(() => expect(dialog()).toBeNull());
+  await waitOnDisk(() => expect(dialog()).toBeNull());
 }
 
 async function lockAs(into: HTMLElement, kind: "first" | "Revision" | "New Draft", { note = "", carry: keep }: { note?: string; carry?: boolean } = {}): Promise<void> {
@@ -164,7 +165,7 @@ async function lockAs(into: HTMLElement, kind: "first" | "Revision" | "New Draft
 
 async function openTree(into: HTMLElement): Promise<HTMLDialogElement> {
   fileItem(into, "Show Draft Tree…")!.click();
-  await vi.waitFor(() => expect(dialog()?.getAttribute("aria-label")).toBe("Draft Tree"));
+  await waitOnDisk(() => expect(dialog()?.getAttribute("aria-label")).toBe("Draft Tree"));
   return dialog()!;
 }
 
@@ -222,8 +223,8 @@ const cardButton = (into: HTMLElement, label: string) =>
 
 /** Wait until a draft other than `before` is on the paper. */
 async function newPaper(before: EditorView): Promise<EditorView> {
-  await vi.waitFor(() => expect(paper.view).not.toBe(before));
-  await vi.waitFor(() => expect(document.querySelector(".ProseMirror")).toBe(view().dom));
+  await waitOnDisk(() => expect(paper.view).not.toBe(before));
+  await waitOnDisk(() => expect(document.querySelector(".ProseMirror")).toBe(view().dom));
   return view();
 }
 
@@ -247,7 +248,7 @@ describe("the draft pill", () => {
 
   it("sits above the project's name, the name and the Goal pill a row below, and names the draft a lock would make", async () => {
     const into = await editing();
-    await vi.waitFor(() => expect(draftPill(into).hidden).toBe(false));
+    await waitOnDisk(() => expect(draftPill(into).hidden).toBe(false));
     // Stacked a row up (2026-12-04): the draft, then the row the name and the Goal pill share.
     const left = into.querySelector(".pills--left")!;
     expect([...left.children].map((part) => part.classList[1] ?? part.className)).toEqual(["pill--draft", "pills__row"]);
@@ -257,7 +258,7 @@ describe("the draft pill", () => {
     expect(draftPill(into).querySelector("svg")!.innerHTML).toBe(createElement(CircleQuestionMark).innerHTML);
     // And after the lock, the next: the revision, which the dialog starts on.
     await lockAs(into, "first");
-    await vi.waitFor(() => expect(says(into)).toBe("open 1.1"));
+    await waitOnDisk(() => expect(says(into)).toBe("open 1.1"));
     await openLock(into);
     expect(lockTitle()).toBe("Lock as 1.1?");
   });
@@ -265,12 +266,12 @@ describe("the draft pill", () => {
   it("shows a lock and the draft's name while a locked draft is read, and the open draft's again after", async () => {
     inventedDrafts();
     const into = await editing();
-    await vi.waitFor(() => expect(says(into)).toBe("open 3.1"));
+    await waitOnDisk(() => expect(says(into)).toBe("open 3.1"));
     const before = view();
     await openTree(into);
     nodeCalled("Draft 1, locked").click();
     await newPaper(before);
-    await vi.waitFor(() => expect(says(into)).toBe("locked 1"));
+    await waitOnDisk(() => expect(says(into)).toBe("locked 1"));
     expect(draftPill(into).querySelector("svg")!.innerHTML).toBe(createElement(Lock).innerHTML);
     expect(draftPill(into).getAttribute("aria-label")).toBe("Locked draft: Draft 1. Open the Draft Tree");
     // The tooltip says it in full too: the pill itself shows only the icon and "1".
@@ -278,21 +279,21 @@ describe("the draft pill", () => {
     const reading = view();
     cardButton(into, "Return to live").click();
     await newPaper(reading);
-    await vi.waitFor(() => expect(says(into)).toBe("open 3.1"));
+    await waitOnDisk(() => expect(says(into)).toBe("open 3.1"));
   });
 
   it("opens the Draft Tree when pressed, as its neighbours open what they name", async () => {
     const into = await editing();
-    await vi.waitFor(() => expect(draftPill(into).hidden).toBe(false));
+    await waitOnDisk(() => expect(draftPill(into).hidden).toBe(false));
     draftPill(into).click();
-    await vi.waitFor(() => expect(dialog()?.getAttribute("aria-label")).toBe("Draft Tree"));
+    await waitOnDisk(() => expect(dialog()?.getAttribute("aria-label")).toBe("Draft Tree"));
   });
 
   it("writes nothing to say what it says: the drafts are only read", async () => {
     inventedDrafts();
     const index = read(DRAFTS_INDEX);
     const into = await editing();
-    await vi.waitFor(() => expect(says(into)).toBe("open 3.1"));
+    await waitOnDisk(() => expect(says(into)).toBe("open 3.1"));
     expect(read(DRAFTS_INDEX)).toBe(index);
   });
 });
@@ -463,7 +464,7 @@ describe("Lock this Draft…", () => {
     expect(read("drafts/2.fountain")).toContain("[[c:1 too slow]]The deck rolls under MAYA.[[/c:1]]");
     expect(shownComments(view().state)).toHaveLength(0);
     expect(text()).toContain("The deck rolls under MAYA.");
-    await vi.waitFor(() => expect(read(MANUSCRIPT_FILE)).not.toContain("[[c:"));
+    await waitOnDisk(() => expect(read(MANUSCRIPT_FILE)).not.toContain("[[c:"));
     expect(read(MANUSCRIPT_FILE)).toContain("The deck rolls under MAYA.");
   });
 
@@ -492,7 +493,7 @@ describe("Lock this Draft…", () => {
     const into = await editing();
     await openLock(into);
     dialog()!.querySelector("form")!.requestSubmit();
-    await vi.waitFor(() => expect(dialog()!.querySelector(".new-project__problem")!.textContent).toMatch(/Nothing was changed/));
+    await waitOnDisk(() => expect(dialog()!.querySelector(".new-project__problem")!.textContent).toMatch(/Nothing was changed/));
     expect(existsSync(at("drafts/1.fountain"))).toBe(false);
     expect(read(DRAFTS_INDEX)).toBe("Not the index.\n");
   });
@@ -677,7 +678,7 @@ describe("the Draft Tree", () => {
 
     press("Enter");
     await newPaper(live);
-    await vi.waitFor(() => expect(dialog()).toBeNull());
+    await waitOnDisk(() => expect(dialog()).toBeNull());
     expect(lockedCard(into)!.querySelector(".locked-draft__name")!.textContent).toBe("Draft 2");
   });
 
@@ -750,7 +751,7 @@ describe("the Draft Tree", () => {
     node.focus();
     node.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     const locked = await newPaper(live);
-    await vi.waitFor(() => expect(dialog()).toBeNull());
+    await waitOnDisk(() => expect(dialog()).toBeNull());
 
     // The open draft's words were saved on the way.
     expect(read(MANUSCRIPT_FILE)).toContain("Later.");
@@ -807,7 +808,7 @@ describe("the Draft Tree", () => {
     const into = await editing();
     await openTree(into);
     [...dialog()!.querySelectorAll("button")].find((button) => button.textContent!.includes("Lock this Draft…"))!.click();
-    await vi.waitFor(() => expect(dialog()?.getAttribute("aria-label")).toBe("Lock this Draft"));
+    await waitOnDisk(() => expect(dialog()?.getAttribute("aria-label")).toBe("Lock this Draft"));
     expect(confirmLabel()).toBe("Lock as 1");
   });
 });
@@ -948,7 +949,7 @@ describe("a locked draft on the paper", () => {
   it("shows its comments, read and never written: no caret in a card, no Resolve, no Add Comment", async () => {
     const into = await editing();
     await reading(into);
-    await vi.waitFor(() => expect(into.querySelectorAll(".comment-card")).toHaveLength(1));
+    await waitOnDisk(() => expect(into.querySelectorAll(".comment-card")).toHaveLength(1));
     const card = into.querySelector<HTMLElement>(".comment-card")!;
     expect(card.textContent).toContain("too slow");
     expect(card.querySelector("[contenteditable]")).toBeNull();
@@ -1015,7 +1016,7 @@ describe("the caret when a draft goes on the paper (amended 2026-11-29)", () => 
     await openTree(into);
     nodeCalled("Draft 1, locked").click();
     await newPaper(before);
-    await vi.waitFor(() => expect(dialog()).toBeNull());
+    await waitOnDisk(() => expect(dialog()).toBeNull());
   }
   async function returnToLive(into: HTMLElement): Promise<void> {
     const before = view();
@@ -1036,7 +1037,7 @@ describe("the caret when a draft goes on the paper (amended 2026-11-29)", () => 
     await returnToLive(into);
     // Waited for: the write that takes the draft off the paper is the store's, on
     // its own time, and a slow disk (the Windows runner) lands it after the paper.
-    await vi.waitFor(() => expect(placesFile()).not.toContain("drafts/1.fountain"));
+    await waitOnDisk(() => expect(placesFile()).not.toContain("drafts/1.fountain"));
   });
 
   it("puts the caret back where the writer left it in each draft, the locked one read and the open one, on Return to live too", async () => {
@@ -1059,7 +1060,7 @@ describe("the caret when a draft goes on the paper (amended 2026-11-29)", () => 
     // and the Editor's own, which draft is on the paper, so the project opens on it again (2026-12-02).
     // Waited for, as above: the store's write lands on its own time.
     await returnToLive(into);
-    await vi.waitFor(() =>
+    await waitOnDisk(() =>
       expect(placesFile().split("\n").filter(Boolean).sort()).toEqual([
         'id-ferry\teditor\t"drafts/1.fountain"\telement=3\toffset=2\telements=4',
         'id-ferry\teditor\t"manuscript.fountain"\telement=1\toffset=5\telements=4',
@@ -1090,7 +1091,7 @@ describe("the caret when a draft goes on the paper (amended 2026-11-29)", () => 
     document.body.replaceChildren();
     const before = view();
     const into = await editing({ places });
-    await vi.waitFor(() => expect(view()).not.toBe(before));
+    await waitOnDisk(() => expect(view()).not.toBe(before));
     return into;
   }
 
@@ -1111,7 +1112,7 @@ describe("the caret when a draft goes on the paper (amended 2026-11-29)", () => 
 
     into = await closeAndReopen();
     const column = scrolling(into);
-    await vi.waitFor(() => expect(lockedCard(into) ?? into.querySelector(".manuscript--locked")).not.toBeNull());
+    await waitOnDisk(() => expect(lockedCard(into) ?? into.querySelector(".manuscript--locked")).not.toBeNull());
     expect(view().dom.classList.contains("manuscript--locked")).toBe(true);
     expect(view().dom.getAttribute("aria-readonly")).toBe("true");
     expect(caretNow()).toEqual({ element: 3, offset: 2, elements: 4 });
@@ -1146,7 +1147,7 @@ describe("the caret when a draft goes on the paper (amended 2026-11-29)", () => 
     const earlier = join(temporary.path, "app data", EARLIER_PLACES_FILE);
     writeFileSync(earlier, "id-other\t0\t2\t9\nid-ferry\t3\t1\t4\n");
     const into = await editing({ places });
-    await vi.waitFor(() => expect(caretNow()).toEqual({ element: 3, offset: 1, elements: 4 }));
+    await waitOnDisk(() => expect(caretNow()).toEqual({ element: 3, offset: 1, elements: 4 }));
     await lockAs(into, "first");
     await readDraft1(into);
     expect(caretNow()).toEqual({ element: 0, offset: 0, elements: 4 });
@@ -1204,12 +1205,12 @@ describe("the locked pill's lock and name (amended 2026-11-29)", () => {
     await openTree(into);
     nodeCalled("Draft 1, locked").click();
     await newPaper(before);
-    await vi.waitFor(() => expect(dialog()).toBeNull());
+    await waitOnDisk(() => expect(dialog()).toBeNull());
     return lockedCard(into)!.querySelector<HTMLElement>(".locked-draft__identity")!;
   }
   async function closeTree(): Promise<void> {
     dialog()!.close();
-    await vi.waitFor(() => expect(dialog()).toBeNull());
+    await waitOnDisk(() => expect(dialog()).toBeNull());
   }
 
   it("opens the Draft Tree on a click, and on Enter or Space while the keys are on it", async () => {
@@ -1218,7 +1219,7 @@ describe("the locked pill's lock and name (amended 2026-11-29)", () => {
     expect(identity.getAttribute("role")).toBe("button");
 
     identity.click();
-    await vi.waitFor(() => expect(dialog()?.getAttribute("aria-label")).toBe("Draft Tree"));
+    await waitOnDisk(() => expect(dialog()?.getAttribute("aria-label")).toBe("Draft Tree"));
     await closeTree();
     // Closed, the keys go back to the paper.
     expect(document.activeElement).toBe(view().dom);
@@ -1228,7 +1229,7 @@ describe("the locked pill's lock and name (amended 2026-11-29)", () => {
       const pressed = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
       identity.dispatchEvent(pressed);
       expect(pressed.defaultPrevented, `"${key}"`).toBe(true);
-      await vi.waitFor(() => expect(dialog()?.getAttribute("aria-label")).toBe("Draft Tree"));
+      await waitOnDisk(() => expect(dialog()?.getAttribute("aria-label")).toBe("Draft Tree"));
       await closeTree();
     }
     // Another key on it does nothing.

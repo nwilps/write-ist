@@ -640,6 +640,23 @@ describe("place memory: one store for every workspace, the Editor's caret includ
     expect(await memory.recall("a.md")).toEqual({ caret: 5 });
   });
 
+  it("writes a place moved back while the move away is still being written, so the last place kept is the one on disk", async () => {
+    const { memory, writes } = await sketchMemory();
+    memory.openedAt({ paper: "live" });
+    // A locked draft put on the paper, its write not yet landed (a slow disk)…
+    const away = memory.keep({ paper: "locked" });
+    // …and the live draft back before it has: still a move from the place last kept.
+    await memory.keep({ paper: "live" });
+    await away;
+    expect(writes).toHaveBeenCalledTimes(2);
+    expect(await memory.recall()).toEqual({ paper: "live" });
+    // The same place asked for again while on its way is not written twice, and is on disk once the keep is done.
+    void memory.keep({ paper: "locked" });
+    await memory.keep({ paper: "locked" });
+    expect(writes).toHaveBeenCalledTimes(3);
+    expect(await memory.recall()).toEqual({ paper: "locked" });
+  });
+
   it("drops the rest waiting for an item kept now, or forgotten, follows it to a new name, and drops any on stop", async () => {
     const { memory, writes } = await sketchMemory();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });

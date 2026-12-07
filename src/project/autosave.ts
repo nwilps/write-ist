@@ -70,10 +70,14 @@ export interface Autosave {
   readonly now: () => Promise<void>;
   /** Whether a save is waiting on the clock. */
   readonly pending: () => boolean;
+  /** Resolves when the saves already started, if any, have landed or failed (and been said). */
+  readonly settled: () => Promise<void>;
 }
 
 export function autosave({ save, trouble, clock = windowClock }: AutosaveDependencies): Autosave {
   let waiting: Pending | undefined;
+  // Every save started, so `settled` can wait for the one under way.
+  let running: Promise<void> = Promise.resolve();
 
   const cancel = (): void => {
     if (waiting === undefined) return;
@@ -81,12 +85,16 @@ export function autosave({ save, trouble, clock = windowClock }: AutosaveDepende
     waiting = undefined;
   };
 
-  const run = async (): Promise<void> => {
-    try {
-      await save();
-    } catch (error) {
-      trouble(error);
-    }
+  const run = (): Promise<void> => {
+    const done = (async () => {
+      try {
+        await save();
+      } catch (error) {
+        trouble(error);
+      }
+    })();
+    running = Promise.all([running, done]).then(() => {});
+    return done;
   };
 
   return {
@@ -105,5 +113,6 @@ export function autosave({ save, trouble, clock = windowClock }: AutosaveDepende
       await run();
     },
     pending: () => waiting !== undefined,
+    settled: () => running,
   };
 }
