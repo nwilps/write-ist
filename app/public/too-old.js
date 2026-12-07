@@ -13,6 +13,10 @@
  * check passes. Every Mac from macOS 11 on can have Safari 16.4 or later from
  * Software Update, and Write-ist asks for its WebKit (`src-tauri/build.rs`);
  * Windows' WebView2 updates itself.
+ *
+ * Its colours, sizes and typeface are written out, the one place the "tokens
+ * only" rule (ADR-0030) is bent, and on purpose: it runs before any stylesheet
+ * loads, on a webview that may not handle what `tokens.css` is written in.
  */
 (function (root) {
   /** What this webview lacks, of what Write-ist needs. */
