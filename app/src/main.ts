@@ -74,6 +74,7 @@ import { answerKey, isCapturedKey, keyboardOf, LEAVE, useKeyboard, type Gesture,
 import { message } from "./screens/trouble.ts";
 import { mountShell, type MountedShell } from "./shell/shell.ts";
 import { startKeyLog } from "./key-log.ts";
+import { createUpdates, tauriUpdater } from "./updates.ts";
 import { WORKSPACES } from "./workspaces/registry.ts";
 import type { Project } from "../../src/project/bundle.ts";
 import { openLedger } from "../../src/project/ledger.ts";
@@ -367,18 +368,27 @@ function goToProject(project: Project): void {
  * asked for is still in flight.
  */
 function closeProject(andThen: () => void): void {
+  // At once when nothing is open, as before: the next screen is drawn before the next key.
   if (shell === undefined) {
     andThen();
     return;
   }
+  void closedProject().then((down) => {
+    if (down) andThen();
+  });
+}
+
+/** `closeProject`, answering whether the project is closed now (or none was open). */
+function closedProject(): Promise<boolean> {
+  if (shell === undefined) return Promise.resolve(true);
   // Escape is a keystroke and a disk takes as long as it takes. A second ask
   // while the first is still finishing would take the page down underneath a
   // save that is still running.
-  if (closing) return;
+  if (closing) return Promise.resolve(false);
   closing = true;
   const closingShell = shell;
 
-  void (async () => {
+  return (async () => {
     let down = false;
     try {
       down = await closingShell.unmount();
@@ -393,9 +403,9 @@ function closeProject(andThen: () => void): void {
       // from every route, and say nothing.
       closing = false;
     }
-    if (!down) return;
+    if (!down) return false;
     shell = undefined;
-    andThen();
+    return true;
   })();
 }
 
@@ -642,6 +652,40 @@ function askToDelete(project: Project): void {
 }
 
 /**
+ * Updates, only when the writer clicks Settings ▸ General ▸ About's buttons:
+ * the one store every Settings dialog shows. Making it asks nothing of anyone,
+ * so Write-ist never contacts the update server on its own (`updates.ts`).
+ *
+ * Before the restart, the project closes and saves exactly as Quit closes it,
+ * and the ledger's session is closed. Should the install then fail, the
+ * session goes on, on Home, saying so.
+ */
+const updates = createUpdates({
+  client: tauriUpdater,
+  saveFirst: async () => {
+    if (!(await closedProject())) {
+      // The Editor has said why beside the paper.
+      return "Your work could not be saved, so Write-ist has not restarted.";
+    }
+    try {
+      await ledger?.recordClosed();
+    } catch {
+      // The day's open line stands without a close, as when quitting.
+    }
+    return undefined;
+  },
+  installFailed: (why) => {
+    void ledger?.recordOpened().catch(() => {});
+    if (screen !== "project" || shell !== undefined) return;
+    // The project closed for the restart that did not come: Home, saying so.
+    screen = "home";
+    opened = undefined;
+    trouble = `Write-ist could not install the update, so it is still the version you had. Your work is saved. ${why}`;
+    draw();
+  },
+});
+
+/**
  * The Settings dialog: from Home's `[s]`, over the body, and from File ▸
  * Settings… in an open project, over the workspace. A change is used at once and
  * kept in the settings file; the Graveyard and the dictionary are on disk.
@@ -668,6 +712,7 @@ function openSettings(over: HTMLElement = document.body, closed: () => void = ()
     },
     shortcuts: { commands: listedHotkeys(), reserved: reservedKeys() },
     dictionary: tauriDictionary,
+    updates,
     workspaces: WORKSPACE_CHOICES,
     graveyard: {
       list: async () => listGraveyard(tauriFilesystem, await defaultProjectsDirectory()),

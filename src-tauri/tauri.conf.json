@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Write-ist",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "identifier": "app.write-ist",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -32,5 +32,11 @@
     "category": "Productivity",
     "shortDescription": "A fully local, offline writing application.",
     "longDescription": "Write-ist is a local-first writing application. A project's manuscript is plain Fountain on disk, so any Fountain tool can open it."
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": ["https://github.com/nwilps/write-ist/releases/latest/download/latest.json"],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDEyQkNCMURENkY5RDlDQTQKUldTa25KMXYzYkc4RWo2eDJ5K3lyU0ZPN1ppOVdsSjB1czkxektjT2t6S1dnbHdIazQzZlU5VTcK"
+    }
   }
 }

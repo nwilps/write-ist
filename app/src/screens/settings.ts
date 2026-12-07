@@ -68,6 +68,7 @@ import { chevron, field } from "./new-project.ts";
 import { showExileProject, type WorkspaceChoice } from "./project-dialogs.ts";
 import { CAPTURES_KEYS, chordName, chordOf, chordsOverlap, composing, forThisKeyboard, type Chord } from "./shortcuts.ts";
 import { message, trouble as troublePanel } from "./trouble.ts";
+import { canUpdate, checkLine, updateLine, type Updates } from "../updates.ts";
 
 /** The sections, in the order the list draws them. */
 /**
@@ -153,6 +154,12 @@ export interface SettingsDialogOptions {
    * without.
    */
   readonly workspaces: readonly WorkspaceChoice[];
+  /**
+   * The application's one updates store (`app/src/updates.ts`), for General's
+   * About group. Nothing is checked until its button is clicked. None: no
+   * About group (the tests of the rest of Settings).
+   */
+  readonly updates?: Updates;
   /** The section shown first. Default General. */
   readonly section?: SettingsSection;
   readonly closed: () => void;
@@ -379,8 +386,13 @@ export function openSettingsDialog(into: HTMLElement, options: SettingsDialogOpt
       }),
   })).filter((each) => each.toggles.length > 0);
 
+  // About, at the top: the version, and updates only when the writer asks.
+  const about = options.updates === undefined ? undefined : aboutGroup(options.updates);
+  onClose.push(() => about?.stop());
+
   const general: Section = {
     body: [
+      ...(about?.body ?? []),
       subheading("Author"),
       field("Name", name),
       field("Pen names", penNames),
@@ -406,6 +418,7 @@ export function openSettingsDialog(into: HTMLElement, options: SettingsDialogOpt
       ]),
     ],
     rows: () => [
+      ...(about?.rows ?? []),
       [name],
       [penNames],
       [email],
@@ -1147,6 +1160,48 @@ export function openSettingsDialog(into: HTMLElement, options: SettingsDialogOpt
   modal.showModal();
   select(Math.max(0, SETTINGS_SECTIONS.indexOf(options.section ?? "General")));
   return modal;
+}
+
+/**
+ * Settings ▸ General ▸ About: "Write-ist 0.1.0" with **Check for Updates**
+ * beside it, and **Update Write-ist** under it, each with a quiet line saying
+ * where things stand. No toast and no pop-up: the lines change in place.
+ * Opening it only reads what the store already knows; the network is reached
+ * by the two buttons alone.
+ */
+function aboutGroup(updates: Updates): { body: HTMLElement[]; rows: HTMLElement[][]; stop: () => void } {
+  const version = element("span", { className: "settings__row-name" });
+  const checked = element("span", { className: "settings__row-aside", role: "status" });
+  checked.setAttribute("aria-live", "polite");
+  const check = rowAction("Check for Updates");
+  const said = element("span", { className: "settings__row-name settings__row-name--quiet", role: "status" });
+  said.setAttribute("aria-live", "polite");
+  const update = rowAction("Update Write-ist");
+  const draw = (): void => {
+    const view = updates.view();
+    version.textContent = view.status === undefined ? "Write-ist" : `Write-ist ${view.status.current}`;
+    checked.textContent = checkLine(view);
+    said.textContent = updateLine(view);
+    const busy = view.saving || ["checking", "downloading", "installing"].includes(view.status?.state ?? "");
+    check.disabled = busy;
+    update.disabled = busy || !canUpdate(view);
+  };
+  check.addEventListener("click", () => void updates.check());
+  update.addEventListener("click", () => void updates.update());
+  const stop = updates.listen(draw);
+  draw();
+  void updates.refresh();
+  return {
+    body: [
+      subheading("About"),
+      element("ul", { className: "settings__list", ariaLabel: "About Write-ist" }, [
+        cell([version, checked, check]),
+        cell([said, update]),
+      ]),
+    ],
+    rows: [[check], [update]],
+    stop,
+  };
 }
 
 interface Section {

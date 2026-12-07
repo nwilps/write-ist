@@ -17,11 +17,16 @@
 //! which takes only a single checked project out of the Graveyard (`folders.rs`). The five `spell_*` commands are here
 //! because spellcheck is ours, in Rust, off the thread that draws (ADR-0032):
 //! see `spelling.rs`. `key_log_*` write the key timing log, a diagnostic that is
-//! off unless `WRITE_IST_KEY_LOG` asks for it (`key_log.rs`).
+//! off unless `WRITE_IST_KEY_LOG` asks for it (`key_log.rs`). The four
+//! `update_*` commands are Settings ▸ General ▸ About's: the updater plugin is
+//! registered, but **nothing reaches the network until the writer clicks Check
+//! for Updates or Update Write-ist** (`updates.rs`). Nothing in `setup` touches it.
 
 pub mod folders;
 pub mod key_log;
 pub mod spelling;
+#[cfg(desktop)]
+pub mod updates;
 
 use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
@@ -451,6 +456,12 @@ pub fn run() {
     // restored went blank at its next resize, so there it opens as before.
     #[cfg(windows)]
     let builder = builder.plugin(tauri_plugin_window_state::Builder::default().build());
+    // Registered so its configuration (the endpoint and the public key in
+    // `tauri.conf.json`) is read, and inert: only the `update_*` commands use it.
+    #[cfg(desktop)]
+    let builder = builder
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(updates::Updates::default());
     builder
         .manage(Landed::default())
         .manage(key_log::KeyLog::from_env())
@@ -475,7 +486,15 @@ pub fn run() {
             spell_remove_word,
             spell_words,
             key_log::key_log_path,
-            key_log::key_log_append
+            key_log::key_log_append,
+            #[cfg(desktop)]
+            updates::update_status,
+            #[cfg(desktop)]
+            updates::update_check,
+            #[cfg(desktop)]
+            updates::update_download,
+            #[cfg(desktop)]
+            updates::update_install
         ])
         .run(tauri::generate_context!())
         .expect("Write-ist could not open a window");
