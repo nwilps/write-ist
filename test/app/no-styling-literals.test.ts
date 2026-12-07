@@ -70,7 +70,8 @@ function componentFiles(): readonly string[] {
     for (const name of readdirSync(directory)) {
       const path = join(directory, name);
       if (statSync(path).isDirectory()) {
-        // The bundled typefaces, not components.
+        // The bundled typefaces, not components; and `too-old.js`, which
+        // must draw its note before the tokens load (its own comment says why).
         if (name !== "public" && name !== "node_modules") walk(path);
         continue;
       }

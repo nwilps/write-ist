@@ -212,10 +212,10 @@ describe("Settings ▸ General ▸ About", () => {
     const seen: string[] = [];
     updates.listen(() => seen.push(lines(modal)[1]!));
     button(modal, "Update Write-ist").click();
-    await new Promise((resolve) => setTimeout(resolve, 40));
-    await settle();
+    // The fake download steps on real timers: wait for its last step to be
+    // said, not for a time a busy runner might not keep to.
+    await vi.waitFor(() => expect(seen).toContain("Downloading… 60%"));
     expect(seen).toContain("Downloading…");
-    expect(seen).toContain("Downloading… 60%");
     // Busy while it runs: neither button can be pressed twice.
     expect(updater.calls.filter((call) => call === "download")).toHaveLength(1);
   });

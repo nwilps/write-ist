@@ -27,6 +27,10 @@ export const tauriFilesystem: Filesystem = {
     // `exists` also says no to a folder the system will not let Write-ist
     // into — macOS's Documents folder, refused — so a no is checked
     // (`is_absent`), and a refusal rejects with the reason, not an empty list.
+    // On every platform, and outside the home folder a missing folder rejects
+    // too, where it once read as empty: `exists` refuses anything outside the
+    // scope already, and no folder Write-ist lists is in scope but outside home
+    // (`absent_within` in `src-tauri/src/lib.rs` says why).
     if (!(await exists(path)) && (await invoke<boolean>("is_absent", { path }))) return [];
     const entries = await readDir(path);
     return entries.map((entry) => ({ name: entry.name, isDirectory: entry.isDirectory }));

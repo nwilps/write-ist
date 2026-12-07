@@ -18,6 +18,7 @@ import { answerKey } from "../../app/src/screens/shortcuts.ts";
 import { useKeyBindings } from "../../app/src/shell/hotkeys.ts";
 import { mountShell, type MountedShell } from "../../app/src/shell/shell.ts";
 import type { Project } from "../../src/project/bundle.ts";
+import { PAUSE } from "../../src/project/autosave.ts";
 import { createProject } from "../../src/project/create.ts";
 import { readDetails } from "../../src/project/details.ts";
 import { openWorkspacePlaces, type WorkspacePlaces } from "../../src/project/workspace-places.ts";
@@ -80,6 +81,7 @@ beforeEach(async () => {
   settingsAsked = [];
 });
 afterEach(async () => {
+  vi.useRealTimers();
   // The writer's own keys, as Settings hands them in: back to every key's own.
   useKeyBindings({});
   await shell?.unmount();
@@ -199,12 +201,20 @@ describe("Notes", () => {
     expect(frontNote(into)).toBe("Untitled");
     expect(emptyShown(into)).toBe(false);
     expect(folderFiles()).toEqual(["Untitled.md"]);
+    // The app's own pause, on a fake clock so the test does not sit through
+    // it. Back to the real clock as soon as it is up: the save's own work, on
+    // the real disk, runs on real timers.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     view.dispatch(view.state.tr.insertText("# Ideas"));
     view.dispatch(view.state.tr.split(view.state.doc.content.size - 1));
     typeAtEnd(view, "**The ferry** crosses at night.");
     expect(into.querySelector(".pill--save")!.getAttribute("data-state")).toBe("unsaved");
     expect(into.querySelector(".pill--counts")!.textContent).toBe("w. 7");
-    // A couple of seconds after the writer stops (ADR-0028).
+    // A couple of seconds after the writer stops (ADR-0028), and not before.
+    vi.advanceTimersByTime(PAUSE - 1);
+    expect(readFileSync(noteFile("Untitled"), "utf8")).toBe("");
+    vi.advanceTimersByTime(1);
+    vi.useRealTimers();
     await waitOnDisk(() => expect(readFileSync(noteFile("Untitled"), "utf8")).toBe("# Ideas\n**The ferry** crosses at night."));
     // Plain text: no element, heading or bold is drawn for what was typed.
     expect(into.querySelector(".notes__text h1, .notes__text strong")).toBeNull();

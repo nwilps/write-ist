@@ -151,8 +151,19 @@ fn is_temporary_for(temporary: &Path, path: &Path) -> bool {
 fn is_absent(app: tauri::AppHandle, path: String) -> Result<bool, String> {
     use tauri::Manager;
     let home = app.path().home_dir().map_err(|error| error.to_string())?;
-    let path = Path::new(&path);
-    if !path.starts_with(&home) {
+    absent_within(&home, Path::new(&path))
+}
+
+/// `is_absent`, given the home folder.
+///
+/// A path outside home is refused even when it is simply missing, where
+/// `readDirectory` once read any missing folder as empty. That is on purpose:
+/// the plugin's `exists` already refuses every path outside its scope, so the
+/// only folders this turns from empty into an error are missing ones in app
+/// data kept outside home, and Write-ist lists none of those. Answering for
+/// them would let the webview ask about any path on the disk.
+fn absent_within(home: &Path, path: &Path) -> Result<bool, String> {
+    if !path.starts_with(home) {
         return Err("Write-ist only looks inside your home folder.".to_string());
     }
     absent(path).map_err(|error| refused(&error))
@@ -539,14 +550,34 @@ mod tests {
         fs::create_dir(&locked).unwrap();
         let inside = locked.join("write-ist");
         fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+        // Root, or a container's root, is never refused, so there would be
+        // nothing to test. Opening the folder is how to tell: it needs no
+        // crate for the user id, and asks the same question `absent` does.
+        let privileged = fs::read_dir(&locked).is_ok();
         let answer = absent(&inside);
         fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
-        // (Run as root, nothing is ever refused, and this would fail.)
+        if privileged {
+            eprintln!("skipped: this process may open a folder with no permissions (root?), so nothing is refused");
+            return;
+        }
         let error = answer.expect_err("a refusal is not an absence");
         assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
         assert!(refused(&error).contains("allow"));
         assert!(absent(&inside).unwrap(), "with the folder open again, it is simply not there");
         assert!(!absent(&locked).unwrap());
+    }
+
+    #[test]
+    fn outside_the_home_folder_even_a_missing_folder_is_refused_not_absent() {
+        let folder = Folder::new("home");
+        let home = folder.0.join("writer");
+        fs::create_dir(&home).unwrap();
+        assert_eq!(absent_within(&home, &home.join("Documents/write-ist")), Ok(true));
+        let elsewhere = folder.0.join("elsewhere/write-ist");
+        let refusal = absent_within(&home, &elsewhere).expect_err("outside home is not answered");
+        assert!(refusal.contains("home folder"));
+        // `starts_with` is by whole components: a neighbour sharing the prefix is outside.
+        assert!(absent_within(&home, &folder.0.join("writer-two")).is_err());
     }
 
     #[test]

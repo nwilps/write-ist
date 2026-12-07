@@ -19,6 +19,7 @@ import { openProject } from "../../src/project/open.ts";
 import type { WorkspacePlace } from "../../src/project/workspace-places.ts";
 import type { MountedWorkspace, Toolbox } from "../../app/src/shell/workspace.ts";
 import { nodeFilesystem, temporaryDirectory } from "../support/node-filesystem.ts";
+import { waitOnDisk } from "../support/on-disk.ts";
 import { fakeEngine } from "../support/spell-engine.ts";
 import { mountOnToolbox } from "../support/toolbox.ts";
 import { screenplaySurface } from "../../src/screenplay/surface.ts";
@@ -153,7 +154,7 @@ describe("View ▸ Comments", () => {
       view().dispatch(view().state.tr.insertText(text, end));
       press("s", { ctrlKey: true });
       let saved = readFileSync(file);
-      await vi.waitFor(() => {
+      await waitOnDisk(() => {
         saved = readFileSync(file);
         expect(saved.toString("utf8")).toContain(text);
       });
@@ -165,7 +166,7 @@ describe("View ▸ Comments", () => {
     const end = view().state.doc.content.size - 1;
     view().dispatch(view().state.tr.delete(end - " Now.".length, end));
     press("s", { ctrlKey: true });
-    await vi.waitFor(() => expect(readFileSync(file).equals(original)).toBe(true));
+    await waitOnDisk(() => expect(readFileSync(file).equals(original)).toBe(true));
     // And the comments are in it, as written.
     expect(readFileSync(file, "utf8")).toContain("[[c:k1 Too quiet?]]Rain on the tin roof.[[/c:k1]]");
     expect(shown.toString("utf8").replace(" Now.", "")).toBe(original.toString("utf8"));

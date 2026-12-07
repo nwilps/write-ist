@@ -32,7 +32,10 @@ vi.mock("@tauri-apps/plugin-fs", () => ({
     if (!inScope(path)) throw new Error(`forbidden path: ${path}`);
     disk.set(path, bytes);
   },
-  exists: async (path: string) => !refused.has(path) && [...disk.keys()].some((key) => key.startsWith(`${path}/`)),
+  exists: async (path: string) => {
+    if (!inScope(path)) throw new Error(`forbidden path: ${path}`);
+    return !refused.has(path) && [...disk.keys()].some((key) => key.startsWith(`${path}/`));
+  },
   mkdir: async () => undefined,
   readDir: async (path: string) =>
     [...disk.keys()]
@@ -51,6 +54,7 @@ vi.mock("@tauri-apps/api/core", () => ({
       return;
     }
     if (command === "is_absent") {
+      if (!args.path.startsWith(`${HOME}/`)) throw "Write-ist only looks inside your home folder.";
       if (refused.has(args.path)) throw "macOS has not allowed Write-ist to use this folder.";
       return true;
     }
@@ -118,5 +122,15 @@ describe("reading a folder", () => {
     disk.set(`${projects}/Night Ferry`, PDF);
     refused.add(projects);
     await expect(tauriFilesystem.readDirectory(projects)).rejects.toMatch(/not allowed Write-ist/);
+  });
+
+  // Main before macOS support read any missing folder as empty. Outside home
+  // the plugin refused to say anyway; the one folder it would answer for is one
+  // a dialog allowed, and that is a file, never a folder Write-ist lists.
+  it("outside the home folder is refused even when it is missing, not read as empty", async () => {
+    await expect(tauriFilesystem.readDirectory("/Volumes/STICK/write-ist")).rejects.toThrow(/forbidden path/);
+    const allowedButOutside = "/Volumes/STICK/Night Ferry";
+    allowed.add(allowedButOutside);
+    await expect(tauriFilesystem.readDirectory(allowedButOutside)).rejects.toMatch(/only looks inside your home/);
   });
 });
