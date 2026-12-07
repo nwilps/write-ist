@@ -1,0 +1,116 @@
+# Releasing Write-ist
+
+How a new version of Write-ist gets built and put on GitHub, and how copies people already have
+get it. The machine does the building (`.github/workflows/release.yml`); you do four things by hand:
+add two secrets once, set the version, push a tag, and publish the draft.
+
+## Updates are only ever by hand
+
+**Write-ist never contacts the update server unless the writer clicks a button.** It does not
+check when it starts, in the background, or on a timer, and there are no silent updates. Updates
+happen only from **Settings ▸ General ▸ About**:
+
+- **Check for Updates** asks GitHub now and says, beside the button, "You're up to date" or
+  "Version 0.1.1 is available" (or, offline, "Couldn't check just now. Are you online?").
+- **Update Write-ist** can be pressed only once a newer version has been found. It downloads the
+  update (showing a percentage), **saves the writer's work the way Quit does**, installs, and
+  restarts in the new version. If the work cannot be saved, it does not restart, and says so.
+
+The update server is this repository's latest published release, its `latest.json`. Each update
+is signed, and Write-ist installs only what the signing key signed.
+
+## 1. Add the two secrets (once)
+
+On GitHub: the repository's **Settings ▸ Secrets and variables ▸ Actions ▸ New repository
+secret**. Add both, named exactly:
+
+| Name | Value |
+| --- | --- |
+| `TAURI_SIGNING_PRIVATE_KEY` | The whole contents of `/workspace/secrets/write-ist-updater.key`, pasted unchanged (it is one long line). |
+| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | The contents of `/workspace/secrets/write-ist-updater.password`. |
+
+The public half, `write-ist-updater.key.pub`, is already in `src-tauri/tauri.conf.json`.
+
+**Keep a copy of the key file and the password somewhere safe, such as a password manager.** If
+either is lost, copies already installed can never be updated again: a new key means everyone
+downloads the next version by hand. Never commit them or paste them anywhere but the secret.
+
+Without either secret the workflow stops before building, with a red line such as:
+
+> The secret TAURI_SIGNING_PRIVATE_KEY is missing. Add it under Settings > Secrets and variables > Actions; see docs/RELEASING.md, step 1.
+
+## 2. Set the version
+
+Pick the version (for example `0.1.1`) and put it in all three places:
+
+- `package.json` (`"version"`), then run `npm install` so `package-lock.json` follows;
+- `src-tauri/tauri.conf.json` (`"version"`);
+- `src-tauri/Cargo.toml` (`version` under `[package]`), then `cargo build` in `src-tauri` so
+  `Cargo.lock` follows.
+
+`npm test` fails if the three disagree (`test/version.test.ts`). Merge that to `main` through a
+pull request as usual.
+
+## 3. Tag and push
+
+On an up-to-date `main`:
+
+```sh
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+The tag must be `v` and the version. If it is not, the workflow stops with
+"The tag … does not match the app's version …".
+
+## 4. Check the draft
+
+Watch **Actions ▸ Release**. When the three builds are green, open **Releases**: there is a
+**draft** named "Write-ist v0.1.0". Check it has:
+
+- Linux: a `.deb` and an `.AppImage` (with its `.sig`);
+- Windows: a `…-setup.exe` (with its `.sig`);
+- macOS: a `.dmg`, and an `.app.tar.gz` (with its `.sig`) for updates;
+- `latest.json`.
+
+Write the release notes in the draft.
+
+## 5. Publish
+
+Press **Publish release**. From then on, a writer who clicks Check for Updates sees the new
+version.
+
+## How updating works on each system
+
+- **Linux, AppImage:** Update Write-ist replaces the AppImage file and restarts.
+- **Linux, `.deb`:** a package-manager install cannot replace itself. Check for Updates still says
+  a new version exists; Update Write-ist stays unavailable and the line beside it says "Download the
+  new version from the releases page". Install the new `.deb` over the old one.
+- **Windows:** Update Write-ist runs the new installer with a small progress window and no questions; it closes Write-ist and opens the
+  new version. Installed for the one user, so no administrator password.
+- **macOS:** Update Write-ist replaces the app and restarts.
+
+The first release, 0.1.0, has nothing to update from: everyone installs it by hand.
+
+## Unsigned installers
+
+The Windows installer and the Mac app are not code-signed yet (that costs money and is a later
+decision). So on first install:
+
+- **Windows** SmartScreen says "Windows protected your PC": **More info ▸ Run anyway**.
+- **macOS** Gatekeeper says the app "cannot be opened": right-click (or Control-click) the app,
+  **Open**, then **Open** again; or System Settings ▸ Privacy & Security ▸ **Open Anyway**.
+
+Updates through the button are not affected: they are checked against the updater key instead.
+
+## Trying the pipeline safely (a dry run)
+
+**Actions ▸ Release ▸ Run workflow** (on `main`) runs the same builds with no tag. It makes no
+release and publishes nothing; the built files are kept for a week as the run's **Artifacts**,
+one zip per system. The secrets are still needed, since the update files are signed.
+
+## Building locally
+
+`npm run app:build` builds without the updater files, and needs no key. The release adds
+`--config src-tauri/tauri.release.conf.json`, which turns them on and needs the key in
+`TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.

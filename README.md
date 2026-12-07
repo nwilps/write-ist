@@ -260,7 +260,8 @@ Function keys need Fn on a Mac keyboard.
 Write-ist is unfinished. It is early, it is being worked on, and things may change without notice. If you're
 curious how it's going, [`SETUP-CHECKLIST.md`](SETUP-CHECKLIST.md) and the
 [GitHub issues](https://github.com/nwilps/write-ist/issues) show where it is. The design
-decisions behind the app, each with its reasons, are in [`docs/adr/`](docs/adr/).
+decisions behind the app, each with its reasons, are in [`docs/adr/`](docs/adr/). How a release
+is made, and how updates work, is [`docs/RELEASING.md`](docs/RELEASING.md).
 
 ## License
 
