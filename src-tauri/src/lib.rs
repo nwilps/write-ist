@@ -550,9 +550,16 @@ mod tests {
         fs::create_dir(&locked).unwrap();
         let inside = locked.join("write-ist");
         fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+        // Root, or a container's root, is never refused, so there would be
+        // nothing to test. Opening the folder is how to tell: it needs no
+        // crate for the user id, and asks the same question `absent` does.
+        let privileged = fs::read_dir(&locked).is_ok();
         let answer = absent(&inside);
         fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
-        // (Run as root, nothing is ever refused, and this would fail.)
+        if privileged {
+            eprintln!("skipped: this process may open a folder with no permissions (root?), so nothing is refused");
+            return;
+        }
         let error = answer.expect_err("a refusal is not an absence");
         assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
         assert!(refused(&error).contains("allow"));
