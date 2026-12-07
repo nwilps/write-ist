@@ -1,0 +1,147 @@
+# A release: Write-ist built for Linux, Windows and macOS, with the signed
+# files the updater reads, put in a DRAFT release on GitHub. Nothing is
+# published until Noah publishes the draft by hand. See docs/RELEASING.md.
+#
+# - Pushing a tag `v0.1.0` (the version in tauri.conf.json) makes the draft.
+# - Run by hand (Actions ▸ Release ▸ Run workflow) it is a dry run: the same
+#   builds, kept as this run's artifacts. No tag, no release, nothing published.
+#
+# The macOS and Windows builds are not code-signed yet, so Gatekeeper and
+# SmartScreen warn on first install. The updater files ARE signed, with the
+# key in the two TAURI_SIGNING_* secrets.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # Before anything is built: both secrets are there, and the tag is the
+  # app's version. Each fails with a plain message rather than half a release.
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: The signing secrets are set
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          missing=0
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "::error::The secret TAURI_SIGNING_PRIVATE_KEY is missing. Add it under Settings > Secrets and variables > Actions; see docs/RELEASING.md, step 1."
+            missing=1
+          fi
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" ]; then
+            echo "::error::The secret TAURI_SIGNING_PRIVATE_KEY_PASSWORD is missing. Add it under Settings > Secrets and variables > Actions; see docs/RELEASING.md, step 1."
+            missing=1
+          fi
+          exit $missing
+
+      - name: The tag is the app's version
+        if: github.event_name == 'push'
+        run: |
+          version="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          if [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
+            echo "::error::The tag ${GITHUB_REF_NAME} does not match the app's version ${version} (src-tauri/tauri.conf.json). Tag v${version}, or bump the version first; see docs/RELEASING.md, step 2."
+            exit 1
+          fi
+
+  build:
+    needs: preflight
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: ubuntu-latest
+            args: ""
+          - platform: windows-latest
+            args: ""
+          # One app for Apple Silicon and Intel, as CI builds it (#189).
+          - platform: macos-latest
+            args: "--target universal-apple-darwin"
+    runs-on: ${{ matrix.platform }}
+    timeout-minutes: 60
+    env:
+      WEBKITGTK_PACKAGES: >-
+        libwebkit2gtk-4.1-dev
+        libjavascriptcoregtk-4.1-dev
+        libsoup-3.0-dev
+        libgtk-3-dev
+        librsvg2-dev
+        patchelf
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+
+      # As ci.yml's builds job installs them, retries and all.
+      - name: WebKitGTK and its dependencies
+        if: runner.os == 'Linux'
+        timeout-minutes: 10
+        run: |
+          printf '%s\n' \
+            'Acquire::Retries "5";' \
+            'Acquire::http::Timeout "30";' \
+            'Acquire::https::Timeout "30";' \
+            | sudo tee /etc/apt/apt.conf.d/80-retries
+          for attempt in 1 2 3; do
+            if sudo apt-get update && sudo apt-get install -y $WEBKITGTK_PACKAGES; then
+              exit 0
+            fi
+            echo "::warning::apt attempt $attempt failed; retrying"
+            sleep $((attempt * 15))
+          done
+          exit 1
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin, x86_64-apple-darwin' || '' }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+
+      # A tag: a draft release named for it, with latest.json for the updater.
+      # By hand: no tag and no release name, so the action only builds.
+      - name: Build
+        id: build
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tauriScript: npx tauri
+          args: --config src-tauri/tauri.release.conf.json ${{ matrix.args }}
+          tagName: ${{ github.event_name == 'push' && github.ref_name || '' }}
+          releaseName: ${{ github.event_name == 'push' && format('Write-ist {0}', github.ref_name) || '' }}
+          releaseBody: "A draft. Check the files, write the notes, then publish. See docs/RELEASING.md."
+          releaseDraft: true
+          prerelease: false
+          includeUpdaterJson: true
+          updaterJsonPreferNsis: true
+
+      - name: Keep the dry run's builds
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: write-ist-${{ runner.os }}
+          path: |
+            src-tauri/target/release/bundle/
+            src-tauri/target/universal-apple-darwin/release/bundle/
+          if-no-files-found: error
+          retention-days: 7

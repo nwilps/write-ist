@@ -1,6 +1,6 @@
 [package]
 name = "write-ist"
-version = "0.0.0"
+version = "0.1.0"
 description = "A fully local, offline writing application."
 edition = "2021"
 rust-version = "1.77.2"
@@ -27,6 +27,10 @@ tauri-plugin-fs = "2"
 # written to.
 tauri-plugin-dialog = "2"
 spellbook = "0.4.2"
+# What `updates.rs` tells the webview. `serde_json` is also what
+# `generate_context!` writes the updater's configuration with.
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 
 # The window's size, place, and whether it is maximised or full screen, kept
 # from one run to the next: on a TV it opens the way it was left. Windows
@@ -34,6 +38,13 @@ spellbook = "0.4.2"
 # after its next resize.
 [target.'cfg(windows)'.dependencies]
 tauri-plugin-window-state = "2"
+
+# Updates, checked for, fetched and installed only when the writer clicks
+# Settings ▸ General ▸ About's buttons (`updates.rs`); never on its own. The
+# only thing in Write-ist that goes online; the webview is given none of the
+# plugin's permissions. Desktop only.
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-updater = "2"
 
 [profile.release]
 codegen-units = 1

@@ -44,6 +44,7 @@ Words are [`GLOSSARY.md`](../GLOSSARY.md)'s. The rules are [`STANDARDS.md`](STAN
 | `style/` | The CSS. `tokens.css` holds every colour, size and spacing (ADR-0030); one sheet per area (`editor.css`, `sheets.css`, `geometry.css`, `menus.css`, …). |
 | `background/` | The animated ground behind every screen, and its looks (`looks/`). |
 | `tauri-filesystem.ts`, `spell-tauri.ts` | The `Filesystem` and `SpellEngine` ports over Tauri. |
+| `updates.ts` | Updates, only when the writer clicks Settings ▸ General ▸ About's buttons: the one store, over the `update_*` commands ([`RELEASING.md`](RELEASING.md)). |
 | `key-log.ts` | The key timing log, a diagnostic off unless `WRITE_IST_KEY_LOG=1`. |
 
 ## `src/`
@@ -75,8 +76,11 @@ Words are [`GLOSSARY.md`](../GLOSSARY.md)'s. The rules are [`STANDARDS.md`](STAN
 | `src-tauri/src/folders.rs` | Moving a project's folder: rename, and delete as a move. |
 | `src-tauri/src/spelling.rs`, `src-tauri/dictionaries/` | The spellcheck engine and the dictionaries that ship with the app (ADR-0032). |
 | `src-tauri/src/key_log.rs` | The key timing log. |
-| `capabilities/`, `tauri.conf.json` | What the window may do; no network scope (the offline rule). |
-| `tauri.linux.conf.json`, `tauri.macos.conf.json` | Each platform's changes to `tauri.conf.json`: on Linux no window frame; on a Mac a 1344-wide first window, where the paper and both side columns fit, and macOS 11 as the oldest. |
+| `src-tauri/src/updates.rs` | The one updater state and the four `update_*` commands; reaches the network only when Check for Updates or Update Write-ist is clicked. |
+| `capabilities/`, `tauri.conf.json` | What the window may do; no network scope (the offline rule). The updater's endpoint and public key. |
+| `tauri.linux.conf.json`, `tauri.macos.conf.json`, `tauri.windows.conf.json` | Each platform's changes to `tauri.conf.json`: on Linux no window frame; on a Mac a 1344-wide first window, where the paper and both side columns fit, macOS 11 as the oldest, and an `.app` and `.dmg`; on Windows the NSIS installer, for the one user. |
+| `tauri.release.conf.json` | Added by the release workflow only: makes the signed updater files (needs the signing key). |
+| `.github/workflows/release.yml` | Builds a draft release for a `v*` tag ([`RELEASING.md`](RELEASING.md)). |
 
 ## `test/`
 
@@ -105,6 +109,7 @@ before it.
 | A menu | `app/src/workspaces/editor/menus.ts` and `context-menu-items.ts`, drawn by `app/src/menus/`. |
 | Saving | `src/project/save.ts`, `safe-save.ts`, `autosave.ts`; `commit_write` in `src-tauri/src/lib.rs`; workspaces go through `toolbox.files` (`src/project/workspace-files.ts`). |
 | The ledger | `src/project/ledger.ts` (ADR-0017). |
+| Releases and updates | [`RELEASING.md`](RELEASING.md); `.github/workflows/release.yml`; `src-tauri/src/updates.rs`; `app/src/updates.ts`; Settings ▸ General ▸ About in `app/src/screens/settings.ts`. |
 | Name lists and autocomplete | `src/screenplay/names.ts`, `names-sync.ts`, `autocomplete.ts`; `src/names/named-things.ts`; `editor/autocomplete-draw.ts`, `name-list-dialog.ts`. |
 | Pagination and sheets | `src/screenplay/paginate.ts`, `layout.ts`, `sheets.ts`, `geometry.ts` (ADR-0033); `editor/sheet-break.ts`; `editor/seam-caret.ts` (Up and Down across a sheet seam). |
 | Export | `editor/export-dialog.ts`; `src/project/export-formats.ts`, `export-pdf.ts`, `copy.ts`; `src/screenplay/pdf-pages.ts`, `fountain-copy.ts`; `src/pdf/render.ts`. |

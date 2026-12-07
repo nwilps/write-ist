@@ -214,6 +214,12 @@
   color: var(--colour-faint);
 }
 
+/* About's line beside Update Write-ist: quiet, and allowed a second line. */
+.settings__row-name--quiet {
+  color: var(--colour-muted);
+  white-space: normal;
+}
+
 /* A row's button: lit like the others, only as wide as its word. */
 .new-project-dialog__action.settings__row-action {
   min-width: auto;

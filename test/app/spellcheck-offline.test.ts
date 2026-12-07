@@ -51,7 +51,9 @@ describe("spellcheck is offline", () => {
     }
   });
 
-  it("uses no HTTP client in the Rust shell", () => {
+  // The updater plugin brings an HTTP client of its own, reached only by Settings ▸
+  // General ▸ About's two buttons and never by spellcheck (`updates-offline.test.ts`).
+  it("adds no HTTP client of its own to the Rust shell", () => {
     const manifest = read("src-tauri", "Cargo.toml");
     expect(manifest).not.toMatch(/reqwest|hyper|ureq|tauri-plugin-http/);
     expect(code(read("src-tauri", "src", "spelling.rs"))).not.toMatch(/TcpStream|reqwest|https?:\/\//);
