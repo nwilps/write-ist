@@ -9,6 +9,13 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
+
+# A Mac runner costs several Linux ones and is the slowest to start, so a pull
+# request gets one Mac of each kind (a check and a build) and main, after the
+# merge, gets them all. A failure only an Intel Mac or the newer macOS shows
+# then turns up on main just after the merge, not on the pull request. That is
+# rare (#189 found none), and a release is built from main.
 
 jobs:
   # On Windows too, because paths, line endings, and what a folder may be
@@ -16,12 +23,15 @@ jobs:
   # suite on a Windows checkout without anyone on Linux seeing it. On macOS
   # because its disk ignores case by default and its temporary folder sits
   # under a link (/var is /private/var), and each of those broke it there. On
-  # an Intel Mac as well, which macOS still supports and writers still own.
+  # an Intel Mac as well, which macOS still supports and writers still own;
+  # that one on main only.
   check:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest, macos-15-intel]
+        os: ${{ fromJSON(github.event_name == 'pull_request'
+          && '["ubuntu-latest", "windows-latest", "macos-latest"]'
+          || '["ubuntu-latest", "windows-latest", "macos-latest", "macos-15-intel"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -156,11 +166,19 @@ jobs:
   # WKWebView is the one the system has. (macOS 12–14, which GitHub no longer
   # runs, were checked by hand in virtual machines: see the pull request that
   # added this, and the README.)
+  #
+  # A pull request builds on macOS 15 on Apple Silicon only. The build is
+  # universal, so both halves are compiled and `lipo` checks both there; the
+  # half launched is Apple Silicon's, what most Macs now have; and 15 is the
+  # older WKWebView of the two, where a webview too old for something shows.
+  # The other three run on main.
   builds-macos:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-15-intel, macos-26, macos-26-intel]
+        os: ${{ fromJSON(github.event_name == 'pull_request'
+          && '["macos-15"]'
+          || '["macos-15", "macos-15-intel", "macos-26", "macos-26-intel"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
