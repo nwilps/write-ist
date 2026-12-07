@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<style>
+  /* Change these two colours to recolour the flat icon (16 to 48 px). */
+  .tile { fill: #1d2021; } /* Write-ist --colour-base */
+  .mark { fill: #fabd2f; } /* Write-ist --colour-accent */
+  /* Every side face is the accent at half opacity; the fronts are solid. */
+  .side { fill-opacity: 0.5; }
+</style>
+<rect x="100.0" y="100.0" width="824.0" height="824.0" rx="184.3288" class="tile"/>
+<!-- Three slanted bars, centred on the tile (the whole silhouette, side faces included). -->
+<g transform="translate(220.307,311.761) scale(0.59907)" class="mark">
+  <path id="sides" class="side" d="M530.55,235.17 L590.55,235.17 L809.45,600.00 L753.82,600.00 L749.45,600.00 L630.55,600.00 L589.45,668.50 L712.72,668.50 L751.63,603.64 L781.63,653.64 L823.27,584.25 L481.63,14.86 L440.00,84.25 Z M383.27,584.25 L41.63,14.86 L0.00,84.25 L341.63,653.64 Z M533.82,600.00 L529.45,600.00 L410.55,600.00 L369.45,668.50 L492.72,668.50 L531.63,603.64 L561.63,653.64 L603.27,584.25 L421.63,281.53 L410.00,300.92 L589.45,600.00 Z M973.82,600.00 L850.55,600.00 L809.45,668.50 L932.72,668.50 Z"/>
+  <path id="front-L" d="M69.45,0.00 L410.55,568.50 L533.82,568.50 L192.72,0.00 Z"/>
+  <path id="front-M" d="M449.45,266.67 L630.55,568.50 L753.82,568.50 L572.72,266.67 Z"/>
+  <path id="front-R" d="M509.45,0.00 L850.55,568.50 L973.82,568.50 L632.72,0.00 Z"/>
+</g>
+</svg>

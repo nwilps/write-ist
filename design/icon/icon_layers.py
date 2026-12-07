@@ -1,31 +1,22 @@
-"""Bake colour-independent layers for the Write-ist icon at 2048px (2x of the 1024 master).
+"""Bake the colour-independent glass maps for the Write-ist icon at 2048px (2x of the 1024 master).
 
-Reads (never writes) the Field frame and the plain W in inputs/, and the v8 geometry
-constants below. Writes only under layers/ and tmp/ (both git-ignored).
+The glass's geometry and lighting constants are below. The bake reads no input: the Field and
+the mark come to compose.py as stencils (inputs/stencil-*-2048.png, from make_stencils.py).
+Writes only under layers/ (git-ignored).
 """
 from __future__ import annotations
-import json, re, subprocess, sys
+import json
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageFilter, ImageDraw
 
 ROOT = Path(__file__).resolve().parent
 LAYERS = ROOT / 'layers'
-TMP = ROOT / 'tmp'
-INPUTS = ROOT / 'inputs'
-FINAL_SVG = INPUTS / 'plain-w.svg'            # the plain W on the tile (the 16-48 px art)
-FIELD_HI = INPUTS / 'field-t167500.png'       # the Field animation frame at t=167.5s
-NODE_CWD = ROOT                               # puppeteer-core resolves from design/icon/node_modules
-RENDER = INPUTS / 'render_svg.mjs'
 
 # --------------------------- constants (v8 B, 1x = 1024 canvas px) ---------------------------
 SS = 2
 N = 1024 * SS
 TILE_X, TILE_Y, TILE_W, TILE_R = 100.0, 100.0, 824.0, 184.3288
-# Field+W flat (same tune as the v6/v8 t=167.5s icon)
-FIELD_OPACITY = 0.95
-THIN = 0.22
-THIN_BLUR = 6.0  # SVG user units; 12 px at 2048
 # Glass (v8 B)
 RIM_FRAC, REFRACT = 0.105, 0.42
 RIM_PROFILE_EXP = 2.2
@@ -47,7 +38,6 @@ SHEEN_ANGLE = 48.0
 SHEEN_CENTER = 0.22
 SHEEN_WIDTH = 0.70
 SHEEN_FALLOFF = 0.80
-SHEEN_W_PROTECT = 0.55
 FRESNEL_EXTRA = 0.07
 FRESNEL_POWER = 3.4
 FRESNEL_GREEN = 0.40
@@ -79,7 +69,7 @@ GLINT_COLOR = (255, 255, 255)
 BUBBLE_RING_COLOR = (235, 240, 238)
 WEAR_COLOR = (240, 244, 242)
 
-# Default theme (must match v8)
+# The shipped colours (Gruvbox dark); compose.py takes any four.
 DEFAULTS = dict(BASE='#1d2021', ACCENT='#fabd2f', FIELD_INK='#928374', TINT='#83a598')
 
 
@@ -106,77 +96,6 @@ def bilinear(img, x, y):
 
 def save_preview8(name, a):
     Image.fromarray((np.clip(a, 0, 1) * 255).round().astype(np.uint8), 'L').save(LAYERS / name)
-
-
-def render_svg(svg: str, out_prefix: Path, size: int) -> Path:
-    out_prefix.parent.mkdir(parents=True, exist_ok=True)
-    svg_path = out_prefix.with_suffix('.svg')
-    svg_path.write_text(svg)
-    subprocess.check_call(
-        ['node', str(RENDER), str(svg_path), str(out_prefix), str(size)],
-        cwd=str(NODE_CWD),
-    )
-    return Path(str(out_prefix) + f'-{size}.png')
-
-
-def mark_and_tile_from_final():
-    txt = FINAL_SVG.read_text()
-    g = re.search(r'<g transform="([^"]+)" class="mark">(.*?)</g>', txt, re.S)
-    return g.group(1), g.group(2).strip()
-
-
-def field_and_w_svgs():
-    """Same structure as v6/v8 flat icon, split so we can extract stencils."""
-    import base64
-    mark_tf, mark_paths = mark_and_tile_from_final()
-    # Field mask at the tile size (1648 at 2x = 824 CSS)
-    field = Image.open(FIELD_HI).convert('RGBA').resize((1648, 1648), Image.Resampling.LANCZOS)
-    a = np.array(field)[:, :, 3]
-    mask = np.zeros((*a.shape, 4), np.uint8)
-    mask[:, :, :3] = 255
-    mask[:, :, 3] = a
-    mask_path = TMP / 'field-mask-1648.png'
-    Image.fromarray(mask).save(mask_path)
-    b64 = base64.b64encode(mask_path.read_bytes()).decode()
-    X, Y, W, H, R = TILE_X, TILE_Y, TILE_W, TILE_W, TILE_R
-    common_defs = f'''
-  <clipPath id="tile-clip"><rect x="{X}" y="{Y}" width="{W}" height="{H}" rx="{R}"/></clipPath>
-  <mask id="field-mask" maskUnits="userSpaceOnUse" x="{X}" y="{Y}" width="{W}" height="{H}">
-    <image x="{X}" y="{Y}" width="{W}" height="{H}" href="data:image/png;base64,{b64}"/>
-  </mask>
-  <filter id="tight" x="-20%" y="-20%" width="140%" height="140%">
-    <feGaussianBlur stdDeviation="{THIN_BLUR}"/>
-  </filter>
-  <mask id="away-from-w" maskUnits="userSpaceOnUse">
-    <rect x="0" y="0" width="1024" height="1024" fill="#fff"/>
-    <g filter="url(#tight)" fill="#000" opacity="{THIN}"><use href="#w-mark"/></g>
-  </mask>
-  <g id="w-mark" transform="{mark_tf}">
-{mark_paths}
-  </g>'''
-
-    def svg(body):
-        return f'''<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024">
-<defs>{common_defs}
-</defs>
-{body}
-</svg>'''
-
-    field_only = svg(f'''
-<g clip-path="url(#tile-clip)" mask="url(#away-from-w)">
-  <rect x="{X}" y="{Y}" width="{W}" height="{H}" fill="#ffffff" opacity="{FIELD_OPACITY}" mask="url(#field-mask)"/>
-</g>''')
-    w_only = svg('<use href="#w-mark" fill="#ffffff"/>')
-    return field_only, w_only
-
-
-def extract_stencils():
-    field_svg, w_svg = field_and_w_svgs()
-    field_png = render_svg(field_svg, TMP / 'stencil-field', N)
-    w_png = render_svg(w_svg, TMP / 'stencil-w', N)
-    field_a = np.asarray(Image.open(field_png).convert('RGBA'), np.float32)[:, :, 3] / 255.0
-    w_a = np.asarray(Image.open(w_png).convert('RGBA'), np.float32)[:, :, 3] / 255.0
-    return field_a, w_a
 
 
 def tile_and_maps():
@@ -355,13 +274,8 @@ def tile_and_maps():
 
 def bake():
     LAYERS.mkdir(parents=True, exist_ok=True)
-    TMP.mkdir(parents=True, exist_ok=True)
-    print('extracting Field + W stencils (Chrome, 2048)…')
-    field_a, w_a = extract_stencils()
     print('computing glass maps…')
     maps, disp, _ = tile_and_maps()
-    maps['field_alpha'] = field_a
-    maps['w_alpha'] = w_a
     np.savez_compressed(LAYERS / 'layers.npz', displace=disp, **maps)
     for name, a in maps.items():
         save_preview8(f'{name}.png', a)
