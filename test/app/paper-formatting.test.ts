@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { projectTypeSelect } from "../../app/src/screens/new-project.ts";
 import { formattingAttributes } from "../../app/src/workspaces/editor/paper-formatting.ts";
 import { DEFAULT_FORMATTING } from "../../src/screenplay/formatting.ts";
@@ -21,6 +21,7 @@ beforeAll(() => {
   document.head.append(sheet);
   rules = [...(sheet.sheet?.cssRules ?? [])].filter((rule): rule is CSSStyleRule => rule instanceof CSSStyleRule);
 });
+afterAll(() => document.head.replaceChildren());
 
 /**
  * A simple selector's weight, as the cascade weighs it: classes, attributes

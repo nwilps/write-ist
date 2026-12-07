@@ -10,7 +10,7 @@
  */
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   applyAppearance,
   openSettingsDialog,
@@ -37,6 +37,9 @@ import { DEFAULT_SETTINGS, settingsFrom, settingsText, type Settings } from "../
 // its own keys, and its surface's, at the surface's level (ADR-0046, amended 2026-12-01).
 beforeEach(() => offerWorkspaces([{ id: "editor", name: "Editor", key: "1", hotkeys: EDITOR_KEY_TABLE, surfaceHotkeys: SURFACES.map(hotkeysOf) }]));
 
+// The application offers no workspaces until it says so; the next file in this process starts there too.
+afterAll(() => offerWorkspaces([]));
+
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
     this.setAttribute("open", "");
@@ -51,6 +54,8 @@ afterEach(() => {
   delete document.documentElement.dataset["interfaceCorners"];
   delete document.documentElement.dataset["paperCorners"];
   delete document.documentElement.dataset["whitePaper"];
+  delete document.documentElement.dataset["foldPanels"];
+  document.documentElement.style.removeProperty("--scale-background-contrast");
   useKeyBindings({});
 });
 

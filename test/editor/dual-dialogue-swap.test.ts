@@ -26,7 +26,7 @@
 // @vitest-environment jsdom
 import { Selection, type Command } from "prosemirror-state";
 import { EditorView, type DecorationSet } from "prosemirror-view";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type { Filesystem } from "../../src/project/filesystem.ts";
 import { manuscriptSession, type ManuscriptSession } from "../../src/project/manuscript-session.ts";
 import { FORMAT_VERSION } from "../../src/project/marker.ts";
@@ -87,6 +87,10 @@ function sessionOf(source: string, options: { readOnly?: boolean; wrote?: string
     { opened: { project, document, format: screenplaySurface, manuscript: encode(source) }, namesByHand: NOTHING_BY_HAND, goals: undefined },
   ) as unknown as ManuscriptSession;
 }
+
+afterEach(() => {
+  document.body.replaceChildren();
+});
 
 /** The paper: a view drawing whatever the session holds, as the Editor's does. */
 function paperOf(session: ManuscriptSession, decorations: () => DecorationSet = () => session.seams): EditorView {

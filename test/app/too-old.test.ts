@@ -28,8 +28,19 @@ function run(supports: (property: string, value: string) => boolean, platform = 
   return (window as unknown as { writeIstMissing: Missing }).writeIstMissing;
 }
 
+// What `run` and the script change outside the body, put back for the next file in this process.
+const before = { css: Object.getOwnPropertyDescriptor(window, "CSS"), platform: Object.getOwnPropertyDescriptor(navigator, "platform") };
+const putBack = (on: object, name: string, was: PropertyDescriptor | undefined): void => {
+  if (was === undefined) Reflect.deleteProperty(on, name);
+  else Object.defineProperty(on, name, was);
+};
+
 afterEach(() => {
   document.body.innerHTML = "";
+  document.documentElement.removeAttribute("style");
+  putBack(window, "CSS", before.css);
+  putBack(navigator, "platform", before.platform);
+  Reflect.deleteProperty(window, "writeIstMissing");
 });
 
 describe("a webview that has everything Write-ist needs", () => {

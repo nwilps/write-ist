@@ -15,7 +15,7 @@
 import { joinBackward, splitBlock } from "prosemirror-commands";
 import { TextSelection, type EditorState, type Transaction } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { drawAttributesInPlace } from "../../src/editing/document-attributes.ts";
 import { editorStateFor } from "../../src/screenplay/editing.ts";
 import { parse } from "../../src/screenplay/parse.ts";
@@ -33,6 +33,10 @@ function script(): string {
   }
   return out.join("\n\n") + "\n";
 }
+
+afterEach(() => {
+  document.body.replaceChildren();
+});
 
 function mounted(fix: boolean) {
   let state = editorStateFor(parse(script()));

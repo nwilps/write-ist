@@ -2,7 +2,7 @@
  * The home menu moves with Up and Down, wraps, and Enter acts on the highlight.
  */
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderHome } from "../../app/src/screens/home.ts";
 import { answerKey, stepped, type Gesture } from "../../app/src/screens/shortcuts.ts";
 
@@ -11,6 +11,10 @@ const press = (key: string, held: { ctrl?: true } = {}) => ({
   altKey: false,
   ctrlKey: held.ctrl === true,
   metaKey: false,
+});
+
+afterEach(() => {
+  document.body.replaceChildren();
 });
 
 function home() {

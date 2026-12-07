@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { openSearch } from "../../app/src/workspaces/editor/search-dialog.ts";
 import type { ScreenplayDocument } from "../../src/screenplay/document.ts";
 import { toEditorDocument } from "../../src/screenplay/editor.ts";
@@ -26,6 +26,10 @@ const script: ScreenplayDocument = {
   endsWithNewline: false,
 };
 const doc = toEditorDocument(script);
+
+afterEach(() => {
+  document.body.replaceChildren();
+});
 
 function open() {
   const into = document.createElement("div");
