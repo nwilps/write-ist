@@ -1,9 +1,10 @@
 """Export the Tauri icon set, per-size PNGs, .ico, .icns, and a sizes contact sheet.
 
-Plain v4 (tile + gold W, no Field, no glass) is used at the smallest sizes; the v8 lens
-compose is used above that: plain at 16-48, glass from 64 up (see PLAIN_MAX).
+The plain mark (inputs/mark.svg: the tile and the three bars, no Field, no glass) is used at the
+smallest sizes; the glass compose is used above that: plain at 16-48, glass from 64 up (see PLAIN_MAX).
 
-Needs layers/layers.npz (python icon_layers.py) and, for the .icns, `pip install icnsutil`.
+Needs layers/layers.npz (python icon_layers.py), the stencils in inputs/ (python make_stencils.py),
+Chrome for the plain render and, for the .icns, `pip install icnsutil`.
 Writes sizes/, tauri-icons/, demo/ (all git-ignored) and the masters/. Copy tauri-icons/*
 over src-tauri/icons/ to ship.
 """
@@ -12,22 +13,22 @@ import io, subprocess, time
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 import compose
-import icon_layers as L
+import make_stencils as S
 
 ROOT = Path(__file__).resolve().parent
 SIZES_DIR = ROOT / 'sizes'
 MASTERS = ROOT / 'masters'
 TAURI = ROOT / 'tauri-icons'
 DEMO = ROOT / 'demo'
-FINAL_SVG = L.FINAL_SVG
+MARK_SVG = S.MARK_SVG
 TAN = '#d5c4a1'
 
-# Sizes at or below this use the plain v4 tile+W. Set after viewing 48 both ways.
-PLAIN_MAX = 48  # 64 is the first size where the glass reads and the W stays clean
+# Sizes at or below this use the plain mark.
+PLAIN_MAX = 48  # 64 is the first size where the glass reads and the mark stays clean
 
 
 def render_plain_2048() -> Image.Image:
-    png = L.render_svg(FINAL_SVG.read_text(), L.TMP / 'plain-v4', 2048)
+    png = S.render_svg(MARK_SVG.read_text(), S.TMP / 'plain-mark', 2048)
     return Image.open(png).convert('RGBA')
 
 
@@ -71,7 +72,7 @@ def write_icns(path: Path, by_size: dict[int, Image.Image]):
         ('ic08', 256), ('ic14', 512), ('ic09', 512), ('ic10', 1024),
     }
     icns = icnsutil.IcnsFile()
-    tmp = L.TMP / 'icns-parts'
+    tmp = S.TMP / 'icns-parts'
     tmp.mkdir(parents=True, exist_ok=True)
     used = set()
     for key, s in key_for:
@@ -106,7 +107,7 @@ def contact_sheet(lens: dict, plain: dict, plain_max: int, path: Path):
     sheet = Image.new('RGB', (W, H), TAN)
     d = ImageDraw.Draw(sheet)
     x, y = pad, 8
-    d.text((x, y), f'Export sizes  —  plain v4 at ≤{plain_max}px,  v8 lens above', fill='#1d2021', font=font)
+    d.text((x, y), f'Export sizes  —  plain mark at ≤{plain_max}px,  glass above', fill='#1d2021', font=font)
     y = label_h
     for s in (16, 24, 32, 48, 64, 128, 256):
         im = (plain if s <= plain_max else lens)[s]
@@ -136,11 +137,11 @@ def contact_sheet(lens: dict, plain: dict, plain_max: int, path: Path):
 
 
 def main():
-    print('rendering plain v4 at 2048 from inputs/plain-w.svg…')
+    print('rendering the plain mark at 2048 from inputs/mark.svg…')
     plain2048 = render_plain_2048()
     MASTERS.mkdir(exist_ok=True)
     plain2048.resize((1024, 1024), Image.LANCZOS).save(MASTERS / 'write-ist-icon-plain-1024.png')
-    print('composing 2048 lens then downsampling sizes…')
+    print('composing the 2048 glass icon (Gruvbox dark) then downsampling sizes…')
     t0 = time.perf_counter()
     lens2048 = compose.compose(size=2048)
     print(f'  lens 2048 in {(time.perf_counter()-t0)*1000:.0f} ms')
