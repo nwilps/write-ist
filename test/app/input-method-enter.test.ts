@@ -10,9 +10,13 @@
  * and moved a card's title on to its description. WebKitGTK reports
  * `isComposing`, so Linux never showed it.
  */
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { dialogKeys, enterSubmits } from "../../app/src/screens/dialog-keys.ts";
 import { composing } from "../../app/src/screens/shortcuts.ts";
+
+afterEach(() => {
+  document.body.replaceChildren();
+});
 
 /** Enter as WebKit sends it: the writer's own, or the one that picks a composed word. */
 function enter(picksAWord: boolean): KeyboardEvent {

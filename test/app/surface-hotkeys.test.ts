@@ -6,7 +6,7 @@
  * writer's to rebind; the fixed set stays listed and locked.
  */
 // @vitest-environment jsdom
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { openSettingsDialog } from "../../app/src/screens/settings.ts";
 import { declareSurfaceHotkeys, listedHotkeys, offerWorkspaces, ownerOf, reservedKeys, useKeyBindings } from "../../app/src/shell/hotkeys.ts";
 import { DEFAULT_SETTINGS, type Settings } from "../../src/settings/settings.ts";
@@ -39,6 +39,8 @@ afterEach(() => {
   useKeyBindings({});
   offerWorkspaces(WORKSPACES);
 });
+// The application offers no workspaces until it says so; the next file in this process starts there too.
+afterAll(() => offerWorkspaces([]));
 
 describe("the surface's level of the registry of keys", () => {
   it("lists the screenplay's keys under its name, after the Editor's own and before Notes', every one rebindable", () => {

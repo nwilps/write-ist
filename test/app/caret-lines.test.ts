@@ -41,6 +41,7 @@ let views: EditorView[] = [];
 afterEach(() => {
   for (const view of views) view.destroy();
   views = [];
+  document.body.replaceChildren();
   vi.restoreAllMocks();
 });
 

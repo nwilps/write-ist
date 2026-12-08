@@ -3,7 +3,7 @@
  * results projects rather than lines. Every project name here is made up.
  */
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { findProjects, openProjectSearch } from "../../app/src/screens/project-search.ts";
 import type { Project } from "../../src/project/bundle.ts";
 
@@ -12,6 +12,10 @@ const project = (name: string): Project => ({
   marker: { name, formatVersion: "1", projectId: `id-${name}`, format: "Feature" },
 });
 const projects = ["Big Fish", "Kitchen Draft", "Paper Boats", "Quiet Road"].map(project);
+
+afterEach(() => {
+  document.body.replaceChildren();
+});
 
 function open() {
   const into = document.createElement("div");

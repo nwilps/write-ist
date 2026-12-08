@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mountShell, type MountedShell } from "../../app/src/shell/shell.ts";
 import type { Toolbox, WorkspaceManifest } from "../../app/src/shell/workspace.ts";
 import { WORKSPACES } from "../../app/src/workspaces/registry.ts";
@@ -330,6 +330,8 @@ describe("choosing a tab", () => {
 describe("the tab keys in the command table and the Hotkeys list", () => {
   // Read from the workspaces offered now, as the application says them at launch (`main.ts`).
   beforeEach(() => offerWorkspaces(WORKSPACES));
+  // The application offers no workspaces until it says so; the next file in this process starts there too.
+  afterAll(() => offerWorkspaces([]));
   const tab = (id: string) => withWorkspaceTabs().find((command) => command.id === id);
 
   it("are not written in the command table: the registry is where they come from", () => {

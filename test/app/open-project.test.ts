@@ -48,6 +48,8 @@ const press = (key: string, held: { alt?: true; ctrl?: true } = {}): KeyPress =>
   metaKey: false,
 });
 
+afterEach(() => document.body.replaceChildren());
+
 function draw(overrides: Partial<OpenProjectScreen> = {}) {
   const into = document.createElement("div");
   document.body.replaceChildren(into);
@@ -243,7 +245,6 @@ describe("Open Project, the New Project dialog over it", () => {
       onNewProject: () => showNewProject(document.body, { onCreate, onClose: () => {} }),
     });
   });
-  afterEach(() => document.body.replaceChildren());
 
   it("opens on top of the screen, which stays drawn underneath", () => {
     expect(screen.key(press("n"))).toBe(true);

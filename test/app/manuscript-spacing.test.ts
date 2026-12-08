@@ -25,7 +25,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { gapBetween, gapLines, stylesheet, type SpacingRule } from "../../src/screenplay/geometry.ts";
 import { ELEMENT_TYPES } from "../../src/screenplay/schema.ts";
 import type { ElementType } from "../../src/screenplay/document.ts";
@@ -44,6 +44,7 @@ beforeAll(() => {
     (rule): rule is CSSStyleRule => rule instanceof CSSStyleRule,
   );
 });
+afterAll(() => document.head.replaceChildren());
 
 /** One element, as the page draws it. */
 function drawn(type: ElementType, squished = false): HTMLElement {

@@ -105,6 +105,10 @@ describe("lining the drawn list up", () => {
 });
 
 describe("where the plugin says the name starts", () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
   const SCRIPT = ["@EDWARD", "One.", "", "@EDWARD", "Two.", "", "@EDWARD", "Three.", "", "INT. KITCHEN - DAY", "", "INT. KITCHEN - NIGHT", "", "INT. KITCHEN - DAY", "", "@ED"].join("\n");
 
   function viewWith(caretAfter: string, script = SCRIPT): { asked: (Coords | undefined)[]; lineStart: number } {
