@@ -55,6 +55,23 @@
  * (`landClear`). Measured in the real window under Wayland, a scroll of exactly
  * the lines the caret moved left a ghost every few presses, and the same scroll
  * one pixel longer left none.
+ *
+ * Why it was Down and not Up: the paper moves when the caret reaches the
+ * threshold and leaves it at the margin, a line further in, so the next press
+ * is free and the paper moves two lines every other press. On paper zoomed so
+ * that a line is not a whole number of pixels (23.06 at 144%), the margin
+ * was rounded to a whole pixel below the line, and the webview drops the
+ * fraction of a scroll position, which shortens a scroll down and lengthens
+ * one up. Up kept its free press; Down came up a fraction of a pixel short of
+ * it, so every press moved the paper by the caret's own line and the caret
+ * stood still on screen. The margin is now a whole line or more past the
+ * threshold, and every scroll goes at least as far as asked, so Down steps
+ * the way Up does.
+ *
+ * Ghosts still came on Noah's laptop (Hyprland at a scale of 1.6) after both,
+ * and could not be made to come here. So after the caret scrolls the paper,
+ * the paper on screen is painted again as well (`repaintPaper`): whatever the
+ * webview skipped painting over, for whatever reason, is painted over then.
  */
 import { Selection, TextSelection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
@@ -200,8 +217,37 @@ export function scrollCaretIntoView(view: EditorView): boolean {
     runway !== undefined && onLastLine(view, caret) ? { threshold: runway, margin: runway } : { threshold: threshold.bottom, margin: margin.bottom },
   );
   // Up and down only: the paper never scrolls sideways (`centrePaper`).
+  const from = scroller.scrollTop;
   landClear(scroller, down, lines.get(view) ?? 0);
+  if (scroller.scrollTop !== from) repaintPaper(view.dom);
   return true;
+}
+
+/** The manuscripts already asked to be painted again in this frame. */
+const repainting = new WeakSet<HTMLElement>();
+
+/**
+ * Have the webview paint the whole of the paper on screen again, once this
+ * frame however often it is asked: after the caret has scrolled the paper, so
+ * no caret it skipped painting over is left behind (the ghost carets, above).
+ *
+ * The manuscript's `data-repaint` is turned on or off, and the stylesheet gives
+ * it a transparent outline while it is on. Measured in the real window
+ * (WebKitGTK at a scale of 1.6): a change of outline paints the paper again and
+ * cleared every ghost it was tried on; a class or a custom property that draws
+ * nothing, or a background that stays transparent, painted nothing and left
+ * them. The outline is never seen, takes no room, and adds no layer, so nothing
+ * is laid out again and nothing flickers, in any webview. It is set in the
+ * same frame as the scroll, so the ghost is never drawn, and it writes no
+ * scroll position, so it cannot stop a glide.
+ */
+export function repaintPaper(manuscript: HTMLElement): void {
+  if (repainting.has(manuscript)) return;
+  repainting.add(manuscript);
+  manuscript.toggleAttribute("data-repaint");
+  const view = manuscript.ownerDocument.defaultView;
+  const nextFrame = view?.requestAnimationFrame?.bind(view) ?? ((then: () => void) => setTimeout(then, 0));
+  nextFrame(() => repainting.delete(manuscript));
 }
 
 /**
@@ -212,6 +258,11 @@ export function scrollCaretIntoView(view: EditorView): boolean {
  * line as the window draws it (the ghost carets, above): such a scroll goes a
  * pixel or so further, or, at the very top or foot of the paper where there is
  * no further, a pixel or so less.
+ *
+ * The pixel is the screen's where that is the larger, so the two never land on
+ * the same one: a window drawn at a scale below 1 has screen pixels larger than
+ * the page's. At 1 or above, a page pixel is a screen pixel or more, and two
+ * places that far apart are never rounded to the same screen pixel.
  */
 export function landClear(scroller: HTMLElement, down: number, line: number): void {
   if (down === 0) return;
@@ -219,11 +270,13 @@ export function landClear(scroller: HTMLElement, down: number, line: number): vo
   const way = Math.sign(down);
   scroller.scrollTop = from + way * Math.ceil(Math.abs(down));
   if (!(line > 0)) return;
+  const scale = scroller.ownerDocument.defaultView?.devicePixelRatio ?? 1;
+  const apart = Math.max(1, 1 / (scale > 0 ? scale : 1));
   const moved = (): number => Math.abs(scroller.scrollTop - from);
   const lines = Math.round(moved() / line);
-  if (lines < 1 || Math.abs(moved() - lines * line) >= 1) return;
-  scroller.scrollTop = from + way * Math.ceil(lines * line + 1);
-  if (Math.abs(moved() - lines * line) < 1) scroller.scrollTop = from + way * Math.floor(lines * line - 1);
+  if (lines < 1 || Math.abs(moved() - lines * line) >= apart) return;
+  scroller.scrollTop = from + way * Math.ceil(lines * line + apart);
+  if (Math.abs(moved() - lines * line) < apart) scroller.scrollTop = from + way * Math.floor(lines * line - apart);
 }
 
 /** The longest a glide is waited for, in milliseconds; webviews take about half this. */

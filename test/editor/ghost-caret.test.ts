@@ -21,7 +21,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Schema } from "prosemirror-model";
 import { EditorState, TextSelection } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
-import { caretScrolling, keepCaretRoom, landClear, scrollCaretIntoView } from "../../app/src/workspaces/editor/caret-margin.ts";
+import {
+  caretScrolling,
+  glideTo,
+  keepCaretRoom,
+  landClear,
+  scrollCaretIntoView,
+  stopGlide,
+} from "../../app/src/workspaces/editor/caret-margin.ts";
 
 const schema = new Schema({
   nodes: { doc: { content: "paragraph+" }, paragraph: { content: "text*", toDOM: () => ["p", 0] }, text: {} },
@@ -59,8 +66,9 @@ function paper(lines: number, line: number) {
   let top = 0;
   Object.defineProperties(scroller, {
     clientHeight: { value: VISIBLE },
-    // The webview keeps a scroll position in whole pixels.
-    scrollTop: { get: () => top, set: (value: number) => (top = Math.max(0, Math.round(value))) },
+    // The webview keeps a scroll position in whole pixels, dropping the
+    // fraction: 133009.9 is kept as 133009 (WebKitGTK, 2026-12-08).
+    scrollTop: { get: () => top, set: (value: number) => (top = Math.max(0, Math.trunc(value))) },
   });
   scroller.getBoundingClientRect = () => new DOMRect(0, 0, 1000, VISIBLE);
   const doc = schema.node("doc", null, Array.from({ length: lines }, () => schema.node("paragraph", null, [schema.text("A line of invented prose.")])));
@@ -88,7 +96,7 @@ function paper(lines: number, line: number) {
     if (top !== from) scrolls.push(top - from);
   };
   const caretTop = (): number => view.coordsAtPos(view.state.selection.head).top;
-  return { caretTo, caretTop, lineOf: () => lineOf(view.state.selection.head), scrolls };
+  return { caretTo, caretTop, lineOf: () => lineOf(view.state.selection.head), scrolls, scroller, view };
 }
 
 /**
@@ -203,6 +211,116 @@ describe("no scroll the caret makes is a whole number of lines", () => {
   }
 });
 
+describe("Down steps the way Up does", () => {
+  // On `main`, at 144% (a line of 23.06 pixels), held Down moved the paper 23
+  // pixels on every press and held Up 46 every other press (Noah's laptop's
+  // window, 2026-12-08). The margin was rounded to a pixel below the line, and
+  // the webview drops a scroll's fraction, which shortens one down and
+  // lengthens one up: Down came a fraction short of its free press.
+  const zooms = [0.83, 1, 1.12, 1.27, 1.3186, 1.4412, 1.6446, 1.9314];
+
+  /** One press at a time, `step` lines each: the caret's move and the paper's for each press. */
+  function presses(line: number, step: number, count: number): { caret: number; paper: number }[] {
+    const { caretTo, caretTop, lineOf, scroller } = paper(2000, line);
+    caretTo(step > 0 ? 1 : 1800);
+    const moves: { caret: number; paper: number }[] = [];
+    for (let press = 0; press < count; press++) {
+      const from = { line: lineOf(), top: scroller.scrollTop };
+      caretTo(lineOf() + step);
+      moves.push({ caret: (lineOf() - from.line) * line, paper: scroller.scrollTop - from.top });
+    }
+    return moves;
+  }
+
+  for (const step of [1, -1]) {
+    it(`after the paper moves for ${step > 0 ? "Down" : "Up"}, the next press is free, at every zoom`, () => {
+      for (const zoom of zooms) {
+        const line = 16 * zoom;
+        const moves = presses(line, step, 120);
+        const moved = moves.flatMap(({ paper }, at) => (paper !== 0 && at + 1 < moves.length ? [at] : []));
+        expect(moved.length, `at ${zoom}`).toBeGreaterThan(20);
+        for (const at of moved) expect(moves[at + 1]!.paper, `press ${at + 1} at ${zoom}`).toBe(0);
+        // And the paper never moves as far as the caret did, so it never stands still on screen.
+        for (const { caret, paper } of moves) if (paper !== 0) expect(Math.abs(paper - caret), `at ${zoom}`).toBeGreaterThanOrEqual(1);
+        for (const view of views.splice(0)) view.destroy();
+        document.body.replaceChildren();
+      }
+    });
+  }
+
+  it("as often as Up, and as far", () => {
+    for (const zoom of zooms) {
+      const line = 16 * zoom;
+      // Counted from the first scroll, for the same number of presses each way.
+      const [down, up] = [1, -1].map((step) => {
+        const moves = presses(line, step, 200);
+        const first = moves.findIndex(({ paper }) => paper !== 0);
+        return moves.slice(first, first + 100).filter(({ paper }) => paper !== 0);
+      });
+      expect(Math.abs(down!.length - up!.length), `at ${zoom}`).toBeLessThanOrEqual(1);
+      const mean = (moves: { paper: number }[]): number => moves.reduce((sum, { paper }) => sum + Math.abs(paper), 0) / moves.length;
+      // Two lines a time, give or take the pixel kept off whole lines.
+      for (const moves of [down!, up!]) expect(Math.abs(mean(moves) - 2 * line), `at ${zoom}`).toBeLessThan(2);
+      for (const view of views.splice(0)) view.destroy();
+      document.body.replaceChildren();
+    }
+  });
+});
+
+describe("the paper is painted again after the caret scrolls it", () => {
+  /** How often the manuscript has been asked to paint again. */
+  function repaints(view: EditorView): () => number {
+    const toggle = vi.spyOn(view.dom, "toggleAttribute");
+    return () => toggle.mock.calls.filter(([name]) => name === "data-repaint").length;
+  }
+
+  it("once, when an arrow moves the paper", () => {
+    const { caretTo, view, scroller } = paper(2000, 16);
+    const asked = repaints(view);
+    // Down to the threshold: the paper has not moved, and nothing is painted.
+    for (let line = 1; line < 100 && scroller.scrollTop === 0; line++) caretTo(line);
+    expect(scroller.scrollTop).toBeGreaterThan(0);
+    expect(asked()).toBe(1);
+    expect(view.dom.hasAttribute("data-repaint")).toBe(true);
+  });
+
+  it("not when the caret moves and the paper does not, as in typing mid-window", () => {
+    const { caretTo, view, scroller } = paper(2000, 16);
+    const asked = repaints(view);
+    for (const line of [1, 2, 3, 4, 3, 2]) caretTo(line);
+    expect(scroller.scrollTop).toBe(0);
+    expect(asked()).toBe(0);
+    expect(view.dom.hasAttribute("data-repaint")).toBe(false);
+  });
+
+  it("at most once a frame, however many scrolls came in it", () => {
+    const { caretTo, lineOf, view, scroller } = paper(2000, 16);
+    const asked = repaints(view);
+    caretTo(60);
+    caretTo(120);
+    caretTo(180);
+    expect(asked()).toBe(1);
+    frame();
+    const at = scroller.scrollTop;
+    caretTo(lineOf() + 60);
+    expect(scroller.scrollTop).not.toBe(at);
+    expect(asked()).toBe(2);
+    // Turned on and back off: each change of the outline is a paint.
+    expect(view.dom.hasAttribute("data-repaint")).toBe(false);
+  });
+
+  it("not while a jump glides, which the caret leaves to it", () => {
+    const { caretTo, view, scroller } = paper(2000, 16);
+    scroller.scrollTo = () => {};
+    const asked = repaints(view);
+    glideTo(scroller, 5000);
+    caretTo(300);
+    expect(scroller.scrollTop).toBe(0);
+    expect(asked()).toBe(0);
+    stopGlide(scroller);
+  });
+});
+
 describe("landClear", () => {
   /** A window that scrolls, in whole pixels, over `height` pixels of paper. */
   function scroller(at: number, height = 100_000): HTMLElement {
@@ -235,6 +353,17 @@ describe("landClear", () => {
           expect(moved, `${lines} of ${line}, ${way}`).toBeLessThanOrEqual(lines * line + 2);
         }
       }
+    }
+  });
+
+  it("keeps a screen pixel clear where the screen's pixels are the larger", () => {
+    // Drawn at half scale, a page pixel is half a screen pixel: a scroll one
+    // page pixel off two lines could still land on the caret's screen pixel.
+    vi.spyOn(window, "devicePixelRatio", "get").mockReturnValue(0.5);
+    for (const way of [1, -1]) {
+      const window = scroller(5000);
+      landClear(window, way * 32, 16);
+      expect(Math.abs(Math.abs(window.scrollTop - 5000) - 32)).toBeGreaterThanOrEqual(2);
     }
   });
 

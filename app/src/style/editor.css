@@ -676,6 +676,13 @@ button.pill--goal[data-kind="sprint"]:focus-visible {
   outline: none;
 }
 
+/* Turned on and off after the caret scrolls the paper, so the webview paints
+   the paper on screen again and leaves no caret behind (`repaintPaper` in
+   `caret-margin.ts`). Never seen: a change of outline is what makes it paint. */
+.manuscript[data-repaint] {
+  outline: var(--rule-thin) solid transparent;
+}
+
 /*
  * **A selection on the paper is the paper inverted** (Noah, 2026-11-21): the
  * ink is the highlight and the selected text takes the paper's colour, only
