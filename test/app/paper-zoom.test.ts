@@ -205,7 +205,7 @@ describe("in the Editor", () => {
     for (const mounted of live.splice(0)) await mounted.unmount();
     vi.restoreAllMocks();
     document.body.replaceChildren();
-    for (const name of ["--paper-zoom", "--page-width", "--page-height", "--size-panel", "--space-panel-gap"]) {
+    for (const name of ["--paper-zoom", "--page-width", "--page-height", "--size-panel", "--space-panel-gap", "--size-paper-fade"]) {
       document.documentElement.style.removeProperty(name);
     }
     temporary.remove();
@@ -491,6 +491,34 @@ describe("in the Editor", () => {
     await mounted.unmount();
   });
 
+  it("gives the paper's foot the runway kept below the last line, in its own pixels, without moving the page count", async () => {
+    // The fade as the stylesheet has it, and the first window's height.
+    document.documentElement.style.setProperty("--size-paper-fade", "72px");
+    const tall = vi.spyOn(window, "innerHeight", "get").mockReturnValue(820);
+    const statuses: string[] = [];
+    const { into, mounted } = await editor(statuses);
+    await vi.waitFor(() => expect(statuses.at(-1)).toMatch(/^p\. /));
+    const count = statuses.at(-1);
+    const page = into.querySelector<HTMLElement>(".desk > .page")!;
+    /** The runway as the window sees it: the paper's own pixels, drawn at the zoom (read to four places). */
+    const runway = (): number => Number(page.style.getPropertyValue("--paper-runway")) * Number(drawn());
+    // The fade and a third of the 748 above it (`end-runway.test.ts`).
+    expect(runway()).toBeCloseTo(322, 1);
+    // Drawn larger, the paper needs fewer of its own pixels for the same room on the window.
+    press("=", { ctrlKey: true });
+    press("=", { ctrlKey: true });
+    expect(drawn()).toBe("1.3186");
+    expect(runway()).toBeCloseTo(322, 1);
+    // A television's height: the same share of a taller window.
+    tall.mockReturnValue(2160);
+    size.height = 2160;
+    window.dispatchEvent(new Event("resize"));
+    expect(runway()).toBeCloseTo(768, 1);
+    // Blank paper at the foot is not a page: the count is the engine's, and has not moved.
+    expect(statuses.at(-1)).toBe(count);
+    await mounted.unmount();
+  });
+
   it("is kept for the rest of the run: the next project opened is drawn at the same level", async () => {
     const first = await editor();
     press("-", { ctrlKey: true });
@@ -564,6 +592,14 @@ describe("the stylesheet", () => {
     );
     expect(rules.find(([name, selector]) => name === "editor.css" && selector === ".paper-fade")![2]).toContain(
       "width: min(calc(var(--page-width) * var(--paper-zoom)), 100%)",
+    );
+  });
+
+  it("lengthens only the paper's foot for the runway, never to less than its inset, and nothing else reads it", () => {
+    const readers = rules.filter(([, , body]) => body.includes("--paper-runway")).map(([name, selector]) => `${name} ${selector}`);
+    expect(readers).toEqual(["editor.css .page"]);
+    expect(rules.find(([name, selector]) => name === "editor.css" && selector === ".page")![2].replace(/\s+/g, " ")).toContain(
+      "padding: var(--page-inset-top) var(--page-inset-right) max(var(--page-inset-bottom), calc(var(--paper-runway, 0) * var(--size-pixel))) var(--page-inset-left);",
     );
   });
 
