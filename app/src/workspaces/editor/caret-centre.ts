@@ -16,8 +16,12 @@
  * usually on screen already; they keep the ordinary scrolling, so the paper
  * does not lurch with every Ctrl+Z.
  *
- * Near the top or the foot of the script there is not enough paper to centre
- * on, and the scroll stops where the window does: no space is invented.
+ * Near the top of the script there is not enough paper to centre on, and the
+ * scroll stops where the window does: no space is invented. At the foot there
+ * is the runway kept below the last line (`caret-margin.ts`), a third of the
+ * window, so a line near the end comes up as far as that allows. The runway's
+ * own rule never undoes a centring: it moves only a last line lower than
+ * two-thirds of the way down.
  *
  * **Nothing may write a scroll position while the glide runs**, because any
  * write stops it where it is. The Editor's sideways centring once wrote on every

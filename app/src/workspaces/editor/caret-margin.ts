@@ -12,6 +12,18 @@
  * In a window too short for that, the margin gives way to a third of what is
  * visible, so the caret always has the middle of the window to sit in.
  *
+ * ## The runway at the end of the manuscript
+ *
+ * On the manuscript's last line the margin below is larger (Noah, 2026-12-07:
+ * at the end the line sat low, with "no runway"). The line is kept no lower
+ * than two-thirds of the way down the window above the bottom fade, so a third
+ * of that is blank paper below it (`endRunway`), and the paper's foot is made
+ * long enough to scroll that far (the Editor's `--paper-runway`). Still not a
+ * typewriter: the paper moves only when the line is lower than that, and away
+ * from the last line the usual margin is all there is. The room is always
+ * there rather than grown while the caret is at the end, so leaving the last
+ * line changes nothing on the paper and the window never jumps back.
+ *
  * ## Why the caret is measured here and not by ProseMirror
  *
  * ProseMirror measures the far side of the caret. Where a line wraps, that is
@@ -33,7 +45,7 @@
  * presses of a held key came in one frame. So a scroll here never leaves the
  * caret within a pixel of where the webview last drew it (`landClear`).
  */
-import { TextSelection } from "prosemirror-state";
+import { Selection, TextSelection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 
 /** Lines of paper kept clear between the caret and the fade. */
@@ -41,6 +53,13 @@ export const COMFORT_LINES = 7;
 
 /** Lines further in that the caret is left after the paper has moved. */
 export const SETTLE_LINES = 1;
+
+/**
+ * How far down the window the manuscript's last line may sit: its foot no lower
+ * than this share of the way from the window's top to where the bottom fade
+ * begins.
+ */
+export const END_OF_MANUSCRIPT_SHARE = 2 / 3;
 
 /** ProseMirror's own margin at the sides, which this leaves as it was. */
 const SIDE_MARGIN = 5;
@@ -59,6 +78,31 @@ export function caretMargin({ fade, line, visible }: Measures): number {
   const wanted = fade + COMFORT_LINES * line;
   return Math.round(Math.min(wanted, Math.max(fade, visible / 3)));
 }
+
+/**
+ * The room kept below the manuscript's last line, from its foot to the
+ * window's, in pixels: the fade and a third of the window above it
+ * (`END_OF_MANUSCRIPT_SHARE`). Never less than the usual margin, and like it
+ * stopped at the middle of a short window (`scrollFor`).
+ */
+export function endRunway({ fade, visible }: Measures): number {
+  return Math.ceil(visible - END_OF_MANUSCRIPT_SHARE * Math.max(0, visible - fade));
+}
+
+/**
+ * The view's `scrollThreshold`, `scrollMargin` and the room at the end of the
+ * manuscript, for `measures`: set on the view, and the runway answered, which
+ * the paper's foot must be at least as long as.
+ */
+export function keepCaretRoom(view: EditorView, measures: Measures): number {
+  const scrolling = caretScrolling(measures);
+  view.setProps(scrolling);
+  const runway = Math.max(scrolling.scrollMargin.bottom, endRunway(measures));
+  runways.set(view, runway);
+  return runway;
+}
+
+const runways = new WeakMap<EditorView, number>();
 
 /**
  * The view's `scrollThreshold` and `scrollMargin`. The threshold is where the
@@ -87,21 +131,29 @@ export interface Span {
   readonly end: number;
 }
 
+/** A threshold and the margin it leaves the caret at, at one edge of the window. */
+export interface Edge {
+  readonly threshold: number;
+  readonly margin: number;
+}
+
 /**
  * How far the paper should move for a caret, along one axis: nothing while the
  * caret is inside the threshold, and otherwise enough to leave it at the margin.
+ * `foot`, when given, is the edge at the end of the axis instead (the runway on
+ * the manuscript's last line).
  *
- * Both distances stop at the middle of the window, so where a move leaves the
+ * Every distance stops at the middle of the window, so where a move leaves the
  * caret is never past the opposite threshold. That is what keeps a short window
  * from answering one scroll with another the other way.
  */
-export function scrollFor(caret: Span, visible: Span, threshold: number, margin: number): number {
+export function scrollFor(caret: Span, visible: Span, threshold: number, margin: number, foot: Edge = { threshold, margin }): number {
   const middle = Math.max(0, (visible.end - visible.start - (caret.end - caret.start)) / 2);
   const trigger = Math.min(threshold, middle);
   const landing = Math.min(margin, middle);
   let move = 0;
   if (caret.start < visible.start + trigger) move = caret.start - (visible.start + landing);
-  else if (caret.end > visible.end - trigger) move = caret.end - (visible.end - landing);
+  else if (caret.end > visible.end - Math.min(foot.threshold, middle)) move = caret.end - (visible.end - Math.min(foot.margin, middle));
   // Less than a pixel is rounding in the measurement, not a caret that moved.
   return Math.abs(move) < 1 ? 0 : move;
 }
@@ -124,11 +176,13 @@ export function scrollCaretIntoView(view: EditorView): boolean {
 
   const caret = caretRect(view);
   const box = scroller.getBoundingClientRect();
+  const runway = runways.get(view);
   const down = scrollFor(
     { start: caret.top, end: caret.bottom },
     { start: box.top, end: box.top + scroller.clientHeight },
     threshold.top,
     margin.top,
+    runway !== undefined && onLastLine(view, caret) ? { threshold: runway, margin: runway } : { threshold: threshold.bottom, margin: margin.bottom },
   );
   // Up and down only: the paper never scrolls sideways (`centrePaper`).
   landClear(scroller, caret.top, down);
@@ -240,6 +294,19 @@ export function stopGlide(scroller: HTMLElement): void {
 }
 
 type CaretRect = ReturnType<EditorView["coordsAtPos"]>;
+
+/**
+ * Whether the caret, drawn at `caret`, is on the manuscript's last line: in
+ * its last text, and on the line that text ends on.
+ */
+export function onLastLine(view: EditorView, caret: CaretRect): boolean {
+  const { doc, selection } = view.state;
+  const end = Selection.atEnd(doc);
+  if (selection.$head.end() !== end.$head.end()) return false;
+  if (selection.head === end.head) return true;
+  const last = view.coordsAtPos(end.head, -1);
+  return Math.abs(last.top - caret.top) < (caret.bottom - caret.top) / 2;
+}
 
 /**
  * Where the caret is drawn: the side of its position that holds the text it

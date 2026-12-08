@@ -579,7 +579,15 @@ button.pill--goal[data-kind="sprint"]:focus-visible {
    * its own and the column none (`.page--sheets`).
    */
   box-shadow: var(--shadow-paper);
-  padding: var(--page-inset-top) var(--page-inset-right) var(--page-inset-bottom)
+  /*
+   * The foot is the sheet's own inset, or the runway kept below the
+   * manuscript's last line if that is longer (`caret-margin.ts`, measured from
+   * the window by the Editor into `--paper-runway`): blank paper to scroll the
+   * last line up into, so at the end of the script it need not sit at the
+   * window's foot. Room on the last sheet only; no seam, so no sheet or page.
+   */
+  padding: var(--page-inset-top) var(--page-inset-right)
+    max(var(--page-inset-bottom), calc(var(--paper-runway, 0) * var(--size-pixel)))
     var(--page-inset-left);
   /*
    * View ▸ Zoom: the sheet laid out at its own size and drawn larger or
