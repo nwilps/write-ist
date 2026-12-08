@@ -1,13 +1,16 @@
 /**
- * **No ghost carets** (Noah, 2026-12-07): holding an arrow key left still,
- * unblinking copies of the caret along its path.
+ * **No ghost carets** (Noah, 2026-12-07 and 2026-12-08): holding Down left
+ * still, unblinking copies of the caret along its path.
  *
  * WebKit paints over the caret's old place only when the caret's box on screen
  * changed since it was last drawn (`FrameSelection::recomputeCaretRect`). So a
  * move that the paper scrolls by exactly as far, leaving the caret where it was
  * on screen, leaves the old caret painted in the paper. jsdom paints nothing,
- * so what is held here is the trigger: after each frame, wherever the caret has
- * moved in the text, it is not back within a pixel of where it was last drawn.
+ * so what is held here is the trigger: no scroll the caret makes is within a
+ * pixel of a whole number of lines, which a caret moving up or down its text
+ * always moves by, so none can leave it where it was drawn, whenever the
+ * webview draws. And, as a consequence, after each frame, wherever the caret has
+ * moved in the text, it is not back within a pixel of where it was.
  *
  * The paper is a real ProseMirror view, one line to a paragraph, with the
  * window's geometry given as WebKit gives it: the caret measured in the
@@ -18,7 +21,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Schema } from "prosemirror-model";
 import { EditorState, TextSelection } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
-import { caretScrolling, scrollCaretIntoView } from "../../app/src/workspaces/editor/caret-margin.ts";
+import { caretScrolling, keepCaretRoom, landClear, scrollCaretIntoView } from "../../app/src/workspaces/editor/caret-margin.ts";
 
 const schema = new Schema({
   nodes: { doc: { content: "paragraph+" }, paragraph: { content: "text*", toDOM: () => ["p", 0] }, text: {} },
@@ -61,11 +64,10 @@ function paper(lines: number, line: number) {
   });
   scroller.getBoundingClientRect = () => new DOMRect(0, 0, 1000, VISIBLE);
   const doc = schema.node("doc", null, Array.from({ length: lines }, () => schema.node("paragraph", null, [schema.text("A line of invented prose.")])));
-  const view = new EditorView(scroller, {
-    state: EditorState.create({ doc }),
-    ...caretScrolling({ fade: FADE, line, visible: VISIBLE }),
-  });
+  const view = new EditorView(scroller, { state: EditorState.create({ doc }) });
   views.push(view);
+  // As the Editor sets it up: the margins, and the line the scrolls keep clear of.
+  keepCaretRoom(view, { fade: FADE, line, visible: VISIBLE });
   // The paragraph a position is in is the line it is drawn on, from the paper's top.
   const lineOf = (pos: number): number => view.state.doc.resolve(pos).index(0);
   view.coordsAtPos = (pos: number) => {
@@ -77,13 +79,16 @@ function paper(lines: number, line: number) {
    * keep it in view, as the Editor's `handleScrollToSelection` does (ProseMirror
    * asks that only of a view with the page's focus, which jsdom does not give).
    */
+  const scrolls: number[] = [];
   const caretTo = (index: number): void => {
     const pos = view.state.doc.child(0).nodeSize * index + 5;
     view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, pos)));
+    const from = top;
     scrollCaretIntoView(view);
+    if (top !== from) scrolls.push(top - from);
   };
   const caretTop = (): number => view.coordsAtPos(view.state.selection.head).top;
-  return { caretTo, caretTop, lineOf: () => lineOf(view.state.selection.head) };
+  return { caretTo, caretTop, lineOf: () => lineOf(view.state.selection.head), scrolls };
 }
 
 /**
@@ -91,7 +96,7 @@ function paper(lines: number, line: number) {
  * `frameCount` frames, and answer where it was on screen after each frame.
  */
 function hold(line: number, step: number, perFrame: number, frameCount: number) {
-  const { caretTo, caretTop, lineOf } = paper(2000, line);
+  const { caretTo, caretTop, lineOf, scrolls } = paper(2000, line);
   // Down from the top of the script; Up from far down it, the caret near the window's foot.
   caretTo(step > 0 ? 1 : 1800);
   frame();
@@ -101,7 +106,15 @@ function hold(line: number, step: number, perFrame: number, frameCount: number) 
     frame();
     drawn.push({ line: lineOf(), top: caretTop() });
   }
-  return drawn;
+  return Object.assign(drawn, { scrolls });
+}
+
+/** The scrolls that were within a pixel of a whole number of `line`s. */
+function wholeLines(scrolls: readonly number[], line: number): number[] {
+  return scrolls.filter((scroll) => {
+    const lines = Math.round(Math.abs(scroll) / line);
+    return lines >= 1 && Math.abs(Math.abs(scroll) - lines * line) < 1;
+  });
 }
 
 /**
@@ -157,6 +170,87 @@ describe("the paper never scrolls the caret back where it was drawn", () => {
       keptInView(drawn, line, step);
       expect(ghosts(drawn)).toEqual([]);
     }
+  });
+});
+
+describe("no scroll the caret makes is a whole number of lines", () => {
+  // Noah's laptop (Hyprland, Wayland) still had ghosts after the paper was kept
+  // from putting the caret back where the webview was guessed to have drawn it.
+  // Most scrolls were exactly two to five lines, and a frame with that many
+  // presses in it left the caret where it was. Whatever the webview's timing,
+  // a scroll that is no whole number of lines cannot.
+  const zooms = [0.83, 0.91, 1, 1.12, 1.27, 1.3186, 1.6446, 1.7353, 1.9314];
+  for (const [step, perFrame] of [
+    [1, 1],
+    [1, 2],
+    [5, 1],
+    [-1, 1],
+    [-1, 2],
+    [-5, 1],
+  ] as const) {
+    it(`${step > 0 ? "Down" : "Up"}${Math.abs(step) === 5 ? " Five Lines" : ""}, ${perFrame} a frame, at every zoom`, () => {
+      for (const zoom of zooms) {
+        const line = 16 * zoom;
+        const held = hold(line, step, perFrame, 100);
+        keptInView(held, line, step);
+        expect(held.scrolls.length, `at ${zoom}`).toBeGreaterThan(10);
+        expect(wholeLines(held.scrolls, line), `at ${zoom}`).toEqual([]);
+        expect(ghosts(held), `at ${zoom}`).toEqual([]);
+        for (const view of views.splice(0)) view.destroy();
+        document.body.replaceChildren();
+      }
+    });
+  }
+});
+
+describe("landClear", () => {
+  /** A window that scrolls, in whole pixels, over `height` pixels of paper. */
+  function scroller(at: number, height = 100_000): HTMLElement {
+    const element = document.createElement("div");
+    let top = at;
+    const furthest = height - VISIBLE;
+    Object.defineProperty(element, "scrollTop", {
+      get: () => top,
+      set: (value: number) => (top = Math.min(furthest, Math.max(0, Math.round(value)))),
+    });
+    return element;
+  }
+
+  it("scrolls the whole pixels asked, away from zero, when that is no whole number of lines", () => {
+    const window = scroller(1000);
+    landClear(window, 23.2, 16);
+    expect(window.scrollTop).toBe(1024);
+    landClear(window, -40.5, 16);
+    expect(window.scrollTop).toBe(983);
+  });
+
+  it("goes past a whole number of lines by a pixel or more, either way", () => {
+    for (const line of [16, 16 * 1.27, 16 * 1.9314]) {
+      for (const lines of [1, 2, 3, 5]) {
+        for (const way of [1, -1]) {
+          const window = scroller(5000);
+          landClear(window, way * lines * line, line);
+          const moved = Math.abs(window.scrollTop - 5000);
+          expect(Math.abs(moved - lines * line), `${lines} of ${line}, ${way}`).toBeGreaterThanOrEqual(1);
+          expect(moved, `${lines} of ${line}, ${way}`).toBeLessThanOrEqual(lines * line + 2);
+        }
+      }
+    }
+  });
+
+  it("at the paper's foot, where there is no further, stops short of the whole lines instead", () => {
+    // 32 pixels to the foot: two lines of 16, exactly.
+    const window = scroller(100_000 - VISIBLE - 32);
+    landClear(window, 32, 16);
+    expect(100_000 - VISIBLE - window.scrollTop).toBe(1);
+  });
+
+  it("does nothing for no move, or for a line it does not know", () => {
+    const window = scroller(400);
+    landClear(window, 0, 16);
+    expect(window.scrollTop).toBe(400);
+    landClear(window, 32, 0);
+    expect(window.scrollTop).toBe(432);
   });
 });
 

@@ -29,21 +29,32 @@
  * ProseMirror measures the far side of the caret. Where a line wraps, that is
  * the start of the next line while the caret is still drawn at the end of this
  * one, so the paper moved for a line the writer had not reached. This measures
- * the side the caret is on, and moves the paper at most once for it. *
- * ## Why the paper never puts the caret back where it was drawn
+ * the side the caret is on, and moves the paper at most once for it.
  *
- * Ghost carets (Noah, 2026-12-07): holding an arrow key left still, unblinking
- * copies of the caret along the path it had travelled, there until they were
- * scrolled away or the caret went back through them. WebKit draws the caret
- * into the paper and, when it moves, paints over where it was, but it skips
- * that when the caret is still in the same run of text and its box on screen
- * is the same as when last drawn (`FrameSelection::recomputeCaretRect`). A move
- * that the paper scrolls by exactly as far, the caret going down a line as the
- * paper goes up one, looks to it like no move, and the old caret is left
- * behind in the paper. That happened on every Down at a zoom whose line is not
- * a whole number of pixels, on Down Five Lines at any zoom, and whenever two
- * presses of a held key came in one frame. So a scroll here never leaves the
- * caret within a pixel of where the webview last drew it (`landClear`).
+ * ## Why the paper never moves by a whole number of lines
+ *
+ * Ghost carets (Noah, 2026-12-07 and 2026-12-08): holding Down left still,
+ * unblinking copies of the caret along the path it had travelled. They stayed
+ * when the paper was scrolled away and back, and went only when the caret
+ * passed through them again. WebKit draws the caret into the paper and, when
+ * it moves, paints over where it was, but it skips that when the caret is still
+ * in the same run of text and its box on screen is the same as when last drawn
+ * (`FrameSelection::recomputeCaretRect`). A caret that goes down some lines
+ * while the paper, in the same frame, goes up by exactly as many looks to it
+ * like a caret that did not move, so the old caret stays painted into the paper
+ * until something paints that spot again.
+ *
+ * The first answer guessed where WebKit had last drawn the caret and kept away
+ * from that one place. It cleared the ghosts in the test window and not on
+ * Noah's laptop (Hyprland, Wayland): the guess depended on when the webview
+ * draws, which is not the same on every machine, and on which side of a wrap
+ * the caret is measured, which at the start of a line is not always the side
+ * WebKit draws it on. What does not depend on either: a caret moving up or down in its text
+ * moves by whole lines, so a scroll that is never within a pixel of a whole
+ * number of lines can never cancel it, however many presses came in the frame
+ * (`landClear`). Measured in the real window under Wayland, a scroll of exactly
+ * the lines the caret moved left a ghost every few presses, and the same scroll
+ * one pixel longer left none.
  */
 import { Selection, TextSelection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
@@ -92,17 +103,21 @@ export function endRunway({ fade, visible }: Measures): number {
 /**
  * The view's `scrollThreshold`, `scrollMargin` and the room at the end of the
  * manuscript, for `measures`: set on the view, and the runway answered, which
- * the paper's foot must be at least as long as.
+ * the paper's foot must be at least as long as. The line is kept too, for the
+ * scrolls the caret makes (`landClear`).
  */
 export function keepCaretRoom(view: EditorView, measures: Measures): number {
   const scrolling = caretScrolling(measures);
   view.setProps(scrolling);
   const runway = Math.max(scrolling.scrollMargin.bottom, endRunway(measures));
   runways.set(view, runway);
+  lines.set(view, measures.line);
   return runway;
 }
 
 const runways = new WeakMap<EditorView, number>();
+/** The manuscript's line, as the window draws it, for each view: no scroll is a whole number of them (`landClear`). */
+const lines = new WeakMap<EditorView, number>();
 
 /**
  * The view's `scrollThreshold` and `scrollMargin`. The threshold is where the
@@ -185,74 +200,30 @@ export function scrollCaretIntoView(view: EditorView): boolean {
     runway !== undefined && onLastLine(view, caret) ? { threshold: runway, margin: runway } : { threshold: threshold.bottom, margin: margin.bottom },
   );
   // Up and down only: the paper never scrolls sideways (`centrePaper`).
-  landClear(scroller, caret.top, down);
+  landClear(scroller, down, lines.get(view) ?? 0);
   return true;
 }
 
-/** Where the caret's top is: on screen, and in the paper (wherever it is scrolled). */
-interface CaretPlace {
-  readonly screen: number;
-  readonly paper: number;
-}
-
 /**
- * Where the caret was when the webview last drew it, for each page (the
- * webview has one caret a page), and where it is now, to be drawn there in the
- * coming frame.
- */
-const drawnAt = new WeakMap<Document, CaretPlace>();
-const landedAt = new WeakMap<Document, CaretPlace>();
-
-/**
- * Scroll `scroller` down by `down` for a caret whose top is at `top` on
- * screen, in whole pixels and away from zero, so the caret ends at its margin
- * or a little inside it, never short of it.
+ * Scroll `scroller` down by `down`, in whole pixels and away from zero, so the
+ * caret ends at its margin or a little inside it, never short of it.
  *
- * And never leave a caret that has moved in the paper within a pixel of where
- * the webview last drew it on screen (the ghost carets, above): when it would
- * be, the paper goes a pixel further the way the caret went. That is checked
- * whether or not this move scrolls, because two moves can come in one frame,
- * the first scrolling and the second bringing the caret back to where it was
- * drawn.
+ * And never by within a pixel of a whole number of `line`s, the manuscript's
+ * line as the window draws it (the ghost carets, above): such a scroll goes a
+ * pixel or so further, or, at the very top or foot of the paper where there is
+ * no further, a pixel or so less.
  */
-export function landClear(scroller: HTMLElement, top: number, down: number): void {
-  const page = scroller.ownerDocument;
+export function landClear(scroller: HTMLElement, down: number, line: number): void {
+  if (down === 0) return;
   const from = scroller.scrollTop;
-  const paper = top + from;
-  if (down !== 0) scroller.scrollTop = from + Math.sign(down) * Math.ceil(Math.abs(down));
-  const drawn = drawnAt.get(page);
-  if (drawn !== undefined && Math.abs(paper - drawn.paper) >= 1 && Math.abs(paper - scroller.scrollTop - drawn.screen) < 1) {
-    const step = Math.sign(paper - drawn.paper);
-    const at = scroller.scrollTop;
-    scroller.scrollTop = at + step;
-    // At the very top or foot of the paper there is no further: the pixel goes the other way.
-    if (scroller.scrollTop === at) scroller.scrollTop = at - step;
-  }
-  landedAt.set(page, { screen: paper - scroller.scrollTop, paper });
-  drawnNext(page);
-}
-
-const asked = new WeakSet<Document>();
-
-/**
- * Take where the caret landed as where it is drawn, once the frame it lands in
- * comes. WebKit settles the caret's box after the frame's callbacks, so a
- * caret moved twice before then is compared with where it was before both.
- */
-function drawnNext(page: Document): void {
-  const view = page.defaultView;
-  const settle = (): void => {
-    asked.delete(page);
-    const landed = landedAt.get(page);
-    if (landed !== undefined) drawnAt.set(page, landed);
-  };
-  if (view === null || typeof view.requestAnimationFrame !== "function") {
-    settle();
-    return;
-  }
-  if (asked.has(page)) return;
-  asked.add(page);
-  view.requestAnimationFrame(settle);
+  const way = Math.sign(down);
+  scroller.scrollTop = from + way * Math.ceil(Math.abs(down));
+  if (!(line > 0)) return;
+  const moved = (): number => Math.abs(scroller.scrollTop - from);
+  const lines = Math.round(moved() / line);
+  if (lines < 1 || Math.abs(moved() - lines * line) >= 1) return;
+  scroller.scrollTop = from + way * Math.ceil(lines * line + 1);
+  if (Math.abs(moved() - lines * line) < 1) scroller.scrollTop = from + way * Math.floor(lines * line - 1);
 }
 
 /** The longest a glide is waited for, in milliseconds; webviews take about half this. */
