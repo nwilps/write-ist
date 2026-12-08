@@ -1,6 +1,6 @@
 /**
  * How far in from the window's edges the caret is kept while typing or moving
- * with the arrows: clear of the paper fade, then five lines further in. The
+ * with the arrows: clear of the paper fade, then seven lines further in. The
  * paper starts to move at that distance and leaves the caret a line inside it.
  */
 import { describe, expect, it } from "vitest";
@@ -15,25 +15,27 @@ const FADE = 72;
 const LINE = 20;
 
 describe("the caret's margin", () => {
-  it("stays clear of the paper fade and five lines further in", () => {
-    expect(COMFORT_LINES).toBe(5);
-    expect(caretMargin({ fade: FADE, line: LINE, visible: 900 })).toBe(172);
+  it("stays clear of the paper fade and seven lines further in", () => {
+    // Seven since Noah's runway (2026-12-07): five left his line uncomfortably low.
+    expect(COMFORT_LINES).toBe(7);
+    // 72 + 7 × 20.
+    expect(caretMargin({ fade: FADE, line: LINE, visible: 900 })).toBe(212);
   });
 
   it("gives way to a third of a short window, but never less than the fade", () => {
-    // 200px is too short for fade + five lines (172), and a third is only 66,
+    // 200px is too short for fade + seven lines (212), and a third is only 66,
     // so the fade itself is the floor: the caret still stays out of it.
     expect(caretMargin({ fade: FADE, line: LINE, visible: 200 })).toBe(FADE);
-    // 300px: a third (100) is less than fade + five lines (172) and more than the fade.
+    // 300px: a third (100) is less than fade + seven lines (212) and more than the fade.
     expect(caretMargin({ fade: FADE, line: LINE, visible: 300 })).toBe(100);
   });
 
   it("starts the paper moving at the margin and leaves the caret a line further in", () => {
     const { scrollMargin, scrollThreshold } = caretScrolling({ fade: FADE, line: LINE, visible: 900 });
-    expect(scrollThreshold.top).toBe(172);
-    expect(scrollThreshold.bottom).toBe(172);
-    expect(scrollMargin.top).toBe(192);
-    expect(scrollMargin.bottom).toBe(192);
+    expect(scrollThreshold.top).toBe(212);
+    expect(scrollThreshold.bottom).toBe(212);
+    expect(scrollMargin.top).toBe(232);
+    expect(scrollMargin.bottom).toBe(232);
   });
 
   it("leaves the sides alone", () => {

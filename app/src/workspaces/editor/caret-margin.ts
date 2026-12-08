@@ -5,7 +5,7 @@
  * ProseMirror's own default is a few pixels, which leaves the caret against the edge —
  * and here the edge is not the edge: the paper fades out over its last
  * `--size-paper-fade`, under the workspace bar at the top and the pills at the
- * foot. So the caret is kept clear of the fade and then five lines further in,
+ * foot. So the caret is kept clear of the fade and then seven lines further in,
  * the way other editors keep a margin of text around the line being written.
  * Not a typewriter: inside the margin, the paper does not move.
  *
@@ -37,7 +37,7 @@ import { TextSelection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 
 /** Lines of paper kept clear between the caret and the fade. */
-export const COMFORT_LINES = 5;
+export const COMFORT_LINES = 7;
 
 /** Lines further in that the caret is left after the paper has moved. */
 export const SETTLE_LINES = 1;
