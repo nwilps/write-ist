@@ -367,11 +367,13 @@ describe("landClear", () => {
     }
   });
 
-  it("at the paper's foot, where there is no further, stops short of the whole lines instead", () => {
-    // 32 pixels to the foot: two lines of 16, exactly.
+  it("at the paper's foot, where there is no further, stops there rather than short of it", () => {
+    // 32 pixels to the foot: two lines of 16, exactly. A pixel short was made
+    // up on the next keystroke, a jump of a pixel at the end of the manuscript;
+    // the paper is painted again after this scroll instead (`repaintPaper`).
     const window = scroller(100_000 - VISIBLE - 32);
     landClear(window, 32, 16);
-    expect(100_000 - VISIBLE - window.scrollTop).toBe(1);
+    expect(100_000 - VISIBLE - window.scrollTop).toBe(0);
   });
 
   it("does nothing for no move, or for a line it does not know", () => {

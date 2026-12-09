@@ -133,7 +133,7 @@ export function keepCaretRoom(view: EditorView, measures: Measures): number {
 }
 
 const runways = new WeakMap<EditorView, number>();
-/** The manuscript's line, as the window draws it, for each view: no scroll is a whole number of them (`landClear`). */
+/** The manuscript's line, as the window draws it, for each view: no scroll is a whole number of them short of the paper's ends (`landClear`). */
 const lines = new WeakMap<EditorView, number>();
 
 /**
@@ -256,8 +256,10 @@ export function repaintPaper(manuscript: HTMLElement): void {
  *
  * And never by within a pixel of a whole number of `line`s, the manuscript's
  * line as the window draws it (the ghost carets, above): such a scroll goes a
- * pixel or so further, or, at the very top or foot of the paper where there is
- * no further, a pixel or so less.
+ * pixel or so further. At the very top or foot of the paper there is no
+ * further, and it is left as it is: the paper is painted again after it
+ * (`repaintPaper`). Going a pixel less there instead moved the last line by a
+ * pixel on the next keystroke, each time typing at the end wrapped a line.
  *
  * The pixel is the screen's where that is the larger, so the two never land on
  * the same one: a window drawn at a scale below 1 has screen pixels larger than
@@ -276,7 +278,6 @@ export function landClear(scroller: HTMLElement, down: number, line: number): vo
   const lines = Math.round(moved() / line);
   if (lines < 1 || Math.abs(moved() - lines * line) >= apart) return;
   scroller.scrollTop = from + way * Math.ceil(lines * line + apart);
-  if (Math.abs(moved() - lines * line) < apart) scroller.scrollTop = from + way * Math.floor(lines * line - apart);
 }
 
 /** The longest a glide is waited for, in milliseconds; webviews take about half this. */
