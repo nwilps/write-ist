@@ -88,7 +88,7 @@ import { openNameListDialog } from "./name-list-dialog.ts";
 import { drawSheetBreak } from "./sheet-break.ts";
 import { drawPaperSheets } from "./paper-sheets.ts";
 import { caretFromMargins } from "./margin-click.ts";
-import { caretScrolling, centrePaper, holdCaretWhile, measureCaretRoom, scrollCaretIntoView, scrollerOf, stopGlide } from "./caret-margin.ts";
+import { centrePaper, holdCaretWhile, keepCaretRoom, measureCaretRoom, scrollCaretIntoView, scrollerOf, stopGlide } from "./caret-margin.ts";
 import { centreCaretLine } from "./caret-centre.ts";
 import {
   deskRoom,
@@ -1095,10 +1095,15 @@ function mount(into: HTMLElement, toolbox: Toolbox): MountedWorkspace {
     });
     // Moving a comment's ends draws only what moved, not the whole paper again (`document-attributes.ts`).
     drawAttributesInPlace(view);
-    // Typing and the arrows keep the caret clear of the fades (`caret-margin.ts`).
+    // Typing and the arrows keep the caret clear of the fades, and the
+    // manuscript's last line a runway of blank paper (`caret-margin.ts`): the
+    // paper's foot as long as that, in its own pixels, inside its zoom.
     const editing = view;
     // Measured again when the zoom is redrawn, which a resize does too.
-    fitCaretRoom = (): void => editing.setProps(caretScrolling(measureCaretRoom(editing.dom, scale)));
+    fitCaretRoom = (): void => {
+      const runway = keepCaretRoom(editing, measureCaretRoom(editing.dom, scale));
+      page.style.setProperty("--paper-runway", String(runway / scale));
+    };
     fitCaretRoom();
     // The writer can start typing at once, unless a menu opened while the
     // script was being read has the keys. Another draft put on the paper takes

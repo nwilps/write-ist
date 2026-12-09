@@ -112,6 +112,7 @@ before it.
 | Releases and updates | [`RELEASING.md`](RELEASING.md); `.github/workflows/release.yml`; `src-tauri/src/updates.rs`; `app/src/updates.ts`; Settings ▸ General ▸ About in `app/src/screens/settings.ts`. |
 | Name lists and autocomplete | `src/screenplay/names.ts`, `names-sync.ts`, `autocomplete.ts`; `src/names/named-things.ts`; `editor/autocomplete-draw.ts`, `name-list-dialog.ts`. |
 | Pagination and sheets | `src/screenplay/paginate.ts`, `layout.ts`, `sheets.ts`, `geometry.ts` (ADR-0033); `editor/sheet-break.ts`; `editor/seam-caret.ts` (Up and Down across a sheet seam). |
+| The paper scrolling for the caret | `editor/caret-margin.ts`: the room kept round the caret (seven lines clear of the fade), the runway below the manuscript's last line, never scrolling by a whole number of lines, and painting the paper again after the caret scrolls it (ghost carets); `editor/caret-centre.ts`: jumps that centre the caret's line. |
 | Export | `editor/export-dialog.ts`; `src/project/export-formats.ts`, `export-pdf.ts`, `copy.ts`; `src/screenplay/pdf-pages.ts`, `fountain-copy.ts`; `src/pdf/render.ts`. |
 | Spellcheck | `src/screenplay/spellcheck.ts`, `spelling.ts`; `src/spelling/plain.ts`; `app/src/spell-tauri.ts`; `src-tauri/src/spelling.rs` (ADR-0032). |
 | Drafts and locking | `src/project/drafts.ts`, `draft-desk.ts`; `editor/draft-tree-dialog.ts`, `lock-dialog.ts`. |
