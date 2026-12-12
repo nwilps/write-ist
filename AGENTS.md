@@ -34,6 +34,8 @@ test for anything touching `src/`: `npm test`.
   Prefer feature branches; leave the default branch alone.
 - **Agents never push to `main` and never merge into `main`.** Noah reviews and approves every
   pull request before it lands; an agent opens the pull request and stops there.
+- **Every pull request adds a line to `CHANGELOG.md`, under "Unreleased"**: what changed, in plain
+  English, for the writer. A release moves them under its version (`docs/RELEASING.md`, step 2).
 
 ## Working a ticket
 
