@@ -481,9 +481,8 @@ pub async fn update_install(app: tauri::AppHandle, updates: tauri::State<'_, Upd
     let mut by_hand = false;
     let installed = match (update, bytes) {
         (Some(_), Some(bytes)) if route == Route::WithPassword => {
-            let (asked, bytes) = tauri::async_runtime::spawn_blocking(move || (install_deb(&bytes), bytes))
-                .await
-                .map_err(|error| error.to_string())?;
+            // Waits on the password box, as the plugin's own install waits on its installer.
+            let asked = install_deb(&bytes);
             by_hand = asked != Asked::Installed;
             if by_hand { Err((asked.said(), Some(bytes))) } else { Ok(()) }
         }
