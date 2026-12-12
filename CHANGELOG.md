@@ -5,6 +5,8 @@ line under **Unreleased**; a release moves those lines under its version.
 
 ## Unreleased
 
+## 0.1.1 — 2026-12-12
+
 - On Linux, the AppImage now shows at the right size on high-resolution Wayland screens, instead of
   about a quarter too big, and follows your desktop's text size.
 - On Linux, the AppImage no longer stops as soon as it starts on newer systems (Arch, for one).
