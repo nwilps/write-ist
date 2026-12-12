@@ -81,6 +81,7 @@ Words are [`GLOSSARY.md`](../GLOSSARY.md)'s. The rules are [`STANDARDS.md`](STAN
 | `tauri.linux.conf.json`, `tauri.macos.conf.json`, `tauri.windows.conf.json` | Each platform's changes to `tauri.conf.json`: on Linux no window frame; on a Mac a 1344-wide first window, where the paper and both side columns fit, macOS 11 as the oldest, and an `.app` and `.dmg`; on Windows the NSIS installer, for the one user. |
 | `tauri.release.conf.json` | Added by the release workflow only: makes the signed updater files (needs the signing key). |
 | `.github/workflows/release.yml` | Builds a draft release for a `v*` tag ([`RELEASING.md`](RELEASING.md)). |
+| `scripts/appimage-wayland.sh` | Run by the release on Linux: the AppImage's GTK hook chooses native Wayland or X11 instead of forcing X11, and the built AppImage is checked for it ([`RELEASING.md`](RELEASING.md), "The AppImage on Wayland"; `test/release/`). |
 
 ## `test/`
 

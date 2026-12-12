@@ -48,6 +48,9 @@ Pick the version (for example `0.1.1`) and put it in all three places:
 - `src-tauri/Cargo.toml` (`version` under `[package]`), then `cargo build` in `src-tauri` so
   `Cargo.lock` follows.
 
+In `CHANGELOG.md`, put the lines under **Unreleased** under a heading for the new version, and
+leave **Unreleased** empty.
+
 `npm test` fails if the three disagree (`test/version.test.ts`). Merge that to `main` through a
 pull request as usual.
 
@@ -108,6 +111,34 @@ version.
 - **macOS:** Update Write-ist replaces the app and restarts.
 
 The first release, 0.1.0, has nothing to update from: everyone installs it by hand.
+
+## The AppImage on Wayland
+
+Tauri's AppImage carries linuxdeploy's GTK hook, which runs before Write-ist and said
+`export GDK_BACKEND=x11` for every AppImage. On Wayland that put Write-ist through XWayland, which on
+a fractionally scaled screen (1.6, say, with `xwayland:force_zero_scaling`) drew it at 2× instead,
+about a quarter too big; a `GDK_BACKEND` set by hand was overwritten.
+
+The release changes that one line before building (`scripts/appimage-wayland.sh prepare`, which
+puts the hook's plugin where the bundler looks for it first) and checks the AppImage it built
+(`scripts/appimage-wayland.sh check`). The hook now says:
+
+- **a Wayland display** (`WAYLAND_DISPLAY` set): `GDK_BACKEND=wayland,x11`, native Wayland, as
+  `npm run app` runs, falling back to X11 if Wayland does not connect;
+- **no Wayland display:** `GDK_BACKEND=x11`, as before;
+- **`GDK_BACKEND` already set:** left alone. `GDK_BACKEND=x11` runs it through XWayland as 0.1.0 did.
+
+The line was there for tauri-apps/tauri#8541: an AppImage built on Ubuntu 20.04, opened on Wayland
+on a newer system, stopped at once with `GLib-GIO-ERROR … Settings schema
+'org.gnome.settings-daemon.plugins.xsettings' does not contain a key named 'antialiasing'`. That was
+the old GTK inside the AppImage (3.24.20) reading a setting newer GNOME had removed. The release
+builds on `ubuntu-latest` (24.04, GTK 3.24.41, which runs on GNOME 46 Wayland itself), so the GTK
+inside does not read it. Building on an older Ubuntu would bring the crash back on Wayland: don't,
+or put the line back. If a writer's system cannot show it on Wayland, `GDK_BACKEND=x11` is the way
+round.
+
+The release's check runs after the action has put the files in the draft: if it fails, the draft
+has an AppImage that still forces X11, so don't publish it.
 
 ## Unsigned installers
 
