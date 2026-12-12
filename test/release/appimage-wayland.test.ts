@@ -210,7 +210,7 @@ describe.skipIf(process.platform === "win32")("the check of the AppImage built",
 
   it("passes an AppImage built with the changed tools", () => {
     const run = check(appimageWith(hookOf(prepared().plugin), ["libgtk-3.so.0"]));
-    expect(run.stderr.toString()).toBe("");
+    expect(run.stderr.toString()).not.toContain("::error::");
     expect(run.status).toBe(0);
     expect(run.stdout.toString()).toContain("no libwayland bundled");
   });

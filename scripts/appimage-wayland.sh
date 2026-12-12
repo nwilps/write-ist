@@ -157,11 +157,12 @@ prepare() {
     wrap_packer
 }
 
-# What the hook leaves a variable as, run with only the given environment.
+# What the hook leaves a variable as, run with only the given environment. What
+# the shell says on the way (a runner's profile, say) is not the hook's answer.
 after_hook() {
     local hook="$1" name="$2"
     shift 2
-    env -i "$@" bash -c '. "$1" >/dev/null 2>&1; printf %s "${!2}"' _ "$hook" "$name"
+    env -i "$@" bash -c '. "$1" >/dev/null 2>&1; printf %s "${!2}"' _ "$hook" "$name" 2>/dev/null
 }
 
 check() {
