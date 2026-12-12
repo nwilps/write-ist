@@ -115,6 +115,15 @@ jobs:
 
       - run: npm ci
 
+      # The AppImage runs on native Wayland when there is a Wayland display,
+      # not always through XWayland (#8541's hook line, changed before the
+      # bundler fetches it), reads the desktop's settings through the system's
+      # GIO modules, and carries no libwayland (taken out before it is packed,
+      # so before it is signed). See docs/RELEASING.md, "The AppImage on Wayland".
+      - name: The AppImage chooses Wayland or X11
+        if: runner.os == 'Linux'
+        run: scripts/appimage-wayland.sh prepare
+
       # A tag: a draft release named for it, with latest.json for the updater.
       # By hand: no tag and no release name, so the action only builds.
       - name: Build
@@ -134,6 +143,17 @@ jobs:
           prerelease: false
           includeUpdaterJson: true
           updaterJsonPreferNsis: true
+
+      - name: The AppImage built chooses Wayland or X11
+        if: runner.os == 'Linux'
+        run: |
+          shopt -s nullglob
+          built=(src-tauri/target/release/bundle/appimage/*.AppImage)
+          if [ "${#built[@]}" -ne 1 ]; then
+            echo "::error::Expected one AppImage, found ${#built[@]}."
+            exit 1
+          fi
+          scripts/appimage-wayland.sh check "${built[0]}"
 
       - name: Keep the dry run's builds
         if: github.event_name == 'workflow_dispatch'
