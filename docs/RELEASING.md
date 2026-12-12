@@ -119,8 +119,8 @@ Tauri's AppImage carries linuxdeploy's GTK hook, which runs before Write-ist and
 a fractionally scaled screen (1.6, say, with `xwayland:force_zero_scaling`) drew it at 2× instead,
 about a quarter too big; a `GDK_BACKEND` set by hand was overwritten.
 
-The release changes that one line before building (`scripts/appimage-wayland.sh prepare`, which
-puts the hook's plugin where the bundler looks for it first) and checks the AppImage it built
+The release changes the bundler's tools before building (`scripts/appimage-wayland.sh prepare`,
+which puts them where the bundler looks for them first) and checks the AppImage it built
 (`scripts/appimage-wayland.sh check`). The hook now says:
 
 - **a Wayland display** (`WAYLAND_DISPLAY` set): `GDK_BACKEND=wayland,x11`, native Wayland, as
@@ -137,8 +137,37 @@ inside does not read it. Building on an older Ubuntu would bring the crash back 
 or put the line back. If a writer's system cannot show it on Wayland, `GDK_BACKEND=x11` is the way
 round.
 
+**The desktop's text size.** The same hook pointed `GIO_EXTRA_MODULES` at the AppImage's own GIO
+modules only, and those have no dconf backend: GTK read no desktop settings at all, so a text scaling
+factor (0.7273 on Omarchy, say) was ignored and everything was drawn too big. The hook now lists the
+AppImage's own folder first, then the system's (`/usr/lib/gio/modules`,
+`/usr/lib/x86_64-linux-gnu/gio/modules`, `/usr/lib64/gio/modules`; those a system lacks are skipped),
+then any `GIO_EXTRA_MODULES` set before launch. A module the AppImage has itself (`libgiognutls.so`)
+is still its own, since the first folder wins. The system's modules were built for the system's GLib,
+not the AppImage's; checked on Arch (Omarchy), where the AppImage then drew at the same size as
+`npm run app`.
+
+`GSETTINGS_SCHEMA_DIR` was left as it is, pointing at the AppImage's own schemas. It does not hide the
+writer's settings: schemas only say which keys exist, and the values come from dconf, through the
+module above. The system's schemas are still found, after the AppImage's, through `XDG_DATA_DIRS`,
+which the hook already starts with `$APPDIR/usr/share:/usr/share`. That order is also why this does
+not bring #8541 back: that crash was a schema missing a key the old GTK asked for, not a settings
+backend. The GTK inside looks keys up in the schemas built with it, on the same Ubuntu, first; dconf
+only changes where their values come from. A value of the wrong type in dconf is ignored for the
+default.
+
+**No libwayland inside.** The bundler copied the build machine's `libwayland-client`, `-cursor`,
+`-egl` and `-server` into the AppImage. On newer systems those are older than the system's Mesa,
+and Write-ist stopped at launch with `Could not create surfaceless EGL display: EGL_BAD_ALLOC`
+(a known linuxdeploy problem). Every Linux desktop has libwayland already, so the AppImage uses the
+system's. `prepare` wraps linuxdeploy's appimage plugin, the step that packs the AppImage, so that
+it deletes every `libwayland-*.so*` under `usr/lib` of the AppDir first and then packs it. That is
+before the bundler signs the AppImage for the updater, so the `.sig` is of the file that ships.
+The real plugin is kept in `write-ist/` in the tools folder; delete the tools folder to start again.
+
 The release's check runs after the action has put the files in the draft: if it fails, the draft
-has an AppImage that still forces X11, so don't publish it.
+has an AppImage that still forces X11, ignores the desktop's text size or carries libwayland, so
+don't publish it.
 
 ## Unsigned installers
 

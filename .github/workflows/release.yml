@@ -117,7 +117,9 @@ jobs:
 
       # The AppImage runs on native Wayland when there is a Wayland display,
       # not always through XWayland (#8541's hook line, changed before the
-      # bundler fetches it). See docs/RELEASING.md, "The AppImage on Wayland".
+      # bundler fetches it), reads the desktop's settings through the system's
+      # GIO modules, and carries no libwayland (taken out before it is packed,
+      # so before it is signed). See docs/RELEASING.md, "The AppImage on Wayland".
       - name: The AppImage chooses Wayland or X11
         if: runner.os == 'Linux'
         run: scripts/appimage-wayland.sh prepare
