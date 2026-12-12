@@ -83,9 +83,26 @@ version.
 ## How updating works on each system
 
 - **Linux, AppImage:** Update Write-ist replaces the AppImage file and restarts.
-- **Linux, `.deb`:** a package-manager install cannot replace itself. Check for Updates still says
-  a new version exists; Update Write-ist stays unavailable and the line beside it says "Download the
-  new version from the releases page". Install the new `.deb` over the old one.
+- **Linux, `.deb`:** Update Write-ist installs the new `.deb` (the `linux-x86_64-deb` entry in
+  `latest.json`) through the package manager, so the computer asks for its password. Before the
+  click, the line beside the button says "Saves your work, then your computer will ask for your
+  password to finish the update". Write-ist downloads the package and checks its signature through
+  the updater plugin, then runs `pkexec dpkg -i` on it itself, and restarts in the new version.
+  - It does **not** use the plugin's own `.deb` install. When `pkexec` is cancelled or missing, that
+    falls back to a zenity or kdialog password box whose password it hands to `sudo -S`, then to
+    `sudo` in a terminal, and nothing in the plugin turns that off (tauri-plugin-updater 2.12.0,
+    `try_install_with_privileges`; plugins-workspace issue #3595). Write-ist never sees the
+    password.
+  - **Cancel** in the password box (`pkexec` exits 126), no password box to ask with or a refused
+    password (127), or `dpkg` failing: nothing is installed, the work is already saved, and Home
+    says why. For the rest of that run Update Write-ist stays unavailable and the line beside it
+    says "Download the new version from the releases page". The next launch offers the update
+    again.
+  - A computer with no `pkexec` or no `dpkg` on `PATH` is never offered Update Write-ist: the
+    line says "Download the new version from the releases page", and the new `.deb` is installed
+    over the old one by hand, as before.
+- **Linux, `.rpm`, and builds that were never bundled** (`npm run app`): updated by hand from the
+  releases page.
 - **Windows:** Update Write-ist runs the new installer with a small progress window and no questions; it closes Write-ist and opens the
   new version. Installed for the one user, so no administrator password.
 - **macOS:** Update Write-ist replaces the app and restarts.

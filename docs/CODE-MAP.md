@@ -76,7 +76,7 @@ Words are [`GLOSSARY.md`](../GLOSSARY.md)'s. The rules are [`STANDARDS.md`](STAN
 | `src-tauri/src/folders.rs` | Moving a project's folder: rename, and delete as a move. |
 | `src-tauri/src/spelling.rs`, `src-tauri/dictionaries/` | The spellcheck engine and the dictionaries that ship with the app (ADR-0032). |
 | `src-tauri/src/key_log.rs` | The key timing log. |
-| `src-tauri/src/updates.rs` | The one updater state and the four `update_*` commands; reaches the network only when Check for Updates or Update Write-ist is clicked. |
+| `src-tauri/src/updates.rs` | The one updater state and the four `update_*` commands; reaches the network only when Check for Updates or Update Write-ist is clicked. Each copy's `Route`: replaced by the plugin, a `.deb` through `pkexec dpkg -i` (never the plugin's own password fallback), or by hand. |
 | `capabilities/`, `tauri.conf.json` | What the window may do; no network scope (the offline rule). The updater's endpoint and public key. |
 | `tauri.linux.conf.json`, `tauri.macos.conf.json`, `tauri.windows.conf.json` | Each platform's changes to `tauri.conf.json`: on Linux no window frame; on a Mac a 1344-wide first window, where the paper and both side columns fit, macOS 11 as the oldest, and an `.app` and `.dmg`; on Windows the NSIS installer, for the one user. |
 | `tauri.release.conf.json` | Added by the release workflow only: makes the signed updater files (needs the signing key). |

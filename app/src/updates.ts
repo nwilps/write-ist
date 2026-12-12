@@ -26,8 +26,14 @@ export interface UpdateStatus {
   readonly percent?: number;
   /** Which step failed, when `state` is `failed`. */
   readonly failed?: "check" | "download" | "install";
-  /** Whether this copy can replace itself: not a `.deb`, and not a build that was never bundled. */
+  /**
+   * Whether this copy can replace itself: not an `.rpm`, not a build that was
+   * never bundled, and not a `.deb` on a computer with no `pkexec` or whose
+   * password was not given this run.
+   */
   readonly installable: boolean;
+  /** Installing asks for the computer's password (a `.deb`). Absent when it does not. */
+  readonly asksForPassword?: boolean;
 }
 
 /** The updater, as the store reaches it: `tauriUpdater`, or a fake in the tests. */
@@ -173,7 +179,10 @@ export function checkLine(view: UpdatesView): string {
   return "";
 }
 
-/** The line beside Update Write-ist. */
+/**
+ * The line beside Update Write-ist. For a `.deb` it says, before the click,
+ * that the computer will ask for the writer's password to finish.
+ */
 export function updateLine(view: UpdatesView): string {
   const status = view.status;
   if (view.trouble !== undefined) return view.trouble;
@@ -188,15 +197,23 @@ export function updateLine(view: UpdatesView): string {
     case "downloading":
       return status.percent === undefined ? "Downloading…" : `Downloading… ${status.percent}%`;
     case "installing":
-      return "Installing, then restarting…";
+      return status.asksForPassword === true
+        ? "Your computer is asking for your password to finish the update…"
+        : "Installing, then restarting…";
     case "ready":
-      return `Downloaded. Saves your work and restarts in version ${status.version}`;
+      return status.asksForPassword === true
+        ? `Downloaded. ${PASSWORD_ASKED}`
+        : `Downloaded. Saves your work and restarts in version ${status.version}`;
     case "failed":
       if (status.failed === "download") return "Couldn't download the update. Try again in a moment.";
       if (status.failed === "install") return "Couldn't install the update. Your work is saved.";
       break;
   }
+  if (status.asksForPassword === true) return PASSWORD_ASKED;
   return status.version === undefined
     ? "Saves your work and restarts in the new version"
     : `Saves your work and restarts in version ${status.version}`;
 }
+
+/** What a `.deb` copy's writer is told before Update Write-ist installs. */
+const PASSWORD_ASKED = "Saves your work, then your computer will ask for your password to finish the update";

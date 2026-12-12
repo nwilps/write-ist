@@ -45,6 +45,9 @@ tauri-plugin-window-state = "2"
 # plugin's permissions. Desktop only.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-updater = "2"
+# A folder only this user can reach, for the `.deb` that `pkexec dpkg -i`
+# installs (`updates.rs`). Already in the tree, through the updater.
+tempfile = "3"
 
 [profile.release]
 codegen-units = 1

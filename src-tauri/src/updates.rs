@@ -12,12 +12,22 @@
 //! What was found and what was downloaded are kept here, so a second click on
 //! Update after a download that finished restarts without fetching again.
 //!
-//! Some copies cannot replace themselves: a `.deb` installed by the package
-//! manager, or a binary that was never bundled (`tauri dev`, `cargo run`). For
-//! those, Check still says what is new and Update is never offered
-//! (`installable`); the new version is downloaded from the releases page.
+//! How a copy is brought up to date is its `Route`. An AppImage, the Windows
+//! installer's copy and a Mac app replace themselves through the plugin. A
+//! `.deb` is the package manager's, so Write-ist hands the downloaded package
+//! to `pkexec dpkg -i` itself, and the computer asks for its password: the
+//! plugin is used only to fetch the package and check its signature, because
+//! its own `.deb` install, when `pkexec` is cancelled or missing, falls back to
+//! a password box of its own that hands the typed password to the app
+//! (`sudo -S`). Here a cancelled or missing `pkexec` never asks again: the
+//! update is left to the releases page for the rest of the run. A copy with no
+//! `pkexec`, an `.rpm`, and a binary that was never bundled (`tauri dev`,
+//! `cargo run`) are always updated by hand: Check still says what is new and
+//! Update is never offered.
 
 use serde::Serialize;
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::utils::config::BundleType;
 use tauri_plugin_updater::{Update, UpdaterExt};
@@ -185,6 +195,9 @@ struct Held {
     machine: Machine,
     found: Option<Update>,
     bytes: Option<Vec<u8>>,
+    /// The computer's password was asked for and not given, or could not be
+    /// asked for: the rest of this run, the update is the releases page's.
+    by_hand: bool,
 }
 
 impl Updates {
@@ -208,9 +221,13 @@ pub struct Status {
     pub failed: Option<Step>,
     /// Whether this copy can replace itself.
     pub installable: bool,
+    /// Whether installing asks for the computer's password (a `.deb`). Left
+    /// out when it does not.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub asks_for_password: bool,
 }
 
-pub fn status_of(phase: &Phase, current: String, installable: bool) -> Status {
+pub fn status_of(phase: &Phase, current: String, route: Route) -> Status {
     let (state, version, percent, failed) = match phase {
         Phase::Unchecked => ("unchecked", None, None, None),
         Phase::Checking => ("checking", None, None, None),
@@ -221,26 +238,148 @@ pub fn status_of(phase: &Phase, current: String, installable: bool) -> Status {
         Phase::Installing { version } => ("installing", Some(version.clone()), None, None),
         Phase::Failed { step, version } => ("failed", version.clone(), None, Some(*step)),
     };
-    Status { current, state, version, percent, failed, installable }
+    Status {
+        current,
+        state,
+        version,
+        percent,
+        failed,
+        installable: route != Route::ByHand,
+        asks_for_password: route == Route::WithPassword,
+    }
 }
 
-/// Whether the updater can replace this copy: an AppImage, the Windows
-/// installer's copy, or a Mac app. Not a `.deb` (the package manager's, and the
-/// plugin would ask for the system password) or an `.rpm`, and not a binary
-/// that was never bundled.
-pub fn installable_as(bundle: Option<BundleType>) -> bool {
-    matches!(
-        bundle,
-        Some(BundleType::AppImage | BundleType::Nsis | BundleType::Msi | BundleType::App | BundleType::Dmg)
-    )
+/// How Update Write-ist brings this copy up to date.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Route {
+    /// The updater replaces it: an AppImage, the Windows installer's copy, or a Mac app.
+    Itself,
+    /// A `.deb`: `pkexec dpkg -i`, which asks for the computer's password.
+    WithPassword,
+    /// The new version is downloaded from the releases page.
+    ByHand,
 }
 
-fn installable() -> bool {
-    installable_as(tauri::utils::platform::bundle_type())
+/// The route for a copy bundled as `bundle`. `pkexec` is whether the computer
+/// has `pkexec` and `dpkg` to install a `.deb` with; without them a `.deb` is
+/// updated by hand, as is an `.rpm` and a binary that was never bundled.
+pub fn route_for(bundle: Option<BundleType>, pkexec: bool) -> Route {
+    match bundle {
+        Some(BundleType::AppImage | BundleType::Nsis | BundleType::Msi | BundleType::App | BundleType::Dmg) => Route::Itself,
+        Some(BundleType::Deb) if pkexec => Route::WithPassword,
+        _ => Route::ByHand,
+    }
+}
+
+/// This copy's route, as things stand: by hand once a password was not given.
+fn route(held: &Held) -> Route {
+    if held.by_hand {
+        return Route::ByHand;
+    }
+    let bundle = tauri::utils::platform::bundle_type();
+    let pkexec = bundle == Some(BundleType::Deb) && installers().is_some();
+    route_for(bundle, pkexec)
+}
+
+/// `pkexec` and `dpkg`, from `PATH`, when the computer has both.
+fn installers() -> Option<(PathBuf, PathBuf)> {
+    let path = std::env::var_os("PATH");
+    Some((found_on(path.as_deref(), "pkexec")?, found_on(path.as_deref(), "dpkg")?))
+}
+
+/// The program `name` in the first of `path`'s folders that has it, as an
+/// executable file. Only absolute folders count: a relative one is wherever
+/// Write-ist was started from.
+pub fn found_on(path: Option<&OsStr>, name: &str) -> Option<PathBuf> {
+    std::env::split_paths(path?)
+        .filter(|folder| folder.is_absolute())
+        .map(|folder| folder.join(name))
+        .find(|candidate| executable(candidate))
+}
+
+#[cfg(unix)]
+fn executable(file: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    file.metadata().is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
+}
+
+#[cfg(not(unix))]
+fn executable(file: &Path) -> bool {
+    file.is_file()
+}
+
+/// What asking the computer to install a `.deb` came to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Asked {
+    Installed,
+    /// The password box was cancelled (`pkexec` exits 126).
+    Cancelled,
+    /// There was no `pkexec`, no `dpkg`, or no password box to ask with, or
+    /// the password was refused (`pkexec` exits 127).
+    CouldNotAsk,
+    /// The password was given and `dpkg` did not install the package.
+    Failed,
+}
+
+impl Asked {
+    /// From `pkexec`'s exit code: `None` when it was ended by a signal.
+    pub fn from_exit(code: Option<i32>) -> Asked {
+        match code {
+            Some(0) => Asked::Installed,
+            Some(126) => Asked::Cancelled,
+            Some(127) => Asked::CouldNotAsk,
+            _ => Asked::Failed,
+        }
+    }
+
+    /// Why nothing was installed, in the writer's words.
+    fn said(&self) -> String {
+        match self {
+            Asked::Installed => String::new(),
+            Asked::Cancelled => {
+                "The password was not entered. You can download the new version from the releases page.".to_string()
+            }
+            Asked::CouldNotAsk => {
+                "Your computer could not ask for your password. You can download the new version from the releases page."
+                    .to_string()
+            }
+            Asked::Failed => "You can download the new version from the releases page.".to_string(),
+        }
+    }
+}
+
+/// Whether `bytes` are a Debian package: an `ar` archive whose first member is `debian-binary`.
+pub fn is_deb(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"!<arch>\ndebian-binary")
+}
+
+/// Install the downloaded `.deb` with `pkexec dpkg -i`, and nothing else: no
+/// password box of Write-ist's own, no `sudo`. The package's signature was
+/// checked by the download. Blocks until the password box is answered.
+fn install_deb(bytes: &[u8]) -> Asked {
+    if !is_deb(bytes) {
+        return Asked::Failed;
+    }
+    let Some((pkexec, dpkg)) = installers() else {
+        return Asked::CouldNotAsk;
+    };
+    // A folder only this user can reach, removed when it goes out of scope.
+    let Ok(folder) = tempfile::Builder::new().prefix("write-ist-update").tempdir() else {
+        return Asked::Failed;
+    };
+    let package = folder.path().join("write-ist.deb");
+    if std::fs::write(&package, bytes).is_err() {
+        return Asked::Failed;
+    }
+    match std::process::Command::new(pkexec).arg(dpkg).arg("-i").arg(&package).status() {
+        Ok(status) => Asked::from_exit(status.code()),
+        Err(_) => Asked::CouldNotAsk,
+    }
 }
 
 fn status(app: &tauri::AppHandle, updates: &Updates) -> Status {
-    status_of(updates.held().machine.phase(), app.package_info().version.to_string(), installable())
+    let held = updates.held();
+    status_of(held.machine.phase(), app.package_info().version.to_string(), route(&held))
 }
 
 /// Where things stand. Reads only; never goes online.
@@ -281,13 +420,14 @@ pub async fn update_check(app: tauri::AppHandle, updates: tauri::State<'_, Updat
 /// click already has. `update_status` says how far it has got.
 #[tauri::command(async)]
 pub async fn update_download(app: tauri::AppHandle, updates: tauri::State<'_, Updates>) -> Result<Status, String> {
-    if !installable() {
-        return Err("This copy of Write-ist cannot update itself.".to_string());
-    }
     let update = {
         let mut held = updates.held();
+        let route = route(&held);
+        if route == Route::ByHand {
+            return Err("This copy of Write-ist cannot update itself.".to_string());
+        }
         match held.machine.begin_download().map_err(|refused| refused.said())? {
-            Needs::Nothing => return Ok(status_of(held.machine.phase(), app.package_info().version.to_string(), true)),
+            Needs::Nothing => return Ok(status_of(held.machine.phase(), app.package_info().version.to_string(), route)),
             Needs::Download => held.found.clone(),
         }
     };
@@ -324,25 +464,37 @@ pub async fn update_download(app: tauri::AppHandle, updates: tauri::State<'_, Up
 /// The second half of **Update Write-ist**, called only once the webview has
 /// saved and closed the project: install what was downloaded and start again
 /// in the new version. On Windows the installer closes Write-ist and opens the
-/// new one itself.
+/// new one itself. A `.deb` is installed by `pkexec`, which asks for the
+/// computer's password; if it is not given, the update is left to the releases
+/// page (`Held::by_hand`).
 #[tauri::command(async)]
 pub async fn update_install(app: tauri::AppHandle, updates: tauri::State<'_, Updates>) -> Result<(), String> {
-    if !installable() {
-        return Err("This copy of Write-ist cannot update itself.".to_string());
-    }
-    let (update, bytes) = {
+    let (route, update, bytes) = {
         let mut held = updates.held();
+        let route = route(&held);
+        if route == Route::ByHand {
+            return Err("This copy of Write-ist cannot update itself.".to_string());
+        }
         held.machine.begin_install().map_err(|refused| refused.said())?;
-        (held.found.clone(), held.bytes.take())
+        (route, held.found.clone(), held.bytes.take())
     };
-    let installed = match (update, bytes.as_deref()) {
-        (Some(update), Some(bytes)) => update.install(bytes).map_err(|error| error.to_string()),
-        _ => Err("The download was not there.".to_string()),
+    let mut by_hand = false;
+    let installed = match (update, bytes) {
+        (Some(_), Some(bytes)) if route == Route::WithPassword => {
+            let (asked, bytes) = tauri::async_runtime::spawn_blocking(move || (install_deb(&bytes), bytes))
+                .await
+                .map_err(|error| error.to_string())?;
+            by_hand = asked != Asked::Installed;
+            if by_hand { Err((asked.said(), Some(bytes))) } else { Ok(()) }
+        }
+        (Some(update), Some(bytes)) => update.install(&bytes).map_err(|error| (error.to_string(), Some(bytes))),
+        (_, bytes) => Err(("The download was not there.".to_string(), bytes)),
     };
-    if let Err(error) = installed {
+    if let Err((error, bytes)) = installed {
         eprintln!("Write-ist could not install the update: {error}");
         let mut held = updates.held();
         held.bytes = bytes;
+        held.by_hand |= by_hand;
         held.machine.install_failed();
         return Err(error);
     }
@@ -364,7 +516,8 @@ mod tests {
         let held = updates.held();
         assert_eq!(held.machine.phase(), &Phase::Unchecked);
         assert!(held.found.is_none() && held.bytes.is_none());
-        let status = status_of(held.machine.phase(), "0.1.0".to_string(), true);
+        assert!(!held.by_hand);
+        let status = status_of(held.machine.phase(), "0.1.0".to_string(), Route::Itself);
         assert_eq!(status.state, "unchecked");
         assert_eq!(status.version, None);
     }
@@ -472,13 +625,80 @@ mod tests {
     }
 
     #[test]
-    fn only_a_copy_the_updater_can_replace_is_installable() {
-        assert!(installable_as(Some(BundleType::AppImage)));
-        assert!(installable_as(Some(BundleType::Nsis)));
-        assert!(installable_as(Some(BundleType::App)));
-        assert!(!installable_as(Some(BundleType::Deb)));
-        assert!(!installable_as(Some(BundleType::Rpm)));
-        assert!(!installable_as(None));
+    fn each_bundle_has_its_route() {
+        for pkexec in [true, false] {
+            assert_eq!(route_for(Some(BundleType::AppImage), pkexec), Route::Itself);
+            assert_eq!(route_for(Some(BundleType::Nsis), pkexec), Route::Itself);
+            assert_eq!(route_for(Some(BundleType::Msi), pkexec), Route::Itself);
+            assert_eq!(route_for(Some(BundleType::App), pkexec), Route::Itself);
+            assert_eq!(route_for(Some(BundleType::Dmg), pkexec), Route::Itself);
+            assert_eq!(route_for(Some(BundleType::Rpm), pkexec), Route::ByHand);
+            assert_eq!(route_for(None, pkexec), Route::ByHand);
+        }
+        // A `.deb` asks for the password through `pkexec`, and only through it.
+        assert_eq!(route_for(Some(BundleType::Deb), true), Route::WithPassword);
+        assert_eq!(route_for(Some(BundleType::Deb), false), Route::ByHand);
+    }
+
+    #[test]
+    fn the_route_says_whether_update_is_offered_and_asks_for_a_password() {
+        let available = Phase::Available { version: "0.1.1".to_string() };
+        let itself = status_of(&available, "0.1.0".to_string(), Route::Itself);
+        assert!(itself.installable && !itself.asks_for_password);
+        let deb = status_of(&available, "0.1.0".to_string(), Route::WithPassword);
+        assert!(deb.installable && deb.asks_for_password);
+        let by_hand = status_of(&available, "0.1.0".to_string(), Route::ByHand);
+        assert!(!by_hand.installable && !by_hand.asks_for_password);
+        assert_eq!(
+            serde_json::to_value(&deb).unwrap(),
+            serde_json::json!({ "current": "0.1.0", "state": "available", "version": "0.1.1", "installable": true, "asksForPassword": true })
+        );
+    }
+
+    #[test]
+    fn a_cancelled_or_missing_password_box_is_not_installed() {
+        assert_eq!(Asked::from_exit(Some(0)), Asked::Installed);
+        assert_eq!(Asked::from_exit(Some(126)), Asked::Cancelled);
+        assert_eq!(Asked::from_exit(Some(127)), Asked::CouldNotAsk);
+        assert_eq!(Asked::from_exit(Some(1)), Asked::Failed);
+        assert_eq!(Asked::from_exit(None), Asked::Failed);
+        for asked in [Asked::Cancelled, Asked::CouldNotAsk, Asked::Failed] {
+            assert!(asked.said().contains("download the new version from the releases page"), "{asked:?}");
+        }
+    }
+
+    #[test]
+    fn only_a_debian_package_is_handed_to_dpkg() {
+        assert!(is_deb(b"!<arch>\ndebian-binary   1700000000  0     0     100644  4         `\n2.0\n"));
+        assert!(!is_deb(b"!<arch>\ncontrol.tar.gz"));
+        assert!(!is_deb(b"\x7fELF"));
+        assert!(!is_deb(b""));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn pkexec_is_found_only_as_an_executable_on_an_absolute_path() {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = tempfile::tempdir().unwrap();
+        let bin = folder.path().join("bin");
+        std::fs::create_dir(&bin).unwrap();
+        let pkexec = bin.join("pkexec");
+        std::fs::write(&pkexec, "#!/bin/sh\n").unwrap();
+        let path = std::env::join_paths([folder.path().join("empty"), bin.clone()]).unwrap();
+
+        // Not executable: as good as missing, so a `.deb` is updated by hand.
+        std::fs::set_permissions(&pkexec, std::fs::Permissions::from_mode(0o644)).unwrap();
+        assert_eq!(found_on(Some(&path), "pkexec"), None);
+        std::fs::set_permissions(&pkexec, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(found_on(Some(&path), "pkexec"), Some(pkexec.clone()));
+
+        // Missing, no PATH at all, or only on a relative path.
+        assert_eq!(found_on(Some(&path), "dpkg"), None);
+        assert_eq!(found_on(None, "pkexec"), None);
+        assert_eq!(found_on(Some(OsStr::new("bin")), "pkexec"), None);
+        // A folder of that name is not the program.
+        std::fs::create_dir(bin.join("dpkg")).unwrap();
+        assert_eq!(found_on(Some(&path), "dpkg"), None);
     }
 
     #[test]
@@ -486,13 +706,13 @@ mod tests {
         let status = status_of(
             &Phase::Downloading { version: "0.1.1".to_string(), percent: Some(40) },
             "0.1.0".to_string(),
-            true,
+            Route::Itself,
         );
         assert_eq!(
             serde_json::to_value(&status).unwrap(),
             serde_json::json!({ "current": "0.1.0", "state": "downloading", "version": "0.1.1", "percent": 40, "installable": true })
         );
-        let failed = status_of(&Phase::Failed { step: Step::Check, version: None }, "0.1.0".to_string(), false);
+        let failed = status_of(&Phase::Failed { step: Step::Check, version: None }, "0.1.0".to_string(), Route::ByHand);
         assert_eq!(
             serde_json::to_value(&failed).unwrap(),
             serde_json::json!({ "current": "0.1.0", "state": "failed", "failed": "check", "installable": false })

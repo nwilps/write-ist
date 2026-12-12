@@ -4956,6 +4956,7 @@ dependencies = [
  "tauri-plugin-fs",
  "tauri-plugin-updater",
  "tauri-plugin-window-state",
+ "tempfile",
 ]
 
 [[package]]

@@ -34,18 +34,22 @@ const settle = async (): Promise<void> => {
 
 /**
  * The updater, faked as Rust's state behaves: what the next check finds, and
- * whether this copy can replace itself. `calls` is every call, in order.
+ * whether this copy can replace itself. `asksForPassword` is a `.deb` with
+ * `pkexec`; `passwordNotGiven` is that password box cancelled, after which
+ * Rust leaves the update to the releases page. `calls` is every call, in order.
  */
 function fakeUpdater({
   finds = undefined as string | undefined,
   installable = true,
+  asksForPassword = false,
+  passwordNotGiven = false,
   checkFails = false,
   downloadFails = false,
   downloaded = false,
   progress = [] as number[],
 } = {}) {
   const calls: string[] = [];
-  let status: UpdateStatus = { current: "0.1.0", state: "unchecked", installable };
+  let status: UpdateStatus = { current: "0.1.0", state: "unchecked", installable, ...(asksForPassword ? { asksForPassword } : {}) };
   let found: string | undefined;
   let fetched = false;
   const set = (next: Partial<UpdateStatus> & Pick<UpdateStatus, "state">): UpdateStatus => {
@@ -83,6 +87,12 @@ function fakeUpdater({
     }),
     install: vi.fn(async () => {
       calls.push("install");
+      if (passwordNotGiven) {
+        const { asksForPassword: _a, ...rest } = status;
+        status = { ...rest, installable: false };
+        set({ state: "failed", failed: "install" });
+        throw new Error("The password was not entered. You can download the new version from the releases page.");
+      }
       set({ state: "installing" });
     }),
   };
@@ -280,7 +290,7 @@ describe("Settings ▸ General ▸ About", () => {
     expect(button(modal, "Update Write-ist").disabled).toBe(false);
   });
 
-  it("on a copy that cannot replace itself (a .deb), says where the new version is and never offers Update", async () => {
+  it("on a copy that cannot replace itself (an .rpm, or a .deb with no pkexec), says where the new version is and never offers Update", async () => {
     const updater = fakeUpdater({ finds: "0.1.1", installable: false });
     const modal = openWith(createUpdates({ client: updater.client, saveFirst: async () => undefined }));
     await settle();
@@ -293,6 +303,58 @@ describe("Settings ▸ General ▸ About", () => {
     update.click();
     await settle();
     expect(updater.networked()).toEqual(["check"]);
+  });
+
+  it("on a .deb, says before the click that the computer will ask for the password", async () => {
+    const updater = fakeUpdater({ finds: "0.1.1", asksForPassword: true });
+    const order: string[] = [];
+    const modal = openWith(createUpdates({
+      client: updater.client,
+      saveFirst: async () => {
+        order.push(`save (after ${updater.networked().join(", ")})`);
+        return undefined;
+      },
+    }));
+    button(modal, "Check for Updates").click();
+    await settle();
+    expect(lines(modal)).toEqual([
+      "Version 0.1.1 is available",
+      "Saves your work, then your computer will ask for your password to finish the update",
+    ]);
+    expect(button(modal, "Update Write-ist").disabled).toBe(false);
+    button(modal, "Update Write-ist").click();
+    await settle();
+    expect(order).toEqual(["save (after check, download)"]);
+    expect(updater.networked()).toEqual(["check", "download", "install"]);
+    expect(lines(modal)[1]).toBe("Your computer is asking for your password to finish the update…");
+  });
+
+  it("on a .deb already downloaded, still says the password will be asked for", async () => {
+    const modal = openWith(createUpdates({
+      client: fakeUpdater({ finds: "0.1.1", downloaded: true, asksForPassword: true }).client,
+      saveFirst: async () => undefined,
+    }));
+    await settle();
+    expect(lines(modal)[1]).toBe("Downloaded. Saves your work, then your computer will ask for your password to finish the update");
+  });
+
+  it("on a .deb whose password was not given, offers only the releases page from then on", async () => {
+    const updater = fakeUpdater({ finds: "0.1.1", asksForPassword: true, passwordNotGiven: true });
+    const installFailed = vi.fn();
+    const modal = openWith(createUpdates({ client: updater.client, saveFirst: async () => undefined, installFailed }));
+    button(modal, "Check for Updates").click();
+    await settle();
+    button(modal, "Update Write-ist").click();
+    await settle();
+    expect(installFailed).toHaveBeenCalledWith(
+      "The password was not entered. You can download the new version from the releases page.",
+    );
+    expect(lines(modal)[1]).toBe("Download the new version from the releases page");
+    const update = button(modal, "Update Write-ist");
+    expect(update.disabled).toBe(true);
+    update.click();
+    await settle();
+    expect(updater.networked()).toEqual(["check", "download", "install"]);
   });
 
   it("tells the window when the install failed after the work was saved", async () => {
